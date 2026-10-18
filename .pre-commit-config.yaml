@@ -1,0 +1,55 @@
+# Git hooks: the same checks as CI, run before every commit.
+#   make setup                         installs them
+#   uv --directory backend run pre-commit run --all-files   runs them on demand
+# Python hooks are `local` and run through uv, so they use exactly the versions in uv.lock.
+
+default_install_hook_types: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]  # PDFs go in library/ via Git LFS, not plain git
+      - id: detect-private-key
+      - id: no-commit-to-branch
+        args: ["--branch", "main"]
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv --directory backend run ruff check --fix --force-exclude
+        language: system
+        types: [python]
+        files: ^backend/
+        pass_filenames: false
+
+      - id: ruff-format
+        name: ruff format
+        entry: uv --directory backend run ruff format --force-exclude
+        language: system
+        types: [python]
+        files: ^backend/
+        pass_filenames: false
+
+      - id: mypy
+        name: mypy (strict)
+        entry: uv --directory backend run mypy
+        language: system
+        types: [python]
+        files: ^backend/
+        pass_filenames: false
+
+      - id: contracts
+        name: contract schemas up to date
+        entry: uv --directory backend run python -m scripts.export_contracts --check
+        language: system
+        files: ^(backend/app/contracts/|contracts/schema/)
+        pass_filenames: false

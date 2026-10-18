@@ -1,0 +1,99 @@
+"""Typed application settings, loaded once from environment variables / `.env`.
+
+Every tunable value in ResearchDex lives here. Nothing else in the codebase reads
+`os.environ` directly, so configuration is discoverable, validated at startup and
+easy to override in tests.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from functools import lru_cache
+from typing import Annotated
+
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Environment(StrEnum):
+    LOCAL = "local"
+    TEST = "test"
+    CI = "ci"
+    DEMO = "demo"
+    PRODUCTION = "production"
+
+
+class LogFormat(StrEnum):
+    JSON = "json"
+    CONSOLE = "console"
+
+
+class Settings(BaseSettings):
+    """All runtime configuration. Field names map 1:1 to upper-case env vars."""
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # ---- service identity
+    app_name: str = "researchdex-api"
+    app_env: Environment = Environment.LOCAL
+    app_version: str = "0.1.0"
+
+    # ---- logging / observability
+    log_level: str = "INFO"
+    log_format: LogFormat = LogFormat.CONSOLE
+
+    # ---- infrastructure
+    database_url: PostgresDsn = Field(
+        default=PostgresDsn(
+            "postgresql+asyncpg://researchdex:researchdex@localhost:5432/researchdex"
+        ),
+    )
+    redis_url: RedisDsn = Field(default=RedisDsn("redis://localhost:6379/0"))
+    db_pool_size: int = Field(default=10, ge=1, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    dependency_timeout_s: float = Field(default=2.0, gt=0, le=30)
+
+    # ---- HTTP
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173"]
+    )
+    upload_max_mb: int = Field(default=50, ge=1, le=500)
+
+    # ---- model providers (used from Week 1 Wed onwards by app/core/llm.py)
+    anthropic_api_key: SecretStr | None = None
+    shadow_api_key: SecretStr | None = None
+    llm_session_budget_usd: float = Field(default=5.0, ge=0)
+
+    # ---- offline demo mode (final week): replay stored runs, no network calls
+    demo_mode: bool = False
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_csv(cls, value: object) -> object:
+        """Allow CORS_ORIGINS="http://a,http://b" in env files."""
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @field_validator("log_level")
+    @classmethod
+    def _valid_level(cls, value: str) -> str:
+        level = value.upper()
+        if level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError(f"invalid log level: {value}")
+        return level
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env is Environment.PRODUCTION
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Process-wide settings singleton (FastAPI dependency + plain import)."""
+    return Settings()

@@ -1,0 +1,8 @@
+# Normalise line endings so Windows and Linux checkouts produce identical diffs.
+* text=auto eol=lf
+
+# Binary research assets live in Git LFS (keeps the repo small and clones fast).
+library/**/*.pdf filter=lfs diff=lfs merge=lfs -text
+evaluation/**/*.pdf filter=lfs diff=lfs merge=lfs -text
+*.png binary
+*.jpg binary

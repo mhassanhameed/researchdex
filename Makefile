@@ -1,0 +1,78 @@
+# ResearchDex developer commands. Run `make help` for the list.
+# Every CI check has a local target with the same name, so "green locally" == "green in CI".
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+BACKEND := backend
+UV := uv --directory $(BACKEND)
+
+.PHONY: help
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+# ---------------------------------------------------------------- setup
+.PHONY: setup
+setup: ## First-time setup: .env, backend deps, git hooks
+	@test -f .env || (cp .env.example .env && echo "created .env from .env.example")
+	$(UV) sync --frozen
+	$(UV) run pre-commit install --install-hooks
+
+# ---------------------------------------------------------------- stack
+.PHONY: up down restart logs ps watch
+up: ## Build and start the full stack in the background
+	docker compose up -d --build
+
+down: ## Stop the stack (volumes kept)
+	docker compose down
+
+restart: down up ## Restart the stack
+
+logs: ## Tail logs of all services
+	docker compose logs -f --tail=100
+
+ps: ## Show service status
+	docker compose ps
+
+watch: ## Live-sync backend code into the running api container
+	docker compose watch
+
+.PHONY: dev
+dev: ## Run the API on the host with auto-reload (needs `make up-deps`)
+	$(UV) run uvicorn app.main:create_app --factory --reload --port 8000
+
+.PHONY: up-deps
+up-deps: ## Start only Postgres and Redis (for `make dev`)
+	docker compose up -d postgres redis
+
+# ---------------------------------------------------------------- quality
+.PHONY: lint format typecheck test contracts contracts-check check
+lint: ## Ruff lint + format check
+	$(UV) run ruff check .
+	$(UV) run ruff format --check .
+
+format: ## Auto-fix lint issues and format code
+	$(UV) run ruff check --fix .
+	$(UV) run ruff format .
+
+typecheck: ## mypy (strict)
+	$(UV) run mypy
+
+test: ## Run backend tests with coverage
+	$(UV) run pytest --cov --cov-report=term-missing
+
+contracts: ## Regenerate contracts/schema/*.json from the Pydantic contracts
+	$(UV) run python -m scripts.export_contracts
+
+contracts-check: ## Fail if committed contract schemas are stale
+	$(UV) run python -m scripts.export_contracts --check
+
+check: lint typecheck contracts-check test ## Everything CI runs on the backend
+
+# ---------------------------------------------------------------- housekeeping
+.PHONY: clean nuke
+clean: ## Remove caches and coverage files
+	find . -type d \( -name __pycache__ -o -name .pytest_cache -o -name .mypy_cache -o -name .ruff_cache \) -prune -exec rm -rf {} +
+	rm -f $(BACKEND)/.coverage
+
+nuke: ## Stop the stack AND delete its data volumes (asks first)
+	@read -p "Delete all local Postgres/Redis data? [y/N] " ans && [ "$$ans" = y ] && docker compose down -v || echo "aborted"
