@@ -77,6 +77,9 @@ test: ## All backend tests with coverage; fails if services are down (run `make 
 test-unit: ## Only the fast tests that need no Postgres/Redis
 	$(UV) run pytest -m "not integration"
 
+synthpapers: ## Run the SynthPaper experiments and write eval/synthpapers/out (changes recordings' keys)
+	$(UV) run --group eval python ../eval/synthpapers/generate.py
+
 contracts: ## Regenerate contracts/schema/*.json from the Pydantic contracts
 	$(UV) run python -m scripts.export_contracts
 

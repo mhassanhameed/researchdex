@@ -85,7 +85,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
 - [x] **4. LLM gateway** `app/core/llm/`: routing, `messages.parse`, PDF `cache_control`, request-hash
   response cache, recordings (no PDF bytes stored), cost ledger, per-study token budget, data-block
   delimiting, guard above. Tested with a fake client; no network.
-- [ ] **5. SynthPaper** `eval/synthpapers` (`eval` dependency group): really runs sklearn MLP/digits and
+- [x] **5. SynthPaper** `eval/synthpapers` (`eval` dependency group): really runs sklearn MLP/digits and
   a SIR ODE; composes PDFs with PyMuPDF, embedding matplotlib vector figures (`fonttype 42`).
   CC1, CC2, CC5 (fabricated result; structural mismatch), grounding variant (one stated value
   edited). Exact `answer_key.json`; hidden values appear only there, and a test asserts that.

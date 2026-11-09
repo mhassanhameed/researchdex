@@ -40,6 +40,12 @@ dev = [
     "httpx2>=2.14.0",
     "types-aioboto3>=15.5.0",
 ]
+eval = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.4",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
+]
 
 [build-system]
 requires = ["hatchling>=1.26"]
