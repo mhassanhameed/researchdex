@@ -105,9 +105,15 @@ def _settings(env: Environment, *, fake: bool) -> Settings:
     return Settings(app_env=env, fake_pipeline_enabled=fake, _env_file=None)
 
 
-def test_production_refuses_the_fake_pipeline() -> None:
+@pytest.mark.parametrize("env", [Environment.DEMO, Environment.PRODUCTION])
+def test_deployed_environments_refuse_the_fake_pipeline(env: Environment) -> None:
     with pytest.raises(ValueError, match="FAKE_PIPELINE_ENABLED"):
-        _settings(Environment.PRODUCTION, fake=True)
+        _settings(env, fake=True)
+
+
+@pytest.mark.parametrize("env", [Environment.DEMO, Environment.PRODUCTION])
+def test_deployed_environments_force_secure_cookies(env: Environment) -> None:
+    assert _settings(env, fake=False).session_cookie_secure is True
 
 
 def test_the_fake_pipeline_is_off_by_default() -> None:

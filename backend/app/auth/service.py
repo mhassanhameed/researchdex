@@ -97,9 +97,16 @@ async def register(
     session: AsyncSession, *, invite_code: str, email: str, password: str, session_ttl: timedelta
 ) -> NewSession:
     """Create the account and consume the invite in one transaction, then log in."""
-    # Cheap rejection first: junk codes must not be able to trigger argon2 work.
-    if await session.get(Invite, invite_code) is None:
+    # Cheap rejection first: unusable codes must not trigger argon2 work, or reach the
+    # duplicate-email check below, which would reveal who has an account.
+    usable = await session.scalar(
+        select(Invite.code).where(
+            Invite.code == invite_code, Invite.used_at.is_(None), Invite.expires_at > _now()
+        )
+    )
+    if usable is None:
         raise InvalidInviteError(_INVALID_INVITE_MESSAGE)
+    await session.rollback()  # do not hold a connection while hashing
     password_hash = await hash_password(password)
     user = User(email=email, password_hash=password_hash, role="user")
     session.add(user)
@@ -131,6 +138,9 @@ async def login(
     session: AsyncSession, *, email: str, password: str, session_ttl: timedelta
 ) -> NewSession:
     user = await session.scalar(select(User).where(User.email == email))
+    if user is not None:
+        session.expunge(user)  # stays readable after the rollback
+    await session.rollback()  # do not hold a connection while hashing
     if user is None:
         await burn_verification_time(password)
     if user is None or not await verify_password(user.password_hash, password):

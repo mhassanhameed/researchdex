@@ -4,7 +4,7 @@ Why it exists: the frontend (canvas, progress view, Fidelity UI, heatmap) can be
 built and demoed *before* ingestion, the Coder and the Verifier are real. The script
 tells the hero story from the brief: Attention is read, a spec is drafted, code is
 written, the two implementations disagree, a repair round fixes it, all six layers
-pass, a claim is reproduced and a heatmap is drawn.
+pass, a simulated claim step finishes and a heatmap is drawn.
 
 PAYLOAD SHAPES ARE PROVISIONAL. They show the frontend what to expect; each
 producing track replaces them with a typed payload contract as their agent becomes
@@ -217,7 +217,7 @@ def build_fake_run_script() -> list[ScriptStep]:
             T.CLAIM_VERDICT,
             {
                 "claim": "c1",
-                "verdict": "reproduced",
+                "verdict": "simulated",
                 "summary": "Without scaling, entropy collapses for d_k >= 128",
             },
         ),
@@ -225,7 +225,7 @@ def build_fake_run_script() -> list[ScriptStep]:
             0.2,
             A.VERIFIER,
             T.LAYER_PASSED,
-            {"layer": 6, "name": "claim_reproduction", "detail": "1 of 1 claims reproduced"},
+            {"layer": 6, "name": "claim_reproduction", "detail": "simulated, nothing was checked"},
         ),
         ScriptStep(
             0.3,
@@ -233,12 +233,12 @@ def build_fake_run_script() -> list[ScriptStep]:
             T.FIDELITY_REPORT_READY,
             {
                 "tool": tool,
-                "score": 0.96,
-                "confidence_label": "verified_against_reference",
+                "score": None,
+                "confidence_label": "simulated",
                 "layers": {str(n): "passed" for n in range(1, 7)},
             },
         ),
-        ScriptStep(0.1, A.VERIFIER, T.AGENT_FINISHED, {"message": "Verified against reference"}),
+        ScriptStep(0.1, A.VERIFIER, T.AGENT_FINISHED, {"message": "Simulated step finished"}),
         ScriptStep(
             0.2,
             A.SYSTEM,
@@ -269,7 +269,7 @@ def build_fake_run_script() -> list[ScriptStep]:
             0.2,
             A.ORCHESTRATOR,
             T.AGENT_FINISHED,
-            {"message": "Attention is verified and ready to explore"},
+            {"message": "Simulated run finished"},
         ),
     ]
 
@@ -290,7 +290,7 @@ async def play_fake_run(
                 paper_id=paper_id,
                 agent=step.agent,
                 type=step.type,
-                payload=step.payload,
+                payload={**step.payload, "fake": True},
             )
         )
     return len(script)

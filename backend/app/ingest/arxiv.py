@@ -13,7 +13,7 @@ from typing import Final
 import httpx
 
 from app.contracts.studies import is_valid_arxiv_id
-from app.core.errors import AppError, NotFoundError, PayloadTooLargeError, UpstreamError
+from app.core.errors import NotFoundError, PayloadTooLargeError, UpstreamError
 
 ARXIV_HOST: Final = "arxiv.org"
 MAX_REDIRECTS: Final = 3
@@ -95,7 +95,7 @@ class ArxivFetcher:
                     raise PayloadTooLargeError("the paper is larger than the upload limit")
                 await asyncio.to_thread(spool.write, chunk)
             await asyncio.to_thread(spool.seek, 0)
-        except (AppError, httpx.HTTPError):
+        except BaseException:  # includes cancellation by the overall timeout
             spool.close()
             raise
         return spool

@@ -56,10 +56,10 @@ async def serve_event_stream(
     origin = websocket.headers.get("origin")
     if origin is not None and origin not in settings.cors_origins:
         logger.warning("ws_origin_rejected", origin=origin, run_id=str(stream_id))
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        await _refuse(websocket)
         return
     if authorize is not None and not await authorize():
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        await _refuse(websocket)
         return
 
     await websocket.accept()
@@ -86,6 +86,12 @@ async def serve_event_stream(
             task.cancel()
         WEBSOCKET_CONNECTIONS.dec()
         clear_context()
+
+
+async def _refuse(websocket: WebSocket) -> None:
+    """Accept first: closing before that is an HTTP 403, and a browser cannot see the code."""
+    await websocket.accept()
+    await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
 
 
 async def _close_quietly(websocket: WebSocket, code: int, reason: str) -> None:

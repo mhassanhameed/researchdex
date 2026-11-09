@@ -73,9 +73,34 @@ ignore = []
 known-first-party = ["app", "scripts", "tests"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"subprocess".msg = "Only app/compute may start processes (CONTRIBUTING.md, rule 5)."
-"os.system".msg = "Only app/compute may start processes (CONTRIBUTING.md, rule 5)."
-"docker".msg = "Only app/compute may start containers (CONTRIBUTING.md, rule 5)."
+"subprocess".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"pty".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"multiprocessing".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"docker".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.system".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.popen".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.fork".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.forkpty".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.posix_spawn".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.posix_spawnp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execl".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execle".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execlp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execlpe".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execv".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execve".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execvp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execvpe".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnl".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnle".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnlp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnlpe".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnv".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnve".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnvp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnvpe".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"asyncio.create_subprocess_exec".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"asyncio.create_subprocess_shell".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]  # asserts and fake secrets are fine in tests

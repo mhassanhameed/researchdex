@@ -58,6 +58,8 @@ async def _step(
     session: AsyncSession, store: EventStore, study: Study, *, step_seconds: float
 ) -> list[Event]:
     """Advance one fake Study by one state. The caller holds the row lock and commits."""
+    if not study.is_fake:
+        raise RuntimeError("the fake path must never touch a real Study")
     current = StudyStatus(study.status)
     revision = await _current_revision(session, study)
     target = next_fake_status(
@@ -133,24 +135,6 @@ async def _step(
         study.next_step_at = datetime.now(UTC) + timedelta(seconds=step_seconds)
 
     return [await store.append_in_session(session, item) for item in pending]
-
-
-async def advance_study(
-    factory: async_sessionmaker[AsyncSession],
-    store: EventStore,
-    *,
-    study_id: UUID,
-    expected: StudyStatus,
-    step_seconds: float,
-) -> bool:
-    """Advance only if the Study is still in `expected`, so repeating a step does nothing."""
-    async with factory() as session, session.begin():
-        study = await session.scalar(select(Study).where(Study.id == study_id).with_for_update())
-        if study is None or not study.is_fake or study.status != expected.value:
-            return False
-        events = await _step(session, store, study, step_seconds=step_seconds)
-    await store.publish_committed(events)
-    return True
 
 
 async def _postpone(factory: async_sessionmaker[AsyncSession], study_id: UUID) -> None:

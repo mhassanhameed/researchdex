@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { studyQuery } from "@/api/client";
+import { ErrorNote } from "@/components/ErrorNote";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
 import { Timeline } from "@/components/Timeline";
 import { useLiveState } from "@/live/liveStore";
@@ -10,7 +11,7 @@ import { useStudyStream } from "@/live/useStudyStream";
 export function StudyScreen() {
   const { studyId } = useParams({ from: "/app/studies/$studyId" });
   const { data: study } = useSuspenseQuery(studyQuery(studyId));
-  useStudyStream(studyId);
+  const refused = useStudyStream(studyId);
   const live = useLiveState(studyId);
   const status = latestStatus(live.events) ?? study.status;
 
@@ -33,6 +34,9 @@ export function StudyScreen() {
           </p>
         ) : null}
       </div>
+      {refused ? (
+        <ErrorNote message="Live updates were refused. Log in again, then reload this page." />
+      ) : null}
       <div className="grid gap-3">
         <h2 className="text-sm font-semibold">Timeline</h2>
         <Timeline events={live.events} />

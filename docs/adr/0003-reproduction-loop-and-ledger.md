@@ -17,8 +17,10 @@ difference openly, and be able to show where every value came from.
 2. **The Parameter Ledger gives every parameter exactly one label:** STATED, DERIVED,
    DEFAULTED, ASSUMED, INFERRED, USER_CONFIRMED or REDUCED. A label is never upgraded without
    evidence.
-3. **Calibration and validation targets are separate.** Inference may use only calibration
-   targets. A target used for fitting is marked `fitted`.
+3. **Inference may use only calibration targets.** A target's role is calibration, validation,
+   both or display (blueprint §4.4). A target used for calibration and then assessed is marked
+   `fitted`, whatever its role. It can never by itself support Strong or Approximate, and it does
+   not count as held-out evidence (§5.6).
 4. **`run_id` on the event envelope means "stream id".** Study events carry the Study id
    there, and execution-specific events carry the real id in `payload.run_id`. Renaming the
    field to `stream_id` would be a major contract change and is left for later.
@@ -30,11 +32,13 @@ simulated pipeline ends every Study as `INCONCLUSIVE`, with the fixed reason "fa
 no paper analysed, no experiment executed".
 
 It is contained as follows: `FAKE_PIPELINE_ENABLED` defaults to false and startup fails if it
-is true in production; every simulated event has `fake: true`; and the UI shows a "Simulated
-pipeline" badge. The class is INCONCLUSIVE because nothing was measured, so any other class
+is true outside local, test and ci. Deployed images default to `APP_ENV=production`. With the
+flag off, the worker leaves even existing simulated Studies alone. Every simulated event,
+including the developer-only scripted run, has `fake: true`, and the UI shows a "Simulated
+pipeline" badge. The code that writes this class refuses any Study not marked `is_fake`. The class is INCONCLUSIVE because nothing was measured, so any other class
 would claim something untrue. This exception ends when the real pipeline replaces it.
 
 ## Consequences
 
 - Reports can trace every number to its source and label.
-- The event system did not need changing to serve Studies.
+- The event system was extended to serve Studies, not rewritten.

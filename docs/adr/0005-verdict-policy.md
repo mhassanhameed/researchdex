@@ -12,7 +12,8 @@ difference is not evidence that two results are the same.
 ## Decisions
 
 1. **Equivalence is tested with TOST against two margins**, strict and approximate, set per
-   metric family in a versioned policy file (D6) before results are seen.
+   metric family in a versioned policy file (D6) before results are seen. A user may loosen a
+   margin only as blueprint §5 allows, and the change is recorded as USER_CONFIRMED.
 2. **Six study-level classes come from deterministic rules** over primary targets: Strong,
    Approximate, Partial, Failed, Inconclusive and Blocked (blueprint §5.4).
 3. **Fidelity limits the verdict.** Absolute targets reached only at L2 are Inconclusive.
@@ -22,5 +23,6 @@ difference is not evidence that two results are the same.
 
 ## Consequences
 
-- Any classification can be recomputed and audited from its records.
+- Any classification from the verdict engine can be recomputed from its records. The simulated
+  pipeline's fixed class (ADR 0003) has no verdict records.
 - Some studies will honestly end as Inconclusive. That is intended.

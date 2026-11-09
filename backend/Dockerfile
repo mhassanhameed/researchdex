@@ -33,7 +33,9 @@ ARG APP_UID=10001
 RUN groupadd --system --gid ${APP_UID} researchdex \
  && useradd --system --uid ${APP_UID} --gid researchdex --home-dir /app --shell /usr/sbin/nologin researchdex
 
-ENV PATH="/opt/venv/bin:${PATH}" \
+# Fail closed: developer routes and the fake pipeline need an explicit non-production APP_ENV.
+ENV APP_ENV=production \
+    PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     LOG_FORMAT=json

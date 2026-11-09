@@ -14,11 +14,14 @@ reports. Doing that carelessly amounts to fitting the answer (blueprint §12).
 1. **Screen first.** An identifiability screen decides whether the data can constrain the
    parameter at all, before any expensive work.
 2. **Then sequential neural posterior estimation** on each paper's own simulator.
-3. **Diagnostics decide whether a posterior is used.** Non-identifiable or misspecified
-   results are reported as such, not used.
-4. **Validation is held out.** Inference uses calibration targets only, and an inferred value
-   counts towards a class only as blueprint §5.4 allows.
-5. **Bayesian optimisation is the fallback** when neural posterior estimation is not viable.
+3. **Diagnostics can disqualify a posterior; only held-out validation accepts one.** Inference
+   is accepted if validation verdicts improve and nothing gets worse. Otherwise it is rejected,
+   and the evidence is kept and shown (blueprint §12.3).
+4. **Validation is held out.** Inference uses calibration targets only. With no held-out target,
+   the best possible class is Inconclusive (fitted only) (blueprint §5.6). Reports give k inferred
+   parameters against m independent calibration observations.
+5. **Bayesian optimisation is the fallback** when neural posterior estimation is not viable. Its
+   results are labelled as point estimates with no calibrated posterior.
 6. **Inferred values are labelled INFERRED** and fitted targets are marked `fitted`.
 
 ## Consequences

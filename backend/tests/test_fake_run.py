@@ -76,3 +76,12 @@ async def test_playback_appends_every_step_in_order() -> None:
 async def test_speed_must_be_positive() -> None:
     with pytest.raises(ValueError, match="positive"):
         await play_fake_run(RecordingSink(), uuid4(), uuid4(), speed=0)
+
+
+async def test_every_scripted_event_is_marked_fake_and_claims_nothing() -> None:
+    sink = RecordingSink()
+    await play_fake_run(sink, uuid4(), uuid4(), speed=1000)
+    assert all(event.payload["fake"] is True for event in sink.events)
+    text = " ".join(str(event.payload) for event in sink.events).lower()
+    assert "reproduced" not in text
+    assert "verified" not in text

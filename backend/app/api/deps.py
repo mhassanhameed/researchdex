@@ -48,6 +48,8 @@ Arxiv = Annotated[ArxivFetcher, Depends(get_arxiv_fetcher)]
 async def get_principal(request: Request, session: DbSession) -> Principal:
     token = request.cookies.get(SESSION_COOKIE)
     principal = await service.resolve_session(session, token) if token else None
+    # Return the connection to the pool: the route may now spend a long time on slow I/O.
+    await session.rollback()
     if principal is None:
         raise AuthenticationError("not logged in")
     return principal

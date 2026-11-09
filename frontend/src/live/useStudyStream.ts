@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { StreamMessage } from "./eventReducer";
 import { useLiveStore } from "./liveStore";
 import { isTerminal, latestStatus } from "./timeline";
@@ -15,7 +15,8 @@ export const defaultStreamUrl: StreamUrl = (studyId, afterSeq) => {
 };
 
 /** Replay, then live. Reconnects with `after_seq`, so a dropped socket loses nothing. */
-export function useStudyStream(studyId: string, url: StreamUrl = defaultStreamUrl): void {
+export function useStudyStream(studyId: string, url: StreamUrl = defaultStreamUrl): boolean {
+  const [refusal, setRefusal] = useState<string | null>(null);
   useEffect(() => {
     let socket: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -35,6 +36,7 @@ export function useStudyStream(studyId: string, url: StreamUrl = defaultStreamUr
       };
       socket.onclose = (close) => {
         const finished = isTerminal(latestStatus(current()?.events ?? []));
+        if (close.code === POLICY_VIOLATION && !stopped) setRefusal(studyId);
         if (stopped || finished || close.code === POLICY_VIOLATION) return;
         attempt += 1;
         timer = setTimeout(connect, Math.min(250 * 2 ** attempt, MAX_RETRY_MS));
@@ -48,4 +50,6 @@ export function useStudyStream(studyId: string, url: StreamUrl = defaultStreamUr
       socket?.close();
     };
   }, [studyId, url]);
+
+  return refusal === studyId;
 }

@@ -69,10 +69,12 @@ describe("useStudyStream", () => {
   });
 
   it("does not retry a refused connection", () => {
-    renderHook(() => useStudyStream("s1", url));
+    const { result } = renderHook(() => useStudyStream("s1", url));
+    expect(result.current).toBe(false);
     act(() => socketAt(0).close(1008));
     act(() => vi.advanceTimersByTime(20_000));
     expect(FakeSocket.all).toHaveLength(1);
+    expect(result.current).toBe(true);
   });
 
   it("stops once the study is finished", () => {

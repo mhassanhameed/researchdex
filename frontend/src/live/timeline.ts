@@ -24,7 +24,7 @@ export function toTimelineEntry(event: StudyEvent): TimelineEntry {
       return {
         ...base,
         label: `Revision ${revision.number} created`,
-        detail: `reason: ${revision.reason}`,
+        detail: `reason: ${revision.reason}${revision.fake ? " (simulated)" : ""}`,
       };
     }
     case "study.classified": {

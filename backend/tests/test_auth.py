@@ -241,3 +241,16 @@ async def test_logout_ends_the_server_side_session(
     assert (await integration_client.get(ME)).status_code == 401
     async with sessions() as session:
         assert await session.scalar(select(func.count()).select_from(UserSession)) == 0
+
+
+async def test_a_spent_invite_cannot_reveal_who_has_an_account(
+    integration_client: httpx.AsyncClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    code = await _invite(sessions)
+    await _register(integration_client, code, email="taken@example.org")
+
+    taken = await _register(integration_client, code, email="taken@example.org")
+    free = await _register(integration_client, code, email="free@example.org")
+
+    assert taken.status_code == free.status_code
+    assert taken.json()["error"]["code"] == free.json()["error"]["code"] == "invalid_invite"

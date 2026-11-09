@@ -10,6 +10,7 @@ from typing import Final
 
 import procrastinate
 from procrastinate.jobs import DeleteJobCondition, Status
+from procrastinate.manager import JobManager
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
@@ -32,6 +33,30 @@ def libpq_url(sqlalchemy_url: str) -> str:
     return sqlalchemy_url.replace("postgresql+asyncpg://", "postgresql://", 1)
 
 
+async def reconcile_once(
+    settings: Settings, factory: async_sessionmaker[AsyncSession], store: EventStore
+) -> int:
+    """One tick. With the flag off, even a fake Study already in the database stays put."""
+    if not settings.fake_pipeline_enabled:
+        return 0
+    return await tick(factory, store, step_seconds=settings.fake_step_seconds)
+
+
+async def clear_stalled_jobs(manager: JobManager) -> int:
+    """A killed worker leaves its job in `doing` forever. These jobs are safe to drop."""
+    cleared = 0
+    for task_name in (TICK_TASK, CLEANUP_TASK):
+        stalled = await manager.get_stalled_jobs(
+            seconds_since_heartbeat=STALLED_AFTER_SECONDS, task_name=task_name
+        )
+        for job in stalled:
+            if job.id is not None:
+                await manager.finish_job_by_id_async(job.id, status=Status.FAILED, delete_job=True)
+                logger.warning("stalled_job_cleared", job_id=job.id, task=task_name)
+                cleared += 1
+    return cleared
+
+
 def build_app(
     settings: Settings, store: EventStore, factory: async_sessionmaker[AsyncSession]
 ) -> procrastinate.App:
@@ -41,21 +66,12 @@ def build_app(
     @app.periodic(cron=f"* * * * * */{settings.reconciler_tick_seconds}")
     @app.task(name=TICK_TASK, queue=QUEUE, queueing_lock=TICK_TASK)
     async def reconciler_tick(timestamp: int) -> None:
-        await tick(factory, store, step_seconds=settings.fake_step_seconds)
+        await reconcile_once(settings, factory, store)
 
     @app.periodic(cron="* * * * *")
     @app.task(name=CLEANUP_TASK, queue=QUEUE, queueing_lock=CLEANUP_TASK)
     async def clear_stalled(timestamp: int) -> None:
-        """A killed worker leaves its tick job in `doing` forever. Ticks are safe to drop."""
-        stalled = await app.job_manager.get_stalled_jobs(
-            seconds_since_heartbeat=STALLED_AFTER_SECONDS, task_name=TICK_TASK
-        )
-        for job in stalled:
-            if job.id is not None:
-                await app.job_manager.finish_job_by_id_async(
-                    job.id, status=Status.FAILED, delete_job=True
-                )
-                logger.warning("stalled_tick_cleared", job_id=job.id)
+        await clear_stalled_jobs(app.job_manager)
 
     return app
 

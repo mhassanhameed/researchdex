@@ -19,14 +19,13 @@ from app.api.deps import (
     Store,
 )
 from app.api.event_stream import serve_event_stream
-from app.auth import service as auth_service
 from app.contracts.stream import EventPage
 from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut
-from app.core.errors import AppError, NotFoundError, PayloadTooLargeError
+from app.core.errors import AppError, PayloadTooLargeError
 from app.core.events import EventStore, get_event_store
 from app.db.models import Study
+from app.ingest.service import PdfSource
 from app.studies import service
-from app.studies.service import PdfSource
 
 router = APIRouter(prefix="/studies", tags=["studies"])
 
@@ -130,22 +129,16 @@ async def import_arxiv(
     arxiv: Arxiv,
     settings: AppSettings,
 ) -> StudyOut:
-    max_bytes = settings.upload_max_mb * _MIB
-    with await arxiv.fetch(body.arxiv_id, max_bytes=max_bytes) as pdf:
-        study = await service.create_study(
-            session,
-            store,
-            owner_id=principal.user_id,
-            file=pdf,  # type: ignore[arg-type]  # SpooledTemporaryFile is binary file-like
-            source=PdfSource(
-                filename=f"{body.arxiv_id.replace('/', '_')}.pdf",
-                kind="arxiv",
-                arxiv_id=body.arxiv_id,
-            ),
-            title=body.title or f"arXiv:{body.arxiv_id}",
-            max_bytes=max_bytes,
-            fake_pipeline=settings.fake_pipeline_enabled,
-        )
+    study = await service.create_study_from_arxiv(
+        session,
+        store,
+        arxiv,
+        owner_id=principal.user_id,
+        arxiv_id=body.arxiv_id,
+        title=body.title,
+        max_bytes=settings.upload_max_mb * _MIB,
+        fake_pipeline=settings.fake_pipeline_enabled,
+    )
     return _out(study)
 
 
@@ -170,7 +163,7 @@ async def list_study_events(
     session: DbSession,
     events: Annotated[EventStore, Depends(get_event_store)],
     after_seq: AfterSeq = 0,
-    limit: Annotated[int, Query(ge=1, le=1000)] = 500,
+    limit: Annotated[int, Query(ge=1, le=999)] = 500,
 ) -> EventPage:
     await service.get_study(session, owner_id=principal.user_id, study_id=study_id)
     # One extra row: if it exists, there is another page.
@@ -188,17 +181,8 @@ async def stream_study_events(
     websocket: WebSocket, study_id: UUID, after_seq: AfterSeq = 0
 ) -> None:
     async def is_owner() -> bool:
-        token = websocket.cookies.get(SESSION_COOKIE)
-        if not token:
-            return False
         async with websocket.app.state.session_factory() as session:
-            principal = await auth_service.resolve_session(session, token)
-            if principal is None:
-                return False
-            try:
-                await service.get_study(session, owner_id=principal.user_id, study_id=study_id)
-            except NotFoundError:
-                return False
-        return True
+            token = websocket.cookies.get(SESSION_COOKIE)
+            return await service.token_owns_study(session, token, study_id)
 
     await serve_event_stream(websocket, study_id, after_seq=after_seq, authorize=is_owner)

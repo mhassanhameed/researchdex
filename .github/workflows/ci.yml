@@ -213,6 +213,11 @@ jobs:
           docker logs api-smoke
           exit 1
 
+      - name: Image fails closed (no developer routes without an explicit APP_ENV)
+        run: |
+          docker run --rm --entrypoint python researchdex-api:ci -c \
+            "from app.core.config import Settings; assert not Settings().dev_endpoints_enabled"
+
       - name: Container runs as non-root
         run: test "$(docker run --rm --entrypoint id researchdex-api:ci -u)" != "0"
 

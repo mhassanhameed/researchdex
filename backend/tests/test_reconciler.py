@@ -19,7 +19,9 @@ from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, given
 from hypothesis import settings as hypothesis_settings
 from hypothesis import strategies as st
-from sqlalchemy import select
+from procrastinate import App, PsycopgConnector
+from redis.asyncio import Redis
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -27,17 +29,20 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.pool import NullPool
+from starlette.requests import Request
 
-from app.api.deps import CSRF_HEADER
+from app.api.deps import CSRF_HEADER, SESSION_COOKIE, get_principal
 from app.auth import service as auth_service
-from app.contracts.events import EventType
+from app.contracts.events import Event, EventType
 from app.core.config import Settings
-from app.core.events import EventStore
+from app.core.events import EventBus, EventStore
 from app.db.models import Paper, Revision, Study, User
 from app.db.session import create_session_factory
+from app.studies import reconciler
 from app.studies.fake_steps import FAKE_REASON
-from app.studies.reconciler import advance_study, tick
+from app.studies.reconciler import tick
 from app.studies.states import StudyStatus as S
+from app.worker import CLEANUP_TASK, QUEUE, TICK_TASK, clear_stalled_jobs, libpq_url, reconcile_once
 from tests.integration_support import BACKEND_DIR
 
 pytestmark = pytest.mark.integration
@@ -161,15 +166,21 @@ async def test_concurrent_ticks_never_double_advance(
         assert len(await event_store.read(study_id)) == 1
 
 
+async def _make_due(factory: async_sessionmaker[AsyncSession], study_id: UUID) -> None:
+    async with factory() as session, session.begin():
+        study = await session.get(Study, study_id)
+        assert study is not None
+        study.next_step_at = datetime.now(UTC) - timedelta(seconds=1)
+
+
 @pytest.mark.parametrize("repeats", [1, 3])
-async def test_repeating_a_step_adds_nothing(
+async def test_ticks_before_the_step_is_due_add_nothing(
     factory: async_sessionmaker[AsyncSession], event_store: EventStore, repeats: int
 ) -> None:
     study_id = await _make_study(factory)
-    args = {"study_id": study_id, "step_seconds": FAST}
-    assert await advance_study(factory, event_store, expected=S.CREATED, **args)  # type: ignore[arg-type]
+    assert await tick(factory, event_store, step_seconds=60) == 1
     for _ in range(repeats):
-        assert not await advance_study(factory, event_store, expected=S.CREATED, **args)  # type: ignore[arg-type]
+        assert await tick(factory, event_store, step_seconds=60) == 0
     assert len(await event_store.read(study_id)) == 1
 
 
@@ -179,37 +190,25 @@ async def test_repeating_a_step_adds_nothing(
     deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
-def test_any_pattern_of_repeated_steps_leaves_the_same_history(
-    clean_database: str, redis_client_url: str, repeat_at: list[int]
+def test_any_pattern_of_repeated_ticks_leaves_the_same_history(
+    clean_database: str, clean_redis: str, repeat_at: list[int]
 ) -> None:
     async def scenario() -> None:
         engine = create_async_engine(clean_database, poolclass=NullPool)
-        from redis.asyncio import Redis
-
-        from app.core.events import EventBus
-
-        redis = Redis.from_url(redis_client_url, decode_responses=True)
+        redis = Redis.from_url(clean_redis, decode_responses=True)
         try:
             session_factory = create_session_factory(engine)
             store = EventStore(session_factory, EventBus(redis))
             study_id = await _make_study(session_factory)
             for position in range(FAKE_TRANSITIONS):
-                before = S(await _status(session_factory, study_id))
-                await advance_study(
-                    session_factory, store, study_id=study_id, expected=before, step_seconds=FAST
-                )
+                await tick(session_factory, store, step_seconds=60)
                 if position in repeat_at:
-                    await advance_study(
-                        session_factory,
-                        store,
-                        study_id=study_id,
-                        expected=before,
-                        step_seconds=FAST,
-                    )
+                    await tick(session_factory, store, step_seconds=60)
+                if await _status(session_factory, study_id) != S.CLASSIFIED:
+                    await _make_due(session_factory, study_id)
             events = await store.read(study_id)
-            assert len(_chain_is_complete([(e.type.value, e.payload) for e in events])) == (
-                FAKE_TRANSITIONS
-            )
+            moves = _chain_is_complete([(e.type.value, e.payload) for e in events])
+            assert len(moves) == FAKE_TRANSITIONS
             async with session_factory() as session:
                 rows = await session.scalars(select(Revision).where(Revision.study_id == study_id))
                 assert len(list(rows.all())) == 2
@@ -220,9 +219,105 @@ def test_any_pattern_of_repeated_steps_leaves_the_same_history(
     asyncio.run(scenario())
 
 
-@pytest.fixture
-def redis_client_url(clean_redis: str) -> str:
-    return clean_redis
+async def test_one_failing_study_does_not_stop_the_others(
+    factory: async_sessionmaker[AsyncSession],
+    event_store: EventStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bad, good = await _make_study(factory), await _make_study(factory)
+    real_step = reconciler._step
+
+    async def failing_step(
+        session: AsyncSession, store: EventStore, study: Study, *, step_seconds: float
+    ) -> list[Event]:
+        if study.id == bad:
+            raise RuntimeError("poisoned study")
+        return await real_step(session, store, study, step_seconds=step_seconds)
+
+    monkeypatch.setattr(reconciler, "_step", failing_step)
+    assert await tick(factory, event_store, step_seconds=60) == 1
+
+    assert await _status(factory, good) == S.INGESTING
+    assert await _status(factory, bad) == S.CREATED
+    assert await event_store.read(bad) == []
+    async with factory() as session:
+        study = await session.get(Study, bad)
+    assert study is not None
+    assert study.next_step_at is not None
+    wait = study.next_step_at - datetime.now(UTC)
+    assert timedelta(seconds=20) < wait <= reconciler.FAILED_STEP_RETRY
+
+
+async def test_the_fake_step_refuses_a_real_study(
+    factory: async_sessionmaker[AsyncSession], event_store: EventStore
+) -> None:
+    study_id = await _make_study(factory, fake=False)
+    async with factory() as session, session.begin():
+        study = await session.get(Study, study_id)
+        assert study is not None
+        with pytest.raises(RuntimeError, match="real Study"):
+            await reconciler._step(session, event_store, study, step_seconds=FAST)
+
+
+async def test_worker_leaves_fake_studies_alone_when_the_flag_is_off(
+    integration_settings: Settings,
+    factory: async_sessionmaker[AsyncSession],
+    event_store: EventStore,
+) -> None:
+    study_id = await _make_study(factory)
+    assert not integration_settings.fake_pipeline_enabled
+    assert await reconcile_once(integration_settings, factory, event_store) == 0
+    assert await _status(factory, study_id) == S.CREATED
+
+    enabled = integration_settings.model_copy(update={"fake_pipeline_enabled": True})
+    assert await reconcile_once(enabled, factory, event_store) == 1
+    assert await _status(factory, study_id) == S.INGESTING
+
+
+@pytest.mark.parametrize("task_name", [TICK_TASK, CLEANUP_TASK])
+async def test_stalled_jobs_from_a_dead_worker_are_cleared(
+    integration_settings: Settings, db_engine: AsyncEngine, task_name: str
+) -> None:
+    async with db_engine.begin() as conn:
+        worker = await conn.scalar(
+            text(
+                "INSERT INTO procrastinate_workers (last_heartbeat) "
+                "VALUES (now() - interval '10 minutes') RETURNING id"
+            )
+        )
+        job = await conn.scalar(
+            text(
+                "INSERT INTO procrastinate_jobs (queue_name, task_name, status, worker_id) "
+                "VALUES (:queue, :task, 'doing', :worker) RETURNING id"
+            ),
+            {"queue": QUEUE, "task": task_name, "worker": worker},
+        )
+
+    connector = PsycopgConnector(conninfo=libpq_url(str(integration_settings.database_url)))
+    app = App(connector=connector)
+    async with app.open_async():
+        assert await clear_stalled_jobs(app.job_manager) == 1
+
+    async with db_engine.connect() as conn:
+        remaining = await conn.scalar(
+            text("SELECT count(*) FROM procrastinate_jobs WHERE id = :id"), {"id": job}
+        )
+    assert remaining == 0
+
+
+async def test_authentication_returns_the_connection_to_the_pool(
+    integration_client: httpx.AsyncClient,
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await _login(integration_client, factory, "ada@example.org")
+    token = integration_client.cookies[SESSION_COOKIE]
+    request = Request(
+        {"type": "http", "headers": [(b"cookie", f"{SESSION_COOKIE}={token}".encode())]}
+    )
+    async with factory() as session:
+        principal = await get_principal(request, session)
+        assert principal.email == "ada@example.org"
+        assert not session.in_transaction()
 
 
 # ------------------------------------------------------------------- routes

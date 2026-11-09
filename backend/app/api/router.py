@@ -1,10 +1,7 @@
 """Top-level router composition.
 
 Operational endpoints (health, metrics) live at the root. Every product endpoint
-lives under `/api/v1`, and each track mounts its own domain router here:
-
-    api_v1.include_router(papers.router)     # Yousaf
-    api_v1.include_router(tools.router)      # Azaan
+lives under `/api/v1`.
 
 Developer-only routes (`app/api/dev.py`) are mounted separately in `create_app`,
 and only when `settings.dev_endpoints_enabled`.

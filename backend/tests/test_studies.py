@@ -21,7 +21,7 @@ from app.core.artifacts import InMemoryArtifactStore
 from app.core.config import Settings
 from app.db.models import AuditLog, Paper, Study
 from app.ingest.arxiv import ArxivFetcher, create_arxiv_http_client
-from app.studies.service import clean_text
+from app.ingest.service import clean_text
 
 pytestmark = pytest.mark.integration
 

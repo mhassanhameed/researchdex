@@ -4,6 +4,7 @@ import {
   createRoute,
   createRouter,
   Link,
+  Navigate,
   Outlet,
   redirect,
 } from "@tanstack/react-router";
@@ -31,6 +32,10 @@ function NotFound() {
 
 function RouteError({ error }: { error: unknown }) {
   if (error instanceof ApiError && error.status === 404) return <NotFound />;
+  if (error instanceof ApiError && error.status === 401) {
+    queryClient.removeQueries({ queryKey: meQuery.queryKey });
+    return <Navigate to="/login" />;
+  }
   return (
     <main className="mx-auto grid max-w-md gap-3 px-4 py-16">
       <h1 className="text-xl font-semibold">Something went wrong</h1>

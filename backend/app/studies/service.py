@@ -4,47 +4,27 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import unicodedata
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
-from typing import BinaryIO, Final
+from typing import BinaryIO, Final, cast
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import service as auth_service
 from app.core.artifacts import ArtifactStore
+from app.core.audit import record_audit
 from app.core.errors import NotFoundError, PayloadTooLargeError, UnsupportedMediaError
-from app.db.models import AuditLog, Paper, Study
+from app.db.models import Study
+from app.ingest.arxiv import ArxivFetcher
+from app.ingest.service import PdfSource, clean_text, register_paper, safe_filename
 from app.studies.fake_steps import FAKE_MAX_REVISIONS
 
 PDF_MAGIC: Final = b"%PDF-"
 MAX_TITLE_LENGTH: Final = 300
-MAX_FILENAME_LENGTH: Final = 255
 LIST_LIMIT: Final = 200
 _CHUNK: Final = 1024 * 1024
-
-
-@dataclass(frozen=True, slots=True)
-class PdfSource:
-    """Where a PDF came from. `filename` is untrusted."""
-
-    filename: str
-    kind: str = "upload"
-    arxiv_id: str | None = None
-
-
-def clean_text(value: str, *, limit: int) -> str:
-    """Drop control and format characters (e.g. bidi overrides) and bound the length."""
-    kept = "".join(c for c in value if unicodedata.category(c) not in {"Cc", "Cf"})
-    return " ".join(kept.split())[:limit]
-
-
-def _safe_filename(raw: str) -> str:
-    name = PurePosixPath(raw.replace("\\", "/")).name
-    return clean_text(name, limit=MAX_FILENAME_LENGTH) or "paper.pdf"
 
 
 def _inspect(file: BinaryIO, *, max_bytes: int) -> str:
@@ -64,24 +44,6 @@ def _inspect(file: BinaryIO, *, max_bytes: int) -> str:
     return digest.hexdigest()
 
 
-async def _paper_id_for(
-    session: AsyncSession, *, sha256: str, object_key: str, source: PdfSource
-) -> UUID:
-    """The Paper for these bytes. ON CONFLICT makes two simultaneous uploads safe."""
-    await session.execute(
-        insert(Paper)
-        .values(
-            sha256=sha256,
-            object_key=object_key,
-            filename=_safe_filename(source.filename),
-            source=source.kind,
-            arxiv_id=source.arxiv_id,
-        )
-        .on_conflict_do_nothing(index_elements=[Paper.sha256])
-    )
-    return (await session.execute(select(Paper.id).where(Paper.sha256 == sha256))).scalar_one()
-
-
 async def create_study(
     session: AsyncSession,
     store: ArtifactStore,
@@ -99,9 +61,9 @@ async def create_study(
     object_key = f"papers/{sha256}.pdf"
     if not await store.exists(object_key):
         await store.put_file(object_key, file, content_type="application/pdf")
-    paper_id = await _paper_id_for(session, sha256=sha256, object_key=object_key, source=source)
+    paper_id = await register_paper(session, sha256=sha256, object_key=object_key, source=source)
 
-    fallback = PurePosixPath(_safe_filename(source.filename)).stem
+    fallback = PurePosixPath(safe_filename(source.filename)).stem
     study = Study(
         owner_id=owner_id,
         paper_id=paper_id,
@@ -113,17 +75,55 @@ async def create_study(
         study.next_step_at = datetime.now(UTC)
     session.add(study)
     await session.flush()
-    session.add(
-        AuditLog(
-            user_id=owner_id,
-            action="study.created",
-            target=str(study.id),
-            data={"source": source.kind, "sha256": sha256},
-        )
+    record_audit(
+        session,
+        action="study.created",
+        user_id=owner_id,
+        target=str(study.id),
+        data={"source": source.kind, "sha256": sha256},
     )
     await session.commit()
     await session.refresh(study)
     return study
+
+
+async def create_study_from_arxiv(
+    session: AsyncSession,
+    store: ArtifactStore,
+    arxiv: ArxivFetcher,
+    *,
+    owner_id: UUID,
+    arxiv_id: str,
+    title: str | None,
+    max_bytes: int,
+    fake_pipeline: bool = False,
+) -> Study:
+    with await arxiv.fetch(arxiv_id, max_bytes=max_bytes) as pdf:
+        return await create_study(
+            session,
+            store,
+            owner_id=owner_id,
+            file=cast(BinaryIO, pdf),
+            source=PdfSource(
+                filename=f"{arxiv_id.replace('/', '_')}.pdf", kind="arxiv", arxiv_id=arxiv_id
+            ),
+            title=title or f"arXiv:{arxiv_id}",
+            max_bytes=max_bytes,
+            fake_pipeline=fake_pipeline,
+        )
+
+
+async def token_owns_study(session: AsyncSession, token: str | None, study_id: UUID) -> bool:
+    """Whether this session cookie belongs to the owner of the Study."""
+    if not token:
+        return False
+    principal = await auth_service.resolve_session(session, token)
+    if principal is None:
+        return False
+    owned = await session.scalar(
+        select(Study.id).where(Study.id == study_id, Study.owner_id == principal.user_id)
+    )
+    return owned is not None
 
 
 async def list_studies(session: AsyncSession, *, owner_id: UUID) -> list[Study]:
