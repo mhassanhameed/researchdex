@@ -356,7 +356,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.9.0
+             * @default 0.10.0
              */
             schema_version: string;
             /** Seq */
@@ -557,6 +557,8 @@ export interface components {
             alternatives: string[];
             /** Confidence */
             confidence: number | null;
+            /** Default Source */
+            default_source: string | null;
             /** Evidence Ids */
             evidence_ids: string[];
             /**

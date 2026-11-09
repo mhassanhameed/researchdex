@@ -305,6 +305,17 @@
           ],
           "title": "Confidence"
         },
+        "default_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Source"
+        },
         "evidence_ids": {
           "items": {
             "format": "uuid",
@@ -366,7 +377,8 @@
         "inferable",
         "alternatives",
         "impact",
-        "rationale"
+        "rationale",
+        "default_source"
       ],
       "title": "ParameterOut",
       "type": "object"
@@ -637,7 +649,7 @@
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.9.0/study_understanding.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.10.0/study_understanding.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Empty until extraction has finished.",
@@ -712,5 +724,5 @@
   ],
   "title": "StudyUnderstanding",
   "type": "object",
-  "x-schema-version": "0.9.0"
+  "x-schema-version": "0.10.0"
 }

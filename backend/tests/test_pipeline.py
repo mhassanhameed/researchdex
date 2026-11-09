@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -198,7 +200,7 @@ async def test_an_unexpected_crash_does_not_leak_internals(pipeline: Pipeline) -
         async def get_bytes(self, key: str) -> bytes:
             raise RuntimeError("s3 password is hunter2")
 
-    broken = Pipeline(**{**pipeline.__dict__, "artifacts": Broken()})
+    broken = replace(pipeline, artifacts=Broken())
     await broken.advance(study_id)
 
     study = await _get(pipeline, study_id)
@@ -249,6 +251,56 @@ async def test_a_second_study_of_a_paper_reuses_its_figures(pipeline: Pipeline) 
     assert (await _get(pipeline, second)).status == "AWAITING_INPUT"
     assert await _count(pipeline, Figure) == 2
     assert await _count(pipeline, MethodSpecRecord) == 2
+
+
+async def test_a_stale_worker_cannot_overwrite_or_fail_the_new_owner(pipeline: Pipeline) -> None:
+    study_id = await _study(pipeline, CC1.read_bytes(), sha="a" * 64)
+    claim = await pipeline._claim(study_id)
+    assert claim is not None
+    stale_token = claim[1]
+    async with pipeline.sessions.begin() as session:
+        study = await session.get(Study, study_id, with_for_update=True)
+        assert study is not None
+        study.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    assert await pipeline._claim(study_id) is not None
+
+    await pipeline._fail(study_id, stale_token, "stale failure")
+
+    study = await _get(pipeline, study_id)
+    assert study.status == "INGESTING"
+    assert study.failure_reason is None
+
+
+async def test_the_lease_is_renewed_while_a_step_runs(pipeline: Pipeline) -> None:
+    study_id = await _study(pipeline, CC1.read_bytes(), sha="a" * 64)
+    quick = replace(pipeline, lease=timedelta(seconds=0.3))
+    claim = await quick._claim(study_id)
+    assert claim is not None
+    first = (await _get(pipeline, study_id)).lease_expires_at
+    assert first is not None
+
+    async with quick._keeping_lease(study_id, claim[1]):
+        await asyncio.sleep(0.5)
+
+    renewed = (await _get(pipeline, study_id)).lease_expires_at
+    assert renewed is not None
+    assert renewed > first
+
+
+async def test_no_testable_target_blocks_the_study_with_a_reason(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def nothing_testable(*_: object, **__: object) -> int:
+        return 0
+
+    monkeypatch.setattr("app.studies.pipeline.store_extraction", nothing_testable)
+    study_id = await _study(pipeline, CC1.read_bytes(), sha="a" * 64)
+
+    await pipeline.advance(study_id)
+
+    study = await _get(pipeline, study_id)
+    assert study.status == "BLOCKED"
+    assert "no target" in (study.failure_reason or "")
 
 
 async def test_fake_studies_are_never_picked_up(pipeline: Pipeline) -> None:

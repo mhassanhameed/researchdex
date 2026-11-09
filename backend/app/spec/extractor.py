@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Final
 from uuid import UUID
 
@@ -104,14 +105,15 @@ def _needs_retry(proposal: ExtractionProposal, checked: CheckedExtraction) -> bo
 
 
 def _feedback(checked: CheckedExtraction) -> str:
-    problems = "\n".join(
+    """Rejected quotes, sent back by the gateway inside a delimited data block."""
+    return "\n".join(
         f"- page {item.page}, {item.used_by}: {item.reason}: {item.quote!r}"
         for item in checked.rejected_quotes[:_MAX_FEEDBACK_ITEMS]
     )
-    return (
-        "These quotes failed code verification. Return the full extraction again. "
-        f"Correct each quote or its page, or remove the claim:\n{problems}"
-    )
+
+
+def _page_indexes(paper: ParsedPaper) -> dict[int, PageIndex]:
+    return {page.number: build_page_index(page) for page in paper.pages}
 
 
 async def extract(
@@ -124,7 +126,7 @@ async def extract(
     max_retries: int = MAX_RETRIES,
 ) -> tuple[CheckedExtraction, LlmResult[ExtractionProposal]]:
     """Call the model, check its answer, and retry with feedback if too many quotes fail."""
-    pages: dict[int, PageIndex] = {page.number: build_page_index(page) for page in paper.pages}
+    pages = await asyncio.to_thread(_page_indexes, paper)
     feedback = None
     attempt = 0
     while True:
@@ -132,7 +134,7 @@ async def extract(
             pdf, paper, study_id=study_id, paper_id=paper_id, feedback=feedback
         )
         result = await gateway.call(request)
-        checked = check_proposal(result.output, pages, paper_id=paper_id)
+        checked = await asyncio.to_thread(check_proposal, result.output, pages, paper_id=paper_id)
         if attempt >= max_retries or not _needs_retry(result.output, checked):
             logger.info(
                 "extraction_checked",

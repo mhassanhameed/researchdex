@@ -17,7 +17,7 @@ from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, model_validator
 
 from app.contracts.common import Contract
 
@@ -185,6 +185,13 @@ class LedgerEntry(Contract):
     alternatives: tuple[str, ...]
     impact: Impact | None
     rationale: str | None
+    default_source: str | None = None
+
+    @model_validator(mode="after")
+    def _stated_has_evidence(self) -> LedgerEntry:
+        if self.label is ProvenanceLabel.STATED and not self.evidence_ids:
+            raise ValueError("a STATED entry needs verified evidence")
+        return self
 
 
 class VerifiedQuote(Contract):

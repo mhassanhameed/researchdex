@@ -15,7 +15,7 @@
       ],
       "environment": {
         "evidence": [],
-        "text": "Not specified; likely scikit-learn."
+        "text": "Not specified; scikit-learn used for the dataset."
       },
       "evaluation": {
         "evidence": [
@@ -24,7 +24,7 @@
             "quote": "Table 1: Final test accuracy (percent), mean and standard deviation over seeds."
           }
         ],
-        "text": "Test accuracy per epoch and final test accuracy (mean and std over 3 seeds); training loss per epoch."
+        "text": "Test accuracy on the held-out 20 percent, mean and std over 3 seeds."
       },
       "experiments": [
         {
@@ -34,7 +34,7 @@
               "quote": "Each configuration is repeated with 3 random seeds."
             }
           ],
-          "text": "Compare 32 vs 64 hidden units, each with 3 random seeds."
+          "text": "Compare 32 vs 64 hidden units, 3 seeds each, tracking training loss and test accuracy per epoch."
         }
       ],
       "initialization": {
@@ -57,7 +57,7 @@
             "quote": "We study how the width of a single hidden layer affects the classification of handwritten digits with a small"
           }
         ],
-        "text": "Study how the width of a single hidden layer affects classification of handwritten digits with a small MLP."
+        "text": "Study how the width of a single hidden layer affects digit classification with a small MLP."
       },
       "objective_fn": {
         "evidence": [
@@ -75,7 +75,7 @@
             "quote": "We optimise with Adam using a batch size of 64 for 40 epochs, with an"
           }
         ],
-        "text": "Adam, batch size 64, 40 epochs; step size chosen by hand but not reported."
+        "text": "Adam, batch size 64, 40 epochs, L2 penalty 0.0001; step size chosen by hand but not given."
       }
     },
     "parameters": [
@@ -86,41 +86,7 @@
         "evidence": [
           {
             "page": 1,
-            "quote": "one hidden layer of either 32 or 64 units"
-          }
-        ],
-        "impact": "high",
-        "inferable": false,
-        "label": "STATED",
-        "path": "model.hidden_units",
-        "rationale": "Two configurations compared.",
-        "value": "32, 64"
-      },
-      {
-        "alternatives": [],
-        "confidence": 0.95,
-        "default_source": "",
-        "evidence": [
-          {
-            "page": 1,
-            "quote": "rectified linear activations,"
-          }
-        ],
-        "impact": "medium",
-        "inferable": false,
-        "label": "STATED",
-        "path": "model.activation",
-        "rationale": "Stated.",
-        "value": "ReLU"
-      },
-      {
-        "alternatives": [],
-        "confidence": 0.95,
-        "default_source": "",
-        "evidence": [
-          {
-            "page": 1,
-            "quote": "We optimise with Adam using a batch size of 64 for 40 epochs"
+            "quote": "We optimise with Adam using a batch size of 64 for 40 epochs, with an"
           }
         ],
         "impact": "high",
@@ -137,7 +103,7 @@
         "evidence": [
           {
             "page": 1,
-            "quote": "We optimise with Adam using a batch size of 64 for 40 epochs"
+            "quote": "We optimise with Adam using a batch size of 64 for 40 epochs, with an"
           }
         ],
         "impact": "medium",
@@ -154,7 +120,7 @@
         "evidence": [
           {
             "page": 1,
-            "quote": "We optimise with Adam using a batch size of 64 for 40 epochs"
+            "quote": "We optimise with Adam using a batch size of 64 for 40 epochs, with an"
           }
         ],
         "impact": "medium",
@@ -166,34 +132,37 @@
       },
       {
         "alternatives": [],
-        "confidence": 0.9,
+        "confidence": 0.95,
         "default_source": "",
         "evidence": [
           {
             "page": 1,
-            "quote": "L2 penalty of 0.0001."
+            "quote": "L2 penalty of 0.0001. Each configuration is repeated with 3 random seeds."
           }
         ],
         "impact": "low",
         "inferable": false,
         "label": "STATED",
-        "path": "optimization.l2_penalty",
+        "path": "optimization.weight_decay_l2",
         "rationale": "Stated.",
         "value": "0.0001"
       },
       {
-        "alternatives": [
-          "0.001"
-        ],
-        "confidence": 0.3,
+        "alternatives": [],
+        "confidence": 0.95,
         "default_source": "",
-        "evidence": [],
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "one hidden layer of either 32 or 64 units and rectified linear activations,"
+          }
+        ],
         "impact": "high",
-        "inferable": true,
-        "label": "ASSUMED",
-        "path": "optimization.learning_rate",
-        "rationale": "Paper says step size was chosen by hand but gives no value; Adam default 0.001 is a guess.",
-        "value": ""
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.hidden_units",
+        "rationale": "Stated.",
+        "value": "32, 64"
       },
       {
         "alternatives": [],
@@ -209,7 +178,7 @@
         "inferable": false,
         "label": "STATED",
         "path": "evaluation.seeds",
-        "rationale": "Seed values not given.",
+        "rationale": "Stated.",
         "value": "3"
       },
       {
@@ -226,32 +195,49 @@
         "inferable": false,
         "label": "STATED",
         "path": "dataset.test_fraction",
-        "rationale": "Split seed unspecified.",
+        "rationale": "Stated as 20 percent.",
         "value": "0.2"
       },
       {
+        "alternatives": [
+          "0.001",
+          "0.01"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "high",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.learning_rate",
+        "rationale": "Paper says step size chosen by hand without giving the value.",
+        "value": ""
+      },
+      {
+        "alternatives": [
+          "framework default"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "low",
+        "inferable": false,
+        "label": "ASSUMED",
+        "path": "initialization.scheme",
+        "rationale": "Not given.",
+        "value": ""
+      },
+      {
         "alternatives": [],
-        "confidence": 0.2,
+        "confidence": 0.3,
         "default_source": "",
         "evidence": [],
         "impact": "medium",
         "inferable": true,
         "label": "ASSUMED",
         "path": "dataset.split_seed",
-        "rationale": "Not given.",
+        "rationale": "Split seed and stratification not given.",
         "value": ""
-      },
-      {
-        "alternatives": [],
-        "confidence": 0.6,
-        "default_source": "scikit-learn/PyTorch Adam defaults",
-        "evidence": [],
-        "impact": "low",
-        "inferable": false,
-        "label": "DEFAULTED",
-        "path": "optimization.adam_betas",
-        "rationale": "Not stated.",
-        "value": "0.9, 0.999"
       }
     ],
     "profile": {
@@ -269,11 +255,11 @@
     },
     "targets": [
       {
-        "description": "Final test accuracy of 64-unit network (reported as over 100 percent, which is impossible)",
+        "description": "Final test accuracy of 64-unit network",
         "evidence": [
           {
             "page": 2,
-            "quote": "The network with 64 units reaches a test accuracy of 100.50 percent"
+            "quote": "The network with 64 units reaches a test accuracy of 99.00 percent, and the network with 32 units"
           }
         ],
         "figure_ref": "",
@@ -281,16 +267,16 @@
         "metric": "test accuracy (percent)",
         "primary": true,
         "split": "test",
-        "testable": false,
+        "testable": true,
         "uncertainty": "0.79",
-        "value": "100.50"
+        "value": "99.00"
       },
       {
-        "description": "Final test accuracy of 32-unit network (reported as over 100 percent, which is impossible)",
+        "description": "Final test accuracy of 32-unit network",
         "evidence": [
           {
             "page": 2,
-            "quote": "the network with 32 units\nreaches 100.41 percent."
+            "quote": "reaches 98.91 percent."
           }
         ],
         "figure_ref": "",
@@ -298,19 +284,19 @@
         "metric": "test accuracy (percent)",
         "primary": true,
         "split": "test",
-        "testable": false,
+        "testable": true,
         "uncertainty": "0.35",
-        "value": "100.41"
+        "value": "98.91"
       },
       {
-        "description": "Wider hidden layer gives a small improvement in test accuracy",
+        "description": "Wider hidden layer gives a small improvement in accuracy",
         "evidence": [
           {
             "page": 2,
             "quote": "A wider hidden layer gives a small improvement on this dataset."
           }
         ],
-        "figure_ref": "Table 1",
+        "figure_ref": "",
         "kind": "ordering",
         "metric": "test accuracy",
         "primary": true,
@@ -320,7 +306,7 @@
         "value": ""
       },
       {
-        "description": "Training loss per epoch, 64 units lower than 32 units, both decreasing",
+        "description": "Training loss per epoch decreases, 64 units lower than 32 units",
         "evidence": [
           {
             "page": 1,
@@ -337,7 +323,7 @@
         "value": ""
       },
       {
-        "description": "Test accuracy per epoch, 64 units rises faster and both converge near 0.97",
+        "description": "Test accuracy per epoch, 64 units rises faster",
         "evidence": [
           {
             "page": 2,
@@ -356,12 +342,12 @@
     ]
   },
   "purpose": "extraction",
-  "recorded_at": "2026-11-09T19:09:56.690307+00:00",
-  "request_hash": "fadcf20358a3daa69da174fa18a3dc1dd69363c7ead3fb42d822fcdf7359b7f0",
+  "recorded_at": "2026-11-09T20:15:34.043923+00:00",
+  "request_hash": "538b60ae6035a152eeb8cf75f9046d4c5aac6f9e70b3ee4b29b8341800143763",
   "usage": {
     "cache_creation_input_tokens": 8295,
     "cache_read_input_tokens": 0,
     "input_tokens": 61,
-    "output_tokens": 2676
+    "output_tokens": 2545
   }
 }

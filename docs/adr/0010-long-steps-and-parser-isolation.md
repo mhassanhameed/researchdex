@@ -29,6 +29,13 @@ large native parser, and a worker holds database, S3 and API credentials.
    secrets in its environment, but it can still reach the network and read any file its user can,
    including a developer's `.env` on a host run.
 
+5. **Release gate.** The child can reach the compose network, where Postgres and S3 use default
+   credentials and Redis has no auth. A parser exploit would reach all of them. **Do not accept
+   untrusted uploads on any deployed system before the runner is in the sandbox** and those
+   credentials are replaced.
+6. **Leases carry a token.** Every commit checks it and the lease is renewed while a step runs, so a
+   stale worker can neither overwrite nor fail a Study another worker has taken over.
+
 ## Licence question: PyMuPDF
 
 PyMuPDF is AGPL-3.0 or commercial. That is acceptable during development. **Decide before any

@@ -33,12 +33,22 @@ from app.contracts.extraction import (
     TargetKind,
     VerifiedQuote,
 )
-from app.ingest.verify import PageIndex, normalise, value_in_quote, verify_quote
+from app.ingest.verify import (
+    PageIndex,
+    find_number,
+    number_is_about,
+    printed_half_unit,
+    value_in_quote,
+    verify_quote,
+)
 
 # Datasets our experiment images can fetch without a human (Stage 3 extends this).
 PUBLIC_DATASETS: Final = ("digits", "mnist", "cifar-10", "cifar10", "cifar-100", "cifar100", "imdb")
-_NUMBER: Final = re.compile(r"\d+(?:\.\d+)?")
-_DOWNGRADED: Final = "Downgraded from STATED by code: "
+_DOWNGRADED: Final = "Downgraded from STATED by code:"
+_ADVISORY: Final = re.compile(
+    r"\b(good default|default setting|recommend|we suggest|grid|searched)"
+)
+_SELF_SOURCE: Final = re.compile(r"\b(paper|authors?|this work|algorithm \d|section \d)", re.I)
 
 
 def parse_value(text: str) -> ParameterValue:
@@ -55,6 +65,10 @@ def parse_value(text: str) -> ParameterValue:
     return number if math.isfinite(number) else cleaned
 
 
+def _is_about(value: ParameterValue, quote: str, name: str) -> bool:
+    return not isinstance(value, float) or number_is_about(value, quote, name)
+
+
 def _parse_number(text: str) -> float | None:
     value = parse_value(text)
     return value if isinstance(value, float) else None
@@ -66,41 +80,30 @@ class _Checker:
     pages: dict[int, PageIndex]
     evidence: dict[UUID, VerifiedQuote] = field(default_factory=dict)
     rejected: list[RejectedQuote] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     def verify(self, item: ProposedEvidence, used_by: str) -> VerifiedQuote | None:
         page = self.pages.get(item.page)
-        if page is None:
-            self.rejected.append(
-                RejectedQuote(
+        reason = "the cited page does not exist"
+        if page is not None:
+            match = verify_quote(item.quote, page)
+            if match.verified and match.bbox is not None:
+                identity = f"{self.paper_id}:{item.page}:{match.text}"
+                quote = VerifiedQuote(
+                    id=uuid5(NAMESPACE_URL, identity),
                     page=item.page,
-                    quote=item.quote,
-                    reason="the cited page does not exist",
-                    used_by=used_by,
+                    quote=match.text,  # the page's words, so the model cannot alter the evidence
+                    score=match.score,
+                    bbox=match.bbox,
+                    rects=match.rects,
                 )
-            )
-            return None
-        match = verify_quote(item.quote, page)
-        if not match.verified or match.bbox is None:
-            self.rejected.append(
-                RejectedQuote(
-                    page=item.page,
-                    quote=item.quote,
-                    reason=match.reason or "not verified",
-                    used_by=used_by,
-                )
-            )
-            return None
-        identity = f"{self.paper_id}:{item.page}:{normalise(item.quote)}"
-        quote = VerifiedQuote(
-            id=uuid5(NAMESPACE_URL, identity),
-            page=item.page,
-            quote=item.quote,
-            score=match.score,
-            bbox=match.bbox,
-            rects=match.rects,
+                self.evidence[quote.id] = quote
+                return quote
+            reason = match.reason or "not verified"
+        self.rejected.append(
+            RejectedQuote(page=item.page, quote=item.quote, reason=reason, used_by=used_by)
         )
-        self.evidence[quote.id] = quote
-        return quote
+        return None
 
     def verify_all(self, items: Sequence[ProposedEvidence], used_by: str) -> list[VerifiedQuote]:
         return [quote for item in items if (quote := self.verify(item, used_by)) is not None]
@@ -113,25 +116,48 @@ class _Checker:
 
     def parameter(self, item: ProposedParameter) -> LedgerEntry:
         quotes = self.verify_all(item.evidence, item.path)
+        value = parse_value(item.value)
         label = ProvenanceLabel(item.label)
         rationale = item.rationale
-        value = parse_value(item.value)
         evidence = quotes
-        if label is ProvenanceLabel.STATED:
-            supporting = [q for q in quotes if value_in_quote(value, q.quote)]
-            if supporting:
-                evidence = supporting
-            else:
-                label = ProvenanceLabel.ASSUMED
-                reason = (
-                    "the value is not in its verified quote"
-                    if quotes
-                    else "no quote could be verified"
-                )
-                rationale = f"{_DOWNGRADED}{reason}. {rationale}"
-        elif label is ProvenanceLabel.DEFAULTED and not item.default_source:
+        alternatives = tuple(item.alternatives)
+        source = item.default_source or None
+
+        def assumed(why: str, *, clear_value: bool = False) -> None:
+            nonlocal label, rationale, value, alternatives, evidence
             label = ProvenanceLabel.ASSUMED
-            rationale = f"Downgraded from DEFAULTED by code: no source given. {rationale}"
+            rationale = f"{why} {rationale}"
+            if clear_value and value is not None:
+                alternatives = (*alternatives, str(value))
+                value = None
+
+        if label is ProvenanceLabel.STATED:
+            name = item.path.rsplit(".", 1)[-1]
+            containing = [q for q in quotes if value_in_quote(value, q.quote)]
+            supporting = [q for q in containing if _is_about(value, q.quote, name)]
+            firm = [q for q in supporting if not _ADVISORY.search(q.quote)]
+            if firm:
+                evidence = firm
+            elif supporting:
+                assumed(
+                    f"{_DOWNGRADED} the quote is a recommendation or a search range.",
+                    clear_value=True,
+                )
+            elif containing:
+                assumed(f"{_DOWNGRADED} the value is not tied to this parameter in its quote.")
+            elif quotes:
+                assumed(f"{_DOWNGRADED} the value is not in its verified quote.")
+            else:
+                assumed(f"{_DOWNGRADED} no quote could be verified.")
+        elif label is ProvenanceLabel.DEFAULTED:
+            if not source:
+                assumed("Downgraded from DEFAULTED by code: no source given.")
+            elif _SELF_SOURCE.search(source):
+                # A value the paper only offers as advice is not the value its runs used.
+                assumed(
+                    "Downgraded from DEFAULTED by code: its source is the paper itself.",
+                    clear_value=True,
+                )
         return LedgerEntry(
             path=item.path,
             value=value,
@@ -139,9 +165,10 @@ class _Checker:
             evidence_ids=tuple(q.id for q in evidence),
             confidence=min(1.0, max(0.0, item.confidence)),
             inferable=item.inferable,
-            alternatives=tuple(item.alternatives),
+            alternatives=alternatives,
             impact=item.impact,
             rationale=rationale,
+            default_source=source if label is ProvenanceLabel.DEFAULTED else None,
         )
 
     def target(self, item: ProposedTarget) -> ExtractedTarget | str:
@@ -149,7 +176,10 @@ class _Checker:
         quotes = self.verify_all(item.evidence, f"target: {item.description}")
         if not quotes:
             return f"{item.description}: no quote could be verified"
-        testable = item.testable and item.kind is not TargetKind.QUALITATIVE
+        # Code decides this (blueprint 4.4): a model's doubt must not remove a claim from testing.
+        testable = item.kind is not TargetKind.QUALITATIVE
+        if testable and not item.testable:
+            self.warnings.append(f"{item.description}: the model doubted this target is testable")
         observed: dict[str, object] = {}
         sigma: dict[str, object] | None = None
         evidence = quotes[0]
@@ -160,7 +190,7 @@ class _Checker:
                 return f"{item.description}: the reported value is not in its verified quote"
             evidence = supporting[0]
             observed = {"value": reported}
-            sigma = _scalar_uncertainty(reported, _parse_number(item.uncertainty), evidence.quote)
+            sigma = self._uncertainty(item, reported, quotes, evidence)
         elif item.kind is TargetKind.CURVE:
             observed = {"figure_ref": item.figure_ref or None}
         return ExtractedTarget(
@@ -175,17 +205,23 @@ class _Checker:
             evidence_id=evidence.id,
         )
 
-
-def _scalar_uncertainty(value: float, reported: float | None, quote: str) -> dict[str, object]:
-    """A reported +/- wins. Otherwise, half the last printed digit (blueprint §4.4)."""
-    if reported is not None:
-        return {"kind": "reported", "value": abs(reported)}
-    decimals = 0
-    for number in _NUMBER.findall(normalise(quote)):
-        if math.isclose(float(number), abs(value)) or math.isclose(float(number), abs(value) * 100):
-            decimals = len(number.partition(".")[2])
-            break
-    return {"kind": "rounding", "value": 0.5 * 10.0**-decimals}
+    def _uncertainty(
+        self,
+        item: ProposedTarget,
+        value: float,
+        quotes: list[VerifiedQuote],
+        evidence: VerifiedQuote,
+    ) -> dict[str, object] | None:
+        """A +/- counts only if a verified quote prints it. Otherwise, half the last digit."""
+        reported = _parse_number(item.uncertainty)
+        if reported is not None:
+            if any(value_in_quote(abs(reported), q.quote) for q in quotes):
+                return {"kind": "reported", "value": abs(reported)}
+            self.warnings.append(
+                f"{item.description}: the reported uncertainty is not in a verified quote"
+            )
+        match = find_number(value, evidence.quote)
+        return None if match is None else {"kind": "rounding", "value": printed_half_unit(match)}
 
 
 def _deduplicated(
@@ -196,9 +232,9 @@ def _deduplicated(
     conflicts = []
     for entry in entries:
         kept = by_path.get(entry.path)
-        if kept is None:
+        if kept is None or kept.value is None:
             by_path[entry.path] = entry
-        elif kept.value != entry.value:
+        elif entry.value is not None and kept.value != entry.value:
             conflicts.append(f"{entry.path}: {kept.value!r} and {entry.value!r} both proposed")
             by_path[entry.path] = kept.model_copy(
                 update={
@@ -212,12 +248,15 @@ def _deduplicated(
 
 
 def _stated_number(entries: list[LedgerEntry], *suffixes: str) -> LedgerEntry | None:
-    for entry in entries:
-        name = entry.path.rsplit(".", 1)[-1]
-        stated = entry.label is ProvenanceLabel.STATED
-        if stated and name in suffixes and isinstance(entry.value, int | float):
-            return entry
-    return None
+    """The one STATED number with this name. Two would mean two experiments: use neither."""
+    found = [
+        entry
+        for entry in entries
+        if entry.label is ProvenanceLabel.STATED
+        and entry.path.rsplit(".", 1)[-1] in suffixes
+        and isinstance(entry.value, int | float)
+    ]
+    return found[0] if len(found) == 1 else None
 
 
 def _as_number(value: ParameterValue) -> float:
@@ -226,7 +265,7 @@ def _as_number(value: ParameterValue) -> float:
     return float(value)
 
 
-def _derive_total_steps(entries: list[LedgerEntry]) -> list[LedgerEntry]:
+def _derive_total_steps(entries: list[LedgerEntry], conflicts: list[str]) -> list[LedgerEntry]:
     """steps = epochs x ceil(N / batch), only from values that are themselves STATED."""
     epochs = _stated_number(entries, "epochs", "num_epochs")
     batch = _stated_number(entries, "batch_size")
@@ -245,6 +284,11 @@ def _derive_total_steps(entries: list[LedgerEntry]) -> list[LedgerEntry]:
         impact=None,
         rationale="Computed by code: epochs x ceil(train_size / batch_size).",
     )
+    for entry in entries:
+        if entry.path == derived.path and entry.label is ProvenanceLabel.STATED:
+            if entry.value != steps:
+                conflicts.append(f"{entry.path}: stated {entry.value!r}, computed {steps!r}")
+            return entries
     return [entry for entry in entries if entry.path != derived.path] + [derived]
 
 
@@ -296,7 +340,7 @@ def check_proposal(
     )
 
     entries, conflicts = _deduplicated([checker.parameter(p) for p in proposal.parameters])
-    entries = _derive_total_steps(entries)
+    entries = _derive_total_steps(entries, conflicts)
 
     targets: list[ExtractedTarget] = []
     dropped: list[str] = []
@@ -316,5 +360,5 @@ def check_proposal(
         rejected_quotes=tuple(checker.rejected),
         dropped_targets=tuple(dropped),
         conflicts=tuple(conflicts),
-        warnings=tuple(warnings),
+        warnings=(*warnings, *checker.warnings),
     )

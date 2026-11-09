@@ -59,7 +59,7 @@ export function LoginScreen() {
           error={fieldError(login.error, "email")}
           onChange={(e) => {
             setEmail(e.target.value);
-            login.reset();
+            if (login.isError) login.reset();
           }}
         />
         <Field
@@ -71,7 +71,7 @@ export function LoginScreen() {
           error={fieldError(login.error, "password")}
           onChange={(e) => {
             setPassword(e.target.value);
-            login.reset();
+            if (login.isError) login.reset();
           }}
         />
         {loginProblem ? <ErrorNote message={loginProblem} /> : null}
@@ -117,7 +117,7 @@ export function RegisterScreen() {
           error={fieldError(register.error, "invite_code")}
           onChange={(e) => {
             setInviteCode(e.target.value);
-            register.reset();
+            if (register.isError) register.reset();
           }}
         />
         <Field
@@ -129,7 +129,7 @@ export function RegisterScreen() {
           error={fieldError(register.error, "email")}
           onChange={(e) => {
             setEmail(e.target.value);
-            register.reset();
+            if (register.isError) register.reset();
           }}
         />
         <Field
@@ -142,7 +142,7 @@ export function RegisterScreen() {
           error={fieldError(register.error, "password")}
           onChange={(e) => {
             setPassword(e.target.value);
-            register.reset();
+            if (register.isError) register.reset();
           }}
         />
         {registerProblem ? <ErrorNote message={registerProblem} /> : null}

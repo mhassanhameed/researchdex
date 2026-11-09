@@ -37,6 +37,7 @@ function parameter(path: string, value: string | number | null, label: string, i
     alternatives: [],
     impact: null,
     rationale: null,
+    default_source: null,
   };
 }
 
@@ -122,7 +123,7 @@ describe("StudyUnderstanding", () => {
       "STATED",
       "ASSUMED",
     ]);
-    expect(screen.getByText("no value in the paper")).toBeInTheDocument();
+    expect(screen.getByText("no value extracted")).toBeInTheDocument();
   });
 
   it("links a stated parameter to its PDF location", async () => {

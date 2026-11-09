@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -411,15 +412,29 @@ def epidemic_case(name: str, *, latent: bool, extra_key: dict[str, Any]) -> None
     write_case(name, "A Compartmental Model of a Closed Outbreak", sections, key)
 
 
-def main() -> None:
-    mlp_case("cc1_mlp", batch_text=MLP["batch_size"], extra_key={})
-    epidemic_case("cc2_sir", latent=False, extra_key={})
+def main(only: str | None = None) -> None:
+    if only in (None, "cc1_mlp"):
+        mlp_case("cc1_mlp", batch_text=MLP["batch_size"], extra_key={})
+    if only in (None, "cc2_sir"):
+        epidemic_case("cc2_sir", latent=False, extra_key={})
+    if only in (None, "cc5_fabricated"):
+        fabricated()
+    if only in (None, "cc5_structural"):
+        structural()
+    if only in (None, "grounding_edited"):
+        grounding()
+
+
+def fabricated() -> None:
     mlp_case(
         "cc5_fabricated",
         batch_text=MLP["batch_size"],
-        inflate=3.0,
-        extra_key={"negative_control": "fabricated_result", "inflated_by_points": 3.0},
+        inflate=1.5,
+        extra_key={"negative_control": "fabricated_result", "inflated_by_points": 1.5},
     )
+
+
+def structural() -> None:
     epidemic_case(
         "cc5_structural",
         latent=True,
@@ -429,6 +444,9 @@ def main() -> None:
             "true_sigma": SEIR_SIGMA,
         },
     )
+
+
+def grounding() -> None:
     mlp_case(
         "grounding_edited",
         batch_text=48,
@@ -439,4 +457,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

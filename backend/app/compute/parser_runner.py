@@ -34,6 +34,7 @@ _MIB: Final = 1024 * 1024
 _READ_CHUNK: Final = 64 * 1024
 _PR_SET_DUMPABLE: Final = 4
 _STDERR_KEPT: Final = 2000
+_REAP_SECONDS: Final = 5.0
 
 # Applies the limits, then runs the script. It runs before the script sees any input.
 _BOOTSTRAP: Final = (
@@ -75,13 +76,14 @@ class ParserLimits:
     cpu_seconds: int = 90
     memory_bytes: int = 2048 * _MIB
     file_size_bytes: int = 16 * _MIB
-    max_output_bytes: int = 128 * _MIB
+    max_output_bytes: int = 64 * _MIB
 
 
 def _hide_own_environment() -> None:
     """Stop same-user processes reading /proc/<our pid>/environ, which the empty env can't."""
     if sys.platform == "linux":
-        ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_DUMPABLE, 0, 0, 0, 0)
+        if ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
+            raise PdfParseError("crashed")  # fail closed: the child must not read our environment
 
 
 def _rlimits(limits: ParserLimits) -> dict[str, tuple[int, int]]:
@@ -91,6 +93,7 @@ def _rlimits(limits: ParserLimits) -> dict[str, tuple[int, int]]:
         "RLIMIT_FSIZE": (limits.file_size_bytes, limits.file_size_bytes),
         "RLIMIT_CORE": (0, 0),
         "RLIMIT_NOFILE": (64, 64),
+        "RLIMIT_NPROC": (0, 0),
     }
 
 
@@ -140,12 +143,19 @@ async def run_script(
     if process.stdout is None or process.stderr is None:
         raise PdfParseError("crashed")
 
+    stdout_stream, stderr_stream = process.stdout, process.stderr
+
     async def collect() -> tuple[int, bytes, bytes]:
-        assert process.stdout is not None  # noqa: S101  (narrowed above; closures lose it)
-        assert process.stderr is not None  # noqa: S101
-        stdout, stderr = await asyncio.gather(
-            _read_capped(process.stdout, limits.max_output_bytes), _drain_tail(process.stderr)
-        )
+        readers = [
+            asyncio.create_task(_read_capped(stdout_stream, limits.max_output_bytes)),
+            asyncio.create_task(_drain_tail(stderr_stream)),
+        ]
+        try:
+            stdout, stderr = await asyncio.gather(*readers)
+        finally:
+            for reader in readers:  # one failing must not leave the other reading
+                reader.cancel()
+            await asyncio.gather(*readers, return_exceptions=True)
         return await process.wait(), stdout, stderr
 
     try:
@@ -155,17 +165,35 @@ async def run_script(
     finally:
         # Also on success: anything the child left running must not outlive it.
         _kill_group(process.pid)
-        await process.wait()
+        await _reap(process, stdout_stream, stderr_stream)
+
+
+async def _reap(
+    process: asyncio.subprocess.Process,
+    stdout: asyncio.StreamReader,
+    stderr: asyncio.StreamReader,
+) -> None:
+    """Finish off a killed child. `wait()` never returns while its pipes hold unread data."""
+
+    async def discard(stream: asyncio.StreamReader) -> None:
+        while await stream.read(_READ_CHUNK):
+            pass
+
+    with contextlib.suppress(TimeoutError):
+        async with asyncio.timeout(_REAP_SECONDS):
+            await asyncio.gather(discard(stdout), discard(stderr))
+            await process.wait()
 
 
 def _failure_from_exit(code: int, stdout: bytes, stderr: bytes) -> PdfParseError:
     if code == _EXIT_REFUSED:
         try:
             reason = json.loads(stdout)["error"]
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, RecursionError):
             return PdfParseError("bad_output")
-        return PdfParseError(reason if reason in _REASONS else "bad_output")
-    logger.warning("pdf_parser_failed", exit_code=code, stderr=stderr.decode(errors="replace"))
+        known = isinstance(reason, str) and reason in _REASONS
+        return PdfParseError(reason if known else "bad_output")
+    logger.warning("pdf_parser_failed", exit_code=code, stderr=ascii(stderr[-500:]))
     if code in {-signal.SIGXCPU, -signal.SIGKILL}:
         return PdfParseError("timeout")
     if b"MemoryError" in stderr:
@@ -194,5 +222,5 @@ async def parse_pdf_isolated(
         raise _failure_from_exit(code, stdout, stderr)
     try:
         return await asyncio.to_thread(ParsedPaper.model_validate_json, stdout)
-    except ValidationError as exc:
+    except (ValidationError, RecursionError) as exc:
         raise PdfParseError("bad_output") from exc

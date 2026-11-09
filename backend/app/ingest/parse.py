@@ -19,6 +19,8 @@ from typing import Any, Final
 
 PARSE_VERSION: Final = "1"
 EXIT_REFUSED: Final = 3
+WHITE: Final = 0xFFFFFF
+MIN_VISIBLE_SIZE: Final = 1.0
 MAX_SPANS: Final = 200_000
 MAX_DRAWING_POINTS: Final = 2_000_000
 # find_tables walks every drawing, so a page denser than this is reported without tables.
@@ -91,10 +93,16 @@ def _drawings(page: Any) -> tuple[list[dict[str, Any]], int]:
 
 
 def _spans(page: Any) -> list[dict[str, Any]]:
+    """Visible text only: white, tiny or off-page text must never count as a verified quote."""
     spans = []
+    area = page.rect
     for block in page.get_text("dict")["blocks"]:
         for line in block.get("lines", ()):
             for span in line["spans"]:
+                x0, y0, x1, y1 = span["bbox"]
+                on_page = x1 > area.x0 and x0 < area.x1 and y1 > area.y0 and y0 < area.y1
+                if span["color"] == WHITE or span["size"] < MIN_VISIBLE_SIZE or not on_page:
+                    continue
                 spans.append(
                     {
                         "text": span["text"],

@@ -77,6 +77,7 @@ def _parameter_out(row: Parameter) -> ParameterOut:
         alternatives=row.alternatives,
         impact=row.impact,
         rationale=row.rationale,
+        default_source=row.default_source,
     )
 
 
@@ -219,6 +220,8 @@ async def confirm_targets(
     wanted = set(target_ids)
     if not wanted <= set(known):
         raise AppError("one of these targets does not belong to this Study")
+    if not all(known[target_id].testable for target_id in wanted):
+        raise AppError("a target that cannot be tested cannot be confirmed")
     now = datetime.now(UTC)
     for target_id in wanted:
         known[target_id].confirmed_by = owner_id

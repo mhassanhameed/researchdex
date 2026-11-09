@@ -55,7 +55,7 @@ function UploadForm() {
           aria-invalid={fileProblem ? true : undefined}
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null);
-            upload.reset();
+            if (upload.isError) upload.reset();
           }}
           className="min-h-11 w-full rounded-md border border-line bg-surface p-2 text-sm"
         />
@@ -67,7 +67,7 @@ function UploadForm() {
         error={fieldError(upload.error, "title")}
         onChange={(e) => {
           setTitle(e.target.value);
-          upload.reset();
+          if (upload.isError) upload.reset();
         }}
       />
       {uploadProblem ? <ErrorNote message={uploadProblem} /> : null}
@@ -104,7 +104,7 @@ function ArxivForm() {
         error={fieldError(importing.error, "arxiv_id")}
         onChange={(e) => {
           setArxivId(e.target.value);
-          importing.reset();
+          if (importing.isError) importing.reset();
         }}
       />
       {importProblem ? <ErrorNote message={importProblem} /> : null}

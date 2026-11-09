@@ -53,7 +53,7 @@ test("a real paper is understood, opens its evidence, and stops at planning", as
 
   const learningRate = ledgerCard(page, "optimization.learning_rate");
   await expect(learningRate.getByTestId("provenance-label")).toHaveText("ASSUMED");
-  await expect(learningRate.getByText("no value in the paper")).toBeVisible();
+  await expect(learningRate.getByText("no value extracted")).toBeVisible();
   await capture(page, `${project}-understanding`);
 
   const batchSize = ledgerCard(page, "optimization.batch_size");

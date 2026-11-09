@@ -33,6 +33,7 @@ class ParameterOut(Contract):
     alternatives: list[str]
     impact: str | None
     rationale: str | None
+    default_source: str | None
 
 
 class TargetOut(Contract):

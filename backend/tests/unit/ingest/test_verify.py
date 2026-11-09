@@ -55,7 +55,45 @@ def test_a_word_broken_across_lines_is_rejoined() -> None:
 
 
 def test_small_copying_noise_is_tolerated() -> None:
-    assert verify_quote("We trained using a batch size of 128 and a", PAGE).verified
+    assert verify_quote("We traned with a batch size of 128 and a", PAGE).verified
+
+
+def test_trailing_punctuation_does_not_lose_a_number() -> None:
+    page = build_page_index(
+        _page(_span("of whom 5 are infected on day 0, and we integrate for 160 days", 72, 100, 400))
+    )
+    assert verify_quote("of whom 5 are infected on day 0", page).verified
+
+
+def test_a_quote_may_stop_at_a_line_end_hyphen() -> None:
+    spans = (_span("the standard objective func-", 72, 100), _span("tion is used", 72, 112))
+    assert verify_quote("the standard objective func-", build_page_index(_page(*spans))).verified
+
+
+def test_the_stored_text_is_the_pages_not_the_models() -> None:
+    match = verify_quote("We traned with a batch size of 128 and a", PAGE)
+    assert match.text == "we trained with a batch size of 128 and a"
+
+
+@pytest.mark.parametrize(
+    ("page_text", "quote"),
+    [
+        ("we fitted the model using the sgd optimizer throughout", "using the adam optimizer"),
+        ("in this study we did not use dropout anywhere", "we did use dropout anywhere"),
+    ],
+)
+def test_a_changed_word_or_negation_is_not_verified(page_text: str, quote: str) -> None:
+    page = build_page_index(_page(_span(page_text, 72, 100, 400)))
+    assert not verify_quote(quote, page).verified
+
+
+def test_a_raised_exponent_never_merges_into_the_number() -> None:
+    base = ParsedSpan(text="a population of 10", bbox=[72, 100, 160, 112], size=10, font="F")
+    power = ParsedSpan(text="3", bbox=[160, 97, 164, 105], size=7, font="F")
+    tail = ParsedSpan(text=" individuals", bbox=[164, 100, 230, 112], size=10, font="F")
+    page = build_page_index(_page(base, power, tail))
+    assert not verify_quote("a population of 103 individuals", page).verified
+    assert verify_quote("a population of 10^3", page).verified
 
 
 @pytest.mark.parametrize(
@@ -116,6 +154,13 @@ def test_changing_any_stated_number_fails(number: int) -> None:
         (0.001, "learning rate of 0.001", True),
         (0.01, "learning rate of 0.001", False),
         (0.934, "test accuracy of 93.4%", True),
+        (0.934, "test accuracy of 93.4 percent", True),
+        (0.01, "see Table 1 for the results", False),
+        (0.001, "learning rate of 0.1", False),
+        (-0.5, "a value of 0.5 was used", False),
+        (0.5, "a value of -0.5 was used", False),
+        ("no", "Normalisation was applied", False),
+        ("Adam", "we used AdamW throughout", False),
         ("Adam", "optimised with adam throughout", True),
         ("SGD", "optimised with adam throughout", False),
         (None, "anything at all", False),

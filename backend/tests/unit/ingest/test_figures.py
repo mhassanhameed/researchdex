@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from app.contracts.parsed import DigitisedFigure, ParsedPaper, ParsedTable
+from app.contracts.parsed import (
+    DigitisedFigure,
+    ParsedDrawing,
+    ParsedPage,
+    ParsedPaper,
+    ParsedTable,
+)
 from app.ingest.figures import digitise_page, table_numbers
 from app.ingest.parse import parse_pdf
 
@@ -76,6 +83,37 @@ def test_sigma_is_reported_for_every_point() -> None:
         for series in figure.series:
             assert len(series.sigma) == len(series.ys)
             assert all(value >= 0 for value in series.sigma)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_the_reported_uncertainty_covers_the_true_values(case: str) -> None:
+    figures = _figures(case)
+    for expected in _key(case)["figures"]:
+        by_label = {s.label: s for s in figures[expected["name"]].series}
+        for truth in expected["series"]:
+            got = by_label[truth["label"]]
+            inside = sum(
+                abs(a - b) <= 1.645 * s
+                for a, b, s in zip(got.ys, truth["ys"], got.sigma, strict=True)
+            )
+            assert inside / len(got.ys) >= 0.9
+            assert all(s > 0 for s in got.sigma)
+
+
+def test_hostile_geometry_is_refused_quickly() -> None:
+    lines = [[[float(i), 0.0], [float(i), 200.0]] for i in range(10_000)]
+    lines += [[[0.0, float(i)], [200.0, float(i)]] for i in range(10_000)]
+    drawing = ParsedDrawing(
+        polylines=lines, stroke=[0.0, 0.0, 0.0], fill=None, width=1.0, dashes=None,
+        rect=[0, 0, 200, 200],
+    )  # fmt: skip
+    page = ParsedPage(
+        number=1, width=612, height=792, rotation=0, text="", spans=[], tables=[], images=[],
+        drawings=[drawing],
+    )  # fmt: skip
+    started = time.monotonic()
+    assert digitise_page(page) == []
+    assert time.monotonic() - started < 2
 
 
 def test_a_plot_without_readable_ticks_is_skipped_not_guessed() -> None:

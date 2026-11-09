@@ -117,6 +117,20 @@ async def test_output_that_fails_validation_is_rejected(tmp_path: Path, output: 
     assert await _reason(_pdf(), script=script) == "bad_output"
 
 
+async def test_an_unexpected_refusal_shape_is_still_typed(tmp_path: Path) -> None:
+    script = _probe(tmp_path, "import sys\nsys.stdout.write('{\"error\": [1]}')\nsys.exit(3)\n")
+    assert await _reason(_pdf(), script=script) == "bad_output"
+
+
+async def test_invisible_text_is_not_available_to_verify_against() -> None:
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "A learning rate of 0.5 was used.", color=(1, 1, 1))
+    page.insert_text((72, 100), "Visible words on the page.")
+    paper = await parse_pdf_isolated(document.tobytes(), LIMITS)
+    assert [span.text for span in paper.pages[0].spans] == ["Visible words on the page."]
+
+
 async def test_writing_past_the_file_size_limit_is_stopped(tmp_path: Path) -> None:
     target = tmp_path / "written"
     script = _probe(

@@ -241,6 +241,7 @@ class Study(Base):
     next_step_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # A worker owns a long step until this time; after it, the reconciler retries (ADR 0010).
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_token: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     failure_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
@@ -335,6 +336,7 @@ class Parameter(Base):
     alternatives: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
     impact: Mapped[str | None] = mapped_column(Text)
     rationale: Mapped[str | None] = mapped_column(Text)
+    default_source: Mapped[str | None] = mapped_column(Text)
     supersedes_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("parameters.id", ondelete="SET NULL")
     )

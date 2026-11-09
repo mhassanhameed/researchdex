@@ -121,8 +121,11 @@ export function LedgerRow({ entry, studyId, map }: Context & { entry: Parameter 
         </span>
       </div>
       <p className="font-mono text-sm break-words">
-        {entry.value === null ? "no value in the paper" : String(entry.value)}
+        {entry.value === null ? "no value extracted" : String(entry.value)}
       </p>
+      {entry.default_source ? (
+        <p className="text-sm text-muted">Source: {entry.default_source}</p>
+      ) : null}
       {entry.rationale ? <p className="text-sm text-muted">{entry.rationale}</p> : null}
       <EvidenceLinks studyId={studyId} ids={entry.evidence_ids} evidence={map} />
     </Card>
@@ -174,7 +177,7 @@ export function Targets({ data, status, studyId, map }: TargetsProps) {
           const value = observedText(target);
           return (
             <Card key={target.id}>
-              {waiting ? (
+              {waiting && target.testable ? (
                 <label className="flex min-h-11 items-start gap-3 text-sm font-medium">
                   <input
                     type="checkbox"
@@ -241,6 +244,10 @@ function Note({ children }: { children: ReactNode }) {
   );
 }
 
+function findings(extraction: NonNullable<Understanding["extraction"]>): string[] {
+  return [...extraction.conflicts, ...extraction.warnings, ...extraction.dropped_targets];
+}
+
 interface Props {
   studyId: string;
   status: string;
@@ -251,7 +258,7 @@ export function StudyUnderstanding({ studyId, status, failureReason }: Props) {
   const client = useQueryClient();
   const { data, error } = useQuery(understandingQuery(studyId));
   useEffect(() => {
-    void client.invalidateQueries({ queryKey: understandingQuery(studyId).queryKey });
+    void client.invalidateQueries({ queryKey: ["study", studyId] });
   }, [client, studyId, status]);
   const map = useMemo(
     () => new Map(data?.evidence.map((item): [string, Evidence] => [item.id, item]) ?? []),
@@ -262,7 +269,7 @@ export function StudyUnderstanding({ studyId, status, failureReason }: Props) {
 
   return (
     <div className="grid gap-6">
-      {status === "FAILED" ? (
+      {status === "FAILED" || status === "BLOCKED" ? (
         <ErrorNote message={failureReason ?? "This Study could not be completed."} />
       ) : null}
       {error ? <ErrorNote message={error.message} /> : null}
@@ -275,7 +282,7 @@ export function StudyUnderstanding({ studyId, status, failureReason }: Props) {
       {extraction?.reused ? (
         <Note>
           Reused extraction: recorded {new Date(extraction.recorded_at).toLocaleString()} by{" "}
-          <span className="font-mono">{extraction.model}</span>. No model was called for this Study.
+          <span className="font-mono">{extraction.model}</span>.
         </Note>
       ) : null}
       {extraction && (extraction.rejected_quotes > 0 || extraction.dropped_targets.length > 0) ? (
@@ -283,6 +290,20 @@ export function StudyUnderstanding({ studyId, status, failureReason }: Props) {
           Code rejected {extraction.rejected_quotes} quotes and dropped{" "}
           {extraction.dropped_targets.length} targets that it could not verify.
         </Note>
+      ) : null}
+      {extraction && findings(extraction).length > 0 ? (
+        <details className="text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center text-accent underline">
+            What code flagged in this extraction
+          </summary>
+          <ul className="grid list-disc gap-1 pl-5">
+            {findings(extraction).map((item) => (
+              <li key={item} className="break-words">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
       {data?.profile ? (
         <>

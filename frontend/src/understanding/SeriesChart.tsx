@@ -78,7 +78,7 @@ export function SeriesChart({ figure }: { figure: DigitisedFigure }) {
               </thead>
               <tbody>
                 {series.xs.map((x, point) => (
-                  <tr key={x}>
+                  <tr key={`${point}-${x}`}>
                     <td>{x.toPrecision(5)}</td>
                     <td>{series.ys[point]?.toPrecision(5)}</td>
                   </tr>

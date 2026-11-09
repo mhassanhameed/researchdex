@@ -179,6 +179,7 @@ async def get_study_pdf(
         headers={
             "Content-Disposition": 'inline; filename="paper.pdf"',
             "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
             "Cache-Control": "private, no-store",
         },
     )

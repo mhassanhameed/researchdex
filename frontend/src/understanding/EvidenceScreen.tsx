@@ -8,7 +8,7 @@ const PdfPage = lazy(() => import("./PdfPage"));
 
 export function EvidenceScreen() {
   const { studyId, evidenceId } = useParams({ from: "/app/studies/$studyId/evidence/$evidenceId" });
-  const { data, isPending } = useQuery(understandingQuery(studyId));
+  const { data, isPending, error } = useQuery(understandingQuery(studyId));
   const evidence = data?.evidence.find((item) => item.id === evidenceId);
 
   return (
@@ -22,7 +22,8 @@ export function EvidenceScreen() {
         Back to the study
       </Link>
       {isPending ? <p className="text-sm text-muted">Loading…</p> : null}
-      {!isPending && !evidence ? (
+      {error ? <p className="text-sm text-danger">{error.message}</p> : null}
+      {!isPending && !error && !evidence ? (
         <p className="text-sm text-danger">This evidence does not belong to this Study.</p>
       ) : null}
       {evidence ? (

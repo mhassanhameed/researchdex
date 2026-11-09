@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
 import anthropic
+from anthropic.lib._parse._transform import transform_schema
+from anthropic.types import Message
 from pydantic import BaseModel, JsonValue
 
+from app.core.errors import UpstreamError
 from app.core.llm.pricing import Usage
 
 _EFFORT: Final = "medium"
@@ -45,12 +49,15 @@ class AnthropicClient:
     async def count_tokens(
         self, *, model: str, system: str, messages: list[dict[str, Any]], schema: type[BaseModel]
     ) -> int:
-        counted = await self._client.messages.count_tokens(
-            model=model,
-            system=system,
-            messages=messages,  # type: ignore[arg-type]
-            output_format=schema,
-        )
+        try:
+            counted = await self._client.messages.count_tokens(
+                model=model,
+                system=system,
+                messages=messages,  # type: ignore[arg-type]
+                output_format=schema,
+            )
+        except anthropic.APIError as exc:
+            raise UpstreamError(f"the model provider failed: {type(exc).__name__}") from exc
         return counted.input_tokens
 
     async def parse(
@@ -62,18 +69,28 @@ class AnthropicClient:
         schema: type[BaseModel],
         max_tokens: int,
     ) -> ProviderResponse:
-        response = await self._client.messages.parse(
-            model=model,
-            system=system,
-            messages=messages,  # type: ignore[arg-type]
-            max_tokens=max_tokens,
-            output_config={"effort": _EFFORT},
-            output_format=schema,
-        )
+        # `create`, not `parse`: parse raises on a truncated answer before usage can be read,
+        # and a billed call would then go unrecorded.
+        try:
+            arguments: dict[str, Any] = {
+                "model": model,
+                "system": system,
+                "messages": messages,
+                "max_tokens": max_tokens,
+                "output_config": {
+                    "effort": _EFFORT,
+                    "format": {
+                        "type": "json_schema",
+                        "schema": transform_schema(schema.model_json_schema()),
+                    },
+                },
+            }
+            response: Message = await self._client.messages.create(**arguments)
+        except anthropic.APIError as exc:
+            raise UpstreamError(f"the model provider failed: {type(exc).__name__}") from exc
         usage = response.usage
-        parsed = response.parsed_output
         return ProviderResponse(
-            output=parsed.model_dump(mode="json") if parsed is not None else None,
+            output=_parsed_json(response),
             usage=Usage(
                 input_tokens=usage.input_tokens,
                 output_tokens=usage.output_tokens,
@@ -82,3 +99,13 @@ class AnthropicClient:
             ),
             stop_reason=response.stop_reason,
         )
+
+
+def _parsed_json(response: Message) -> JsonValue:
+    """The answer as JSON, or None when it is empty or was cut off."""
+    text = "".join(block.text for block in response.content if block.type == "text")
+    try:
+        parsed: JsonValue = json.loads(text)
+    except ValueError:
+        return None
+    return parsed

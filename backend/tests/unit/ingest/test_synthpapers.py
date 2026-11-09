@@ -45,7 +45,8 @@ def test_stated_values_do_appear_in_the_paper(case: str) -> None:
 def test_the_fabricated_paper_reports_more_than_its_run_achieved() -> None:
     key = _key("cc5_fabricated")
     for width, reported in key["reported_accuracy"].items():
-        assert reported == pytest.approx(key["true_accuracy"][width] + 3.0, abs=0.011)
+        assert reported == pytest.approx(key["true_accuracy"][width] + 1.5, abs=0.011)
+        assert reported <= 100
 
 
 def test_the_grounding_paper_differs_from_cc1_only_by_the_edited_value() -> None:

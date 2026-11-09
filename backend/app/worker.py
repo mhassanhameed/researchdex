@@ -33,7 +33,7 @@ CLEANUP_TASK: Final = "reconciler.clear_stalled"
 QUEUE: Final = "reconciler"
 PIPELINE_QUEUE: Final = "pipeline"
 STALLED_AFTER_SECONDS: Final = 60
-WORKER_CONCURRENCY: Final = 3  # the tick must keep running while long steps are in progress
+PIPELINE_CONCURRENCY: Final = 2
 type SessionFactory = async_sessionmaker[AsyncSession]
 
 
@@ -115,10 +115,20 @@ async def run(settings: Settings) -> None:
     logger.info("worker_started", fake_pipeline=settings.fake_pipeline_enabled)
     try:
         async with app.open_async():
-            await app.run_worker_async(
-                queues=[QUEUE, PIPELINE_QUEUE],
-                concurrency=WORKER_CONCURRENCY,
-                delete_jobs=DeleteJobCondition.SUCCESSFUL,
+            # Separate workers: long pipeline steps must never hold up the tick.
+            await asyncio.gather(
+                app.run_worker_async(
+                    name="tick",
+                    queues=[QUEUE],
+                    concurrency=1,
+                    delete_jobs=DeleteJobCondition.SUCCESSFUL,
+                ),
+                app.run_worker_async(
+                    name="pipeline",
+                    queues=[PIPELINE_QUEUE],
+                    concurrency=PIPELINE_CONCURRENCY,
+                    delete_jobs=DeleteJobCondition.SUCCESSFUL,
+                ),
             )
     finally:
         await redis.aclose()

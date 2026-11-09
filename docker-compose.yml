@@ -146,8 +146,10 @@ services:
     environment:
       <<: *backend-env
       LLM_MODE: replay
+      ANTHROPIC_API_KEY: ""
       LLM_RECORDINGS_DIR: /recordings/llm
       LLM_SPEND_LOG: /tmp/spend.jsonl
+    mem_limit: 4g  # a hostile PDF's parsed output must not take the host down
     volumes:
       - ./backend/tests/recordings:/recordings:ro
     healthcheck:

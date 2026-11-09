@@ -38,7 +38,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.9.0/ledger_entry.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.10.0/ledger_entry.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -61,6 +61,18 @@
         }
       ],
       "title": "Confidence"
+    },
+    "default_source": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Default Source"
     },
     "evidence_ids": {
       "items": {
@@ -116,9 +128,10 @@
     "inferable",
     "alternatives",
     "impact",
-    "rationale"
+    "rationale",
+    "default_source"
   ],
   "title": "LedgerEntry",
   "type": "object",
-  "x-schema-version": "0.9.0"
+  "x-schema-version": "0.10.0"
 }

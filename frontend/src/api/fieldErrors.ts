@@ -35,7 +35,8 @@ export function fieldErrorsFrom(details: unknown): FieldErrors {
     const location = item?.loc;
     if (!item || !Array.isArray(location) || location[0] !== "body") continue;
     const field = location[1];
-    if (typeof field !== "string" || typeof item.msg !== "string" || field in fields) continue;
+    if (typeof field !== "string" || typeof item.msg !== "string" || Object.hasOwn(fields, field))
+      continue;
     fields[field] = messageFor(item.type, item.msg, asRecord(item.ctx));
   }
   return fields;

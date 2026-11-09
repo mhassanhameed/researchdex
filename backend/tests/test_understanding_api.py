@@ -21,7 +21,7 @@ from app.core.config import LlmModeName
 from app.core.events import EventStore
 from app.core.llm import LlmGateway
 from app.core.llm.recordings import RecordingStore, SpendLog
-from app.db.models import AuditLog, Study
+from app.db.models import AuditLog, Study, Target
 from app.studies.pipeline import Pipeline, due_real_studies
 from tests.test_studies import _sign_up, _upload
 
@@ -205,6 +205,21 @@ async def test_another_studys_target_is_refused(
     assert response.status_code == 400
     body = await integration_client.get(f"/api/v1/studies/{study_id}")
     assert body.json()["status"] == "AWAITING_INPUT"
+
+
+async def test_a_target_that_cannot_be_tested_cannot_be_confirmed(
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    study_id: str,
+    sessions: Sessions,
+) -> None:
+    body = await _understanding(integration_client, study_id)
+    target_id = body["targets"][0]["id"]
+    async with sessions.begin() as session:
+        target = await session.get(Target, UUID(target_id))
+        assert target is not None
+        target.testable = False
+    assert (await _confirm(integration_client, study_id, csrf, [target_id])).status_code == 400
 
 
 async def test_confirming_twice_is_a_conflict(

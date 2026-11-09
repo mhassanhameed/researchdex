@@ -23,11 +23,14 @@ LINES = [
     "There are 1437 training samples in the digits dataset used here.",
     "The network reaches a test accuracy of 97.50 percent on held out data.",
     "A step size of 0.001 is a good default for most machine learning problems.",
+    "The accuracy was 88.25 with a deviation of 0.2 across the three seeds.",
 ]
 QUOTE_BATCH = {"quote": "using a batch size of 64", "page": 1}
 QUOTE_EPOCHS = {"quote": "of 64 for 40 epochs in total", "page": 1}
 QUOTE_TRAIN = {"quote": "There are 1437 training samples", "page": 1}
 QUOTE_ACCURACY = {"quote": "a test accuracy of 97.50 percent", "page": 1}
+QUOTE_ADVICE = {"quote": "A step size of 0.001 is a good default", "page": 1}
+QUOTE_SPREAD = {"quote": "accuracy was 88.25 with a deviation of 0.2", "page": 1}
 QUOTE_FAKE = {"quote": "a learning rate of 0.0032 was used", "page": 1}
 
 
@@ -228,8 +231,95 @@ def test_a_scalar_without_reported_error_uses_the_printed_precision() -> None:
 
 
 def test_a_reported_uncertainty_is_kept() -> None:
-    target = _check(targets=[_target(uncertainty="0.2")]).targets[0]
+    target = _check(
+        targets=[_target(value="88.25", uncertainty="0.2", evidence=[QUOTE_SPREAD])]
+    ).targets[0]
     assert target.sigma == {"kind": "reported", "value": 0.2}
+
+
+def test_a_reported_uncertainty_no_quote_prints_is_not_believed() -> None:
+    checked = _check(targets=[_target(uncertainty="5.0")])
+    assert checked.targets[0].sigma == {"kind": "rounding", "value": pytest.approx(0.005)}
+    assert "not in a verified quote" in checked.warnings[-1]
+
+
+def test_rounding_uncertainty_uses_the_scale_of_the_value() -> None:
+    target = _check(targets=[_target(value="0.975")]).targets[0]
+    assert target.sigma == {"kind": "rounding", "value": pytest.approx(0.00005)}
+
+
+def test_a_value_tied_to_another_word_is_not_stated() -> None:
+    quote = {"quote": "a batch size of 64 for 40 epochs", "page": 1}
+    entry = _entry(_check([_parameter("o.batch_size", 40, "STATED", quote)]), "o.batch_size")
+    assert entry.label is ProvenanceLabel.ASSUMED
+
+
+def test_a_recommendation_is_not_the_value_used() -> None:
+    entry = _entry(
+        _check([_parameter("o.step_size", 0.001, "STATED", QUOTE_ADVICE)]), "o.step_size"
+    )
+    assert entry.label is ProvenanceLabel.ASSUMED
+    assert entry.value is None
+    assert "0.001" in entry.alternatives
+
+
+def test_the_paper_cannot_be_its_own_default_source() -> None:
+    proposed = _parameter(
+        "o.learning_rate", 0.001, "DEFAULTED", default_source="Paper's stated good default"
+    )
+    entry = _entry(_check([proposed]), "o.learning_rate")
+    assert entry.label is ProvenanceLabel.ASSUMED
+    assert entry.value is None
+    assert entry.default_source is None
+
+
+def test_an_external_default_keeps_its_source() -> None:
+    proposed = _parameter("o.eps", 1e-8, "DEFAULTED", default_source="PyTorch Adam default")
+    assert _entry(_check([proposed]), "o.eps").default_source == "PyTorch Adam default"
+
+
+def test_the_model_cannot_remove_a_target_from_testing() -> None:
+    checked = _check(targets=[_target(testable=False)])
+    assert checked.targets[0].testable
+    assert checked.targets[0].primary
+    assert "doubted" in checked.warnings[-1]
+
+
+def test_a_stated_total_is_kept_and_a_difference_is_a_conflict() -> None:
+    total = {"quote": "of 64 for 40 epochs in total", "page": 1}
+    checked = _check(
+        [
+            _parameter("optimization.total_steps", 40, "STATED", total),
+            _parameter("optimization.batch_size", 64, "STATED", QUOTE_BATCH),
+            _parameter("optimization.epochs", 40, "STATED", QUOTE_EPOCHS),
+            _parameter("dataset.train_size", 1437, "STATED", QUOTE_TRAIN),
+        ]
+    )
+    assert _entry(checked, "optimization.total_steps").label is ProvenanceLabel.STATED
+    assert "computed" in checked.conflicts[0]
+
+
+def test_nothing_is_derived_across_two_experiments() -> None:
+    checked = _check(
+        [
+            _parameter("a.batch_size", 64, "STATED", QUOTE_BATCH),
+            _parameter("b.batch_size", 64, "STATED", QUOTE_BATCH),
+            _parameter("a.epochs", 40, "STATED", QUOTE_EPOCHS),
+            _parameter("a.train_size", 1437, "STATED", QUOTE_TRAIN),
+        ]
+    )
+    assert all(entry.path != "optimization.total_steps" for entry in checked.ledger)
+
+
+def test_an_empty_duplicate_is_not_a_conflict() -> None:
+    checked = _check(
+        [
+            _parameter("a.batch_size", 64, "STATED", QUOTE_BATCH),
+            _parameter("a.batch_size", None, "ASSUMED"),
+        ]
+    )
+    assert checked.conflicts == ()
+    assert _entry(checked, "a.batch_size").label is ProvenanceLabel.STATED
 
 
 def test_a_qualitative_target_is_never_testable_or_primary() -> None:

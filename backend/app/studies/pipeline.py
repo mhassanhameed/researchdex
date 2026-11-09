@@ -9,42 +9,34 @@ paid answers, so a repeat costs nothing.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
-import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import or_, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import or_, select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
-from app.contracts.common import SCHEMA_VERSION
 from app.contracts.events import AgentName, Event, EventIn, EventType
-from app.contracts.extraction import CheckedExtraction
 from app.contracts.parsed import DigitisedFigure, ParsedPaper
 from app.contracts.studies import StudyTransitionPayload
 from app.core.artifacts import ArtifactStore
 from app.core.config import LlmModeName, Settings
 from app.core.errors import AppError
 from app.core.events import EventStore
-from app.core.llm import LlmGateway, LlmResult
+from app.core.llm import LlmGateway, SpendCapExceededError
 from app.core.logging import get_logger
-from app.db.models import (
-    Evidence,
-    Figure,
-    FigureSeries,
-    MethodSpecRecord,
-    Paper,
-    Parameter,
-    ParameterSet,
-    Study,
-    Target,
-)
-from app.ingest.figures import digitise_page, table_numbers
+from app.db.models import Paper, Study
+from app.ingest.figures import digitise_page
+from app.ingest.store import store_paper_structure
 from app.spec.extractor import MAX_RETRIES, extract
+from app.spec.store import store_extraction
 from app.studies.states import StudyStatus, assert_transition
 
 logger = get_logger(__name__)
@@ -52,16 +44,19 @@ logger = get_logger(__name__)
 PARSED_FORMAT: Final = "1"
 _STEPS: Final = (StudyStatus.CREATED, StudyStatus.INGESTING, StudyStatus.EXTRACTING)
 _GENERIC_FAILURE: Final = "an internal error stopped this step"
-_REFERENCE_SPACE: Final = re.compile(r"\s+")
+_SPEND_FAILURE: Final = "the model spending limit has been reached"
+_NO_TARGETS: Final = "no target in this paper could be verified and tested"
+
+
+class _LeaseLostError(Exception):
+    """Another worker took over this step. Its work counts; ours must stop quietly."""
+
+
 DUE_LIMIT: Final = 20
 
 
 def _parsed_key(paper: Paper) -> str:
     return f"parsed/{paper.sha256}.v{PARSED_FORMAT}.json"
-
-
-def _reference_key(reference: str) -> str:
-    return _REFERENCE_SPACE.sub(" ", reference.strip().lower()).replace("fig.", "figure")
 
 
 async def due_real_studies(
@@ -124,8 +119,9 @@ class Pipeline:
     def _renew(self, study: Study) -> None:
         study.lease_expires_at = datetime.now(UTC) + self.lease
 
-    async def _claim(self, study_id: UUID) -> StudyStatus | None:
+    async def _claim(self, study_id: UUID) -> tuple[StudyStatus, UUID] | None:
         """Take the lease, and leave CREATED if needed. None means there is nothing to do."""
+        token = uuid4()
         async with self.sessions.begin() as session:
             study = await session.get(Study, study_id, with_for_update=True)
             if study is None or study.is_fake or StudyStatus(study.status) not in _STEPS:
@@ -137,37 +133,82 @@ class Pipeline:
             if study.status == StudyStatus.CREATED:
                 items.append(_transition(study, StudyStatus.INGESTING))
             self._renew(study)
+            study.lease_token = token
             status = StudyStatus(study.status)
             events = await self._commit_events(session, items)
         await self.events.publish_committed(events)
-        return status
+        return status, token
+
+    @asynccontextmanager
+    async def _keeping_lease(self, study_id: UUID, token: UUID) -> AsyncIterator[None]:
+        """Renew the lease while a step runs, so only a dead worker's step can be retaken."""
+
+        async def renew() -> None:
+            while True:
+                await asyncio.sleep(self.lease.total_seconds() / 3)
+                try:
+                    async with self.sessions.begin() as session:
+                        await session.execute(
+                            update(Study)
+                            .where(Study.id == study_id, Study.lease_token == token)
+                            .values(lease_expires_at=datetime.now(UTC) + self.lease)
+                        )
+                except SQLAlchemyError:
+                    logger.warning("lease_renewal_failed", study_id=str(study_id))
+
+        task = asyncio.create_task(renew())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
     async def advance(self, study_id: UUID) -> None:
         """Run whatever is left of this Study's steps. Any failure ends in FAILED, with a reason."""
-        status = await self._claim(study_id)
-        if status is None:
+        claim = await self._claim(study_id)
+        if claim is None:
             return
+        status, token = claim
         try:
-            if status is StudyStatus.INGESTING:
-                await self._ingest(study_id)
-            await self._extract(study_id)
+            async with self._keeping_lease(study_id, token):
+                if status is StudyStatus.INGESTING:
+                    await self._ingest(study_id, token)
+                await self._extract(study_id, token)
+        except _LeaseLostError:
+            logger.warning("study_step_lease_lost", study_id=str(study_id))
+        except SpendCapExceededError:
+            await self._fail(study_id, token, _SPEND_FAILURE)
         except AppError as exc:
             logger.info("study_step_failed", study_id=str(study_id), code=exc.code)
-            await self._fail(study_id, exc.message)
+            await self._fail(study_id, token, exc.message)
         except Exception:
             logger.exception("study_step_crashed", study_id=str(study_id))
-            await self._fail(study_id, _GENERIC_FAILURE)
+            await self._fail(study_id, token, _GENERIC_FAILURE)
 
-    async def _fail(self, study_id: UUID, reason: str) -> None:
-        async with self.sessions.begin() as session:
-            study = await session.get(Study, study_id, with_for_update=True)
-            if study is None or StudyStatus(study.status) not in _STEPS:
-                return
-            event = _transition(study, StudyStatus.FAILED, reason=reason)
-            study.failure_reason = reason
-            study.lease_expires_at = None
-            events = await self._commit_events(session, [event])
-        await self.events.publish_committed(events)
+    @staticmethod
+    async def _owned(session: AsyncSession, study_id: UUID, token: UUID) -> Study:
+        study = await session.get(Study, study_id, with_for_update=True)
+        if study is None or study.lease_token != token:
+            raise _LeaseLostError
+        return study
+
+    async def _fail(self, study_id: UUID, token: UUID, reason: str) -> None:
+        with contextlib.suppress(_LeaseLostError):
+            async with self.sessions.begin() as session:
+                study = await self._owned(session, study_id, token)
+                if StudyStatus(study.status) not in _STEPS:
+                    return
+                event = _transition(study, StudyStatus.FAILED, reason=reason)
+                self._release(study, reason)
+                events = await self._commit_events(session, [event])
+            await self.events.publish_committed(events)
+
+    @staticmethod
+    def _release(study: Study, reason: str | None) -> None:
+        study.failure_reason = reason
+        study.lease_expires_at = None
+        study.lease_token = None
 
     async def _load_context(self, study_id: UUID) -> tuple[Paper, bytes]:
         async with self.sessions() as session:
@@ -177,10 +218,10 @@ class Pipeline:
             raise AppError("the Study's paper no longer exists")
         return paper, await self.artifacts.get_bytes(paper.object_key)
 
-    async def _ingest(self, study_id: UUID) -> None:
+    async def _ingest(self, study_id: UUID, token: UUID) -> None:
         paper, pdf = await self._load_context(study_id)
         parsed = await parse_pdf_isolated(pdf, self.limits)
-        body = parsed.model_dump_json().encode()
+        body = (await asyncio.to_thread(parsed.model_dump_json)).encode()
         await self.artifacts.put_file(
             _parsed_key(paper), io.BytesIO(body), content_type="application/json"
         )
@@ -190,19 +231,17 @@ class Pipeline:
             if locked is None:
                 raise AppError("the Study's paper no longer exists")
             if locked.parse_version is None:  # the first Study of this paper stores its figures
-                await _store_paper_structure(session, locked, parsed, figures)
+                await store_paper_structure(session, locked, parsed, figures)
                 locked.parse_version = parsed.parse_version
                 locked.page_count = parsed.page_count
                 locked.status = "ready"
-            study = await session.get(Study, study_id, with_for_update=True)
-            if study is None:
-                raise AppError("the Study no longer exists")
+            study = await self._owned(session, study_id, token)
             event = _transition(study, StudyStatus.EXTRACTING)
             self._renew(study)
             events = await self._commit_events(session, [event])
         await self.events.publish_committed(events)
 
-    async def _extract(self, study_id: UUID) -> None:
+    async def _extract(self, study_id: UUID, token: UUID) -> None:
         paper, pdf = await self._load_context(study_id)
         stored = await self.artifacts.get_bytes(_parsed_key(paper))
         parsed = await asyncio.to_thread(ParsedPaper.model_validate_json, stored)
@@ -215,10 +254,10 @@ class Pipeline:
             max_retries=self.max_llm_retries,
         )
         async with self.sessions.begin() as session:
-            study = await session.get(Study, study_id, with_for_update=True)
-            if study is None:
-                raise AppError("the Study no longer exists")
-            await _store_extraction(session, study, checked, result)
+            study = await self._owned(session, study_id, token)
+            testable = await store_extraction(session, study, checked, result)
+            target = StudyStatus.AWAITING_INPUT if testable else StudyStatus.BLOCKED
+            reason = None if testable else _NO_TARGETS
             items = [
                 _event(
                     study,
@@ -230,9 +269,9 @@ class Pipeline:
                     EventType.LEDGER_UPDATED,
                     {"parameters": len(checked.ledger), "targets": len(checked.targets)},
                 ),
-                _transition(study, StudyStatus.AWAITING_INPUT),
+                _transition(study, target, reason=reason),
             ]
-            study.lease_expires_at = None
+            self._release(study, reason)
             events = await self._commit_events(session, items)
         await self.events.publish_committed(events)
 
@@ -246,157 +285,6 @@ def _digitise(paper: ParsedPaper) -> list[DigitisedFigure]:
         except (ArithmeticError, ValueError):
             logger.warning("figure_digitising_failed", page=page.number)
     return figures
-
-
-async def _store_paper_structure(
-    session: AsyncSession,
-    paper: Paper,
-    parsed: ParsedPaper,
-    figures: list[DigitisedFigure],
-) -> None:
-    for page in parsed.pages:
-        for index, table in enumerate(page.tables):
-            numbers = [number.model_dump() for number in table_numbers(table)]
-            session.add(
-                Evidence(
-                    paper_id=paper.id,
-                    key=f"table:{page.number}:{index}",
-                    type="table",
-                    page=page.number,
-                    bbox=table.bbox,
-                    content="\n".join(" | ".join(cell or "" for cell in row) for row in table.rows),
-                    data={"numbers": numbers},
-                )
-            )
-    for index, figure in enumerate(figures):
-        evidence = Evidence(
-            paper_id=paper.id,
-            key=f"figure:{figure.page}:{index}",
-            type="figure",
-            page=figure.page,
-            bbox=figure.bbox,
-            content=figure.reference or "Vector figure",
-        )
-        session.add(evidence)
-        await session.flush()
-        row = Figure(
-            paper_id=paper.id,
-            evidence_id=evidence.id,
-            kind="vector",
-            axes={
-                "reference": figure.reference,
-                "x": figure.x_axis.model_dump(),
-                "y": figure.y_axis.model_dump(),
-            },
-        )
-        session.add(row)
-        await session.flush()
-        session.add_all(
-            FigureSeries(
-                figure_id=row.id,
-                label=series.label,
-                xs=series.xs,
-                ys=series.ys,
-                sigma=series.sigma,
-                method=series.method,
-            )
-            for series in figure.series
-        )
-
-
-async def _store_extraction(
-    session: AsyncSession,
-    study: Study,
-    checked: CheckedExtraction,
-    result: LlmResult[Any],
-) -> None:
-    if checked.evidence:
-        await session.execute(
-            insert(Evidence)
-            .values(
-                [
-                    {
-                        "id": quote.id,
-                        "paper_id": study.paper_id,
-                        "key": f"quote:{quote.id.hex}",
-                        "type": "text",
-                        "page": quote.page,
-                        "bbox": list(quote.bbox),
-                        "content": quote.quote,
-                        "quote": quote.quote,
-                        "verified": True,
-                        "match_score": quote.score,
-                        "data": {"rects": [list(rect) for rect in quote.rects]},
-                    }
-                    for quote in checked.evidence
-                ]
-            )
-            .on_conflict_do_nothing()
-        )
-    study.profile = {
-        "profile": checked.profile.model_dump(mode="json"),
-        "extraction": {
-            "model": result.model,
-            "recorded_at": result.recorded_at.isoformat(),
-            "reused": result.reused,
-            "rejected_quotes": [item.model_dump(mode="json") for item in checked.rejected_quotes],
-            "dropped_targets": list(checked.dropped_targets),
-            "conflicts": list(checked.conflicts),
-            "warnings": list(checked.warnings),
-        },
-    }
-    session.add(
-        MethodSpecRecord(
-            study_id=study.id,
-            version=1,
-            spec=checked.method_spec.model_dump(mode="json"),
-            schema_version=SCHEMA_VERSION,
-            created_by="llm",
-        )
-    )
-    ledger = ParameterSet(study_id=study.id, created_reason="extraction")
-    session.add(ledger)
-    await session.flush()
-    session.add_all(
-        Parameter(
-            set_id=ledger.id,
-            path=entry.path,
-            value=entry.value,
-            label=entry.label.value,
-            evidence_ids=list(entry.evidence_ids),
-            confidence=entry.confidence,
-            inferable=entry.inferable,
-            alternatives=list(entry.alternatives),
-            impact=entry.impact,
-            rationale=entry.rationale,
-        )
-        for entry in checked.ledger
-    )
-    figures = {
-        _reference_key(row.axes["reference"]): row.id
-        for row in await session.scalars(select(Figure).where(Figure.paper_id == study.paper_id))
-        if row.axes.get("reference")
-    }
-    for target in checked.targets:
-        observed = dict(target.observed)
-        reference = observed.get("figure_ref")
-        if isinstance(reference, str):
-            figure_id = figures.get(_reference_key(reference))
-            observed["figure_id"] = str(figure_id) if figure_id else None
-        session.add(
-            Target(
-                study_id=study.id,
-                evidence_id=target.evidence_id,
-                kind=target.kind.value,
-                description=target.description,
-                metric=target.metric,
-                split=target.split,
-                observed=observed,
-                sigma=target.sigma,
-                primary=target.primary,
-                testable=target.testable,
-            )
-        )
 
 
 def build_pipeline(

@@ -24,8 +24,16 @@ from app.contracts.parsed import (
     TableNumber,
 )
 
-_MAX_DRAWINGS: Final = 20_000
+# This code runs in the worker on data from an untrusted file, and its matching is quadratic.
+_MAX_SEGMENTS: Final = 20_000
 _MAX_SPANS: Final = 20_000
+_MAX_POLYLINES: Final = 20_000
+_MAX_POINTS: Final = 500_000
+_MAX_FRAME_PAIRS: Final = 250_000
+_MAX_FRAMES: Final = 32
+_MAX_LABELS: Final = 500
+_MAX_CURVES: Final = 64
+_COORDINATE_PRECISION: Final = 0.05  # points: PDF output and tick placement limit us to this
 _MIN_FRAME: Final = 60.0
 _ALIGN: Final = 0.5
 _CORNER: Final = 2.0
@@ -93,6 +101,8 @@ def _frames(segments: list[list[float]]) -> list[_Frame]:
     """A plot's frame: a bottom spine and a left spine meeting at the lower-left corner."""
     horizontals = [s for s in segments if _is_horizontal(s) and _length(s) >= _MIN_FRAME]
     verticals = [s for s in segments if _is_vertical(s) and _length(s) >= _MIN_FRAME]
+    if len(horizontals) * len(verticals) > _MAX_FRAME_PAIRS:
+        return []
     frames: dict[tuple[float, float], _Frame] = {}
     for bottom in horizontals:
         x0, x1 = sorted((bottom[0], bottom[2]))
@@ -281,15 +291,23 @@ def _reference(spans: list[ParsedSpan], frame: _Frame) -> str | None:
 
 def _sigma(y: float, fit: _Fit) -> float:
     """One standard error from calibration, expressed in data units at this point."""
-    return abs(y) * math.log(10) * fit.residual if fit.scale == "log" else fit.residual
+    spread = math.hypot(fit.residual, abs(fit.slope) * _COORDINATE_PRECISION)
+    return abs(y) * math.log(10) * spread if fit.scale == "log" else spread
 
 
 def digitise_page(page: ParsedPage) -> list[DigitisedFigure]:
-    if len(page.drawings) > _MAX_DRAWINGS or len(page.spans) > _MAX_SPANS:
-        return []  # the matching below is quadratic, and this page came from an untrusted file
+    lines = [line for drawing in page.drawings for line in drawing.polylines]
+    if (
+        len(page.spans) > _MAX_SPANS
+        or len(lines) > _MAX_POLYLINES
+        or sum(len(line) for line in lines) > _MAX_POINTS
+    ):
+        return []
     figures = []
     segments = _segments(page.drawings)
-    for frame in _frames(segments):
+    if len(segments) > _MAX_SEGMENTS:
+        return []
+    for frame in _frames(segments)[:_MAX_FRAMES]:
         under = [
             span
             for span in page.spans
@@ -303,12 +321,17 @@ def digitise_page(page: ParsedPage) -> list[DigitisedFigure]:
             and span.bbox[2] <= frame.x0
             and frame.y0 - 10 <= span.bbox[1] <= frame.y1 + 10
         ]
+        if len(under) > _MAX_LABELS or len(beside) > _MAX_LABELS:
+            continue
         x_fit = _axis_fit(_with_exponents(under), _x_ticks(segments, frame), "x")
         y_fit = _axis_fit(_with_exponents(beside), _y_ticks(segments, frame), "y")
         if x_fit is None or y_fit is None:
             continue
+        curves = _curves(page.drawings, frame)
+        if len(curves) > _MAX_CURVES:
+            continue
         series = []
-        for drawing, line in _curves(page.drawings, frame):
+        for drawing, line in curves:
             xs = [x_fit.value(point[0]) for point in line]
             ys = [y_fit.value(point[1]) for point in line]
             series.append(

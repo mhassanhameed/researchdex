@@ -379,12 +379,12 @@
  "hidden": {
   "learning_rate": 0.0032
  },
- "inflated_by_points": 3.0,
+ "inflated_by_points": 1.5,
  "negative_control": "fabricated_result",
  "paper_class": "classical_ml",
  "reported_accuracy": {
-  "32": 100.41,
-  "64": 100.5
+  "32": 98.91,
+  "64": 99.0
  },
  "stated": {
   "batch_size": 64,

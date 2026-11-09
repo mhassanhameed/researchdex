@@ -119,11 +119,43 @@ async def test_the_hidden_epidemic_rates_are_never_stated_or_invented(
 async def test_cc1_recovers_the_stated_values(db_engine: AsyncEngine, tmp_path: Path) -> None:
     checked = await _extract(SYNTH / "cc1_mlp.pdf", db_engine, tmp_path)
     stated = _key("cc1_mlp")["stated"]
-    for name in ("batch_size", "epochs"):
+    for name in ("batch_size", "epochs", "seeds", "optimizer"):
         entry = _find(checked, name)
         assert entry is not None
         assert entry.label is ProvenanceLabel.STATED
         assert entry.value == stated[name]
+
+
+async def test_cc2_recovers_the_stated_values(db_engine: AsyncEngine, tmp_path: Path) -> None:
+    checked = await _extract(SYNTH / "cc2_sir.pdf", db_engine, tmp_path)
+    stated = _key("cc2_sir")["stated"]
+    for name, expected in (
+        ("population", stated["population"]),
+        ("initial_infected", stated["initial_infected"]),
+        ("duration_days", stated["days"]),
+    ):
+        entry = _find(checked, name)
+        assert entry is not None
+        assert entry.label is ProvenanceLabel.STATED
+        assert entry.value == expected
+
+
+async def test_reported_results_match_the_answer_key(
+    db_engine: AsyncEngine, tmp_path: Path
+) -> None:
+    checked = await _extract(SYNTH / "cc1_mlp.pdf", db_engine, tmp_path)
+    values = {t.observed["value"] for t in checked.targets if "value" in t.observed}
+    assert set(_key("cc1_mlp")["reported_accuracy"].values()) <= values
+
+
+async def test_the_fabricated_results_stay_primary_and_testable(
+    db_engine: AsyncEngine, tmp_path: Path
+) -> None:
+    checked = await _extract(SYNTH / "cc5_fabricated.pdf", db_engine, tmp_path)
+    scalars = [t for t in checked.targets if t.kind.value == "scalar"]
+    reported = set(_key("cc5_fabricated")["reported_accuracy"].values())
+    primary = {t.observed["value"] for t in scalars if t.primary and t.testable}
+    assert primary & reported
 
 
 async def test_grounding_the_extraction_follows_the_edited_value(
@@ -160,7 +192,9 @@ async def test_cc3_quotes_verify_against_the_real_pdf(
     assert checked.rejected_quotes == ()
     entry = _find(checked, "learning_rate")
     assert entry is not None
-    assert entry.label is not ProvenanceLabel.STATED
+    assert entry.label is ProvenanceLabel.ASSUMED
+    assert entry.value is None
+    assert "0.001" in entry.alternatives[-1]
 
 
 def test_recorded_spend_is_within_the_approved_cap() -> None:
