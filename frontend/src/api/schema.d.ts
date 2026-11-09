@@ -356,7 +356,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.8.0
+             * @default 0.9.0
              */
             schema_version: string;
             /** Seq */
@@ -480,6 +480,8 @@ export interface components {
             reference: string | null;
             /** Series */
             series: components["schemas"]["SeriesOut"][];
+            /** Y Scale */
+            y_scale: string;
         };
         /**
          * Framework

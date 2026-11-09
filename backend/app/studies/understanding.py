@@ -121,6 +121,7 @@ async def _figures(session: AsyncSession, paper_id: UUID) -> list[FigureOut]:
             evidence_id=figure.evidence_id,
             reference=figure.axes.get("reference"),
             kind=figure.kind,
+            y_scale=figure.axes["y"]["scale"],
             series=by_figure[figure.id],
         )
         for figure in figures

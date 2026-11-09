@@ -65,6 +65,7 @@ class FigureOut(Contract):
     evidence_id: UUID
     reference: str | None
     kind: str
+    y_scale: str
     series: list[SeriesOut]
 
 

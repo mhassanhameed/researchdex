@@ -17,8 +17,10 @@ export function toTimelineEntry(event: StudyEvent): TimelineEntry {
   const base = { seq: event.seq, ts: event.ts, emphasis: false, detail: null };
   const payload: unknown = event.payload;
   switch (event.type) {
-    case "study.transitioned":
-      return { ...base, label: (payload as Transition).to_status };
+    case "study.transitioned": {
+      const transition = payload as Transition;
+      return { ...base, label: transition.to_status, detail: transition.reason ?? null };
+    }
     case "revision.created": {
       const revision = payload as RevisionCreated;
       return {

@@ -1,0 +1,101 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type Page } from "@playwright/test";
+
+const PASSWORD = "correct horse battery staple";
+const CC1 = "../eval/synthpapers/out/cc1_mlp.pdf";
+
+test.use({ baseURL: "http://localhost:5198" });
+
+function newInvite(): string {
+  const output = execFileSync("uv", ["run", "python", "-m", "scripts.invite"], {
+    cwd: "../backend",
+    env: { ...process.env, DATABASE_URL: process.env.RDX_E2E_DATABASE_URL },
+    encoding: "utf8",
+  });
+  const code = output.trim().split("\n").at(-1);
+  if (!code) throw new Error("no invite code printed");
+  return code;
+}
+
+function ledgerCard(page: Page, path: string) {
+  return page.getByRole("heading", { name: path, exact: true }).locator("xpath=../..");
+}
+
+async function capture(page: Page, name: string): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
+}
+
+test("a real paper is understood, opens its evidence, and stops at planning", async ({
+  page,
+}, info) => {
+  const project = info.project.name;
+
+  await page.goto("/register");
+  await page.getByLabel("Invite code").fill(newInvite());
+  await page.getByLabel("Email").fill(`real-${project}-${Date.now()}@example.org`);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Studies" })).toBeVisible();
+
+  await page.goto("/studies/new");
+  await page.getByLabel("PDF file").setInputFiles(CC1);
+  await page.getByLabel("Title (optional)").fill("CC1 real study");
+  await page.getByRole("button", { name: "Upload PDF" }).click();
+
+  await expect(page.getByRole("heading", { name: "CC1 real study" })).toBeVisible();
+  await expect(page.getByTestId("study-status")).toHaveText("AWAITING_INPUT", { timeout: 60_000 });
+  await expect(page.getByText("Simulated pipeline", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Reused extraction: recorded/)).toBeVisible();
+
+  const learningRate = ledgerCard(page, "optimization.learning_rate");
+  await expect(learningRate.getByTestId("provenance-label")).toHaveText("ASSUMED");
+  await expect(learningRate.getByText("no value in the paper")).toBeVisible();
+  await capture(page, `${project}-understanding`);
+
+  const batchSize = ledgerCard(page, "optimization.batch_size");
+  await expect(batchSize.getByTestId("provenance-label")).toHaveText("STATED");
+  await batchSize
+    .getByRole("link", { name: /Open evidence on page/ })
+    .first()
+    .click();
+
+  await expect(page.getByTestId("evidence-text")).toContainText("64");
+  await expect(page.locator("canvas")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("evidence-highlight").first()).toBeAttached({ timeout: 30_000 });
+  // The page must really be drawn: a blank canvas passes every check above.
+  await expect
+    .poll(
+      () =>
+        page.locator("canvas").evaluate((node) => {
+          const canvas = node as HTMLCanvasElement;
+          const pixels = canvas
+            .getContext("2d")
+            ?.getImageData(0, 0, canvas.width, canvas.height).data;
+          let dark = 0;
+          for (let i = 0; pixels && i < pixels.length; i += 4) {
+            if ((pixels[i] ?? 255) < 90 && (pixels[i + 3] ?? 0) > 200) dark += 1;
+          }
+          return dark;
+        }),
+      { timeout: 20_000 },
+    )
+    .toBeGreaterThan(500);
+  await capture(page, `${project}-evidence`);
+
+  await page.getByRole("link", { name: "Back to the study" }).click();
+  const confirm = page.getByRole("button", { name: /^Confirm \d+ targets$/ });
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+
+  await expect(page.getByTestId("study-status")).toHaveText("PLANNING");
+  await expect(page.getByText(/next steps arrive in Stage 3/)).toBeVisible();
+  await expect(page.getByText(/reproduced/i)).toHaveCount(0);
+  await capture(page, `${project}-planning`);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await capture(page, `${project}-planning-desktop`);
+});

@@ -105,10 +105,10 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
   reason; budget exceeded is visible; crash recovery test. Real Studies park at PLANNING. Fake path untouched.
 - [x] **10. API** (`/api-contract` skill): owner-checked PDF stream (same-origin), profile, spec, ledger,
   targets, evidence; CSRF-protected target confirmation (audit log + event). `make web-types`.
-- [ ] **11. Evidence viewer:** `react-pdf`, bbox overlay, deep links, 375 px. No HTML sinks.
-- [ ] **12. Views:** Profile, Method Spec, Ledger (labels verbatim), Targets, confirmation, "next steps
+- [x] **11. Evidence viewer:** `react-pdf`, bbox overlay, deep links, 375 px. No HTML sinks.
+- [x] **12. Views:** Profile, Method Spec, Ledger (labels verbatim), Targets, confirmation, "next steps
   arrive in Stage 3" notice, reused-extraction label showing original date and model.
-- [ ] **13. E2E + facts.** Playwright real-Study journey on recordings (second API + worker with the fake
+- [x] **13. E2E + facts.** Playwright real-Study journey on recordings (second API + worker with the fake
   off). Report what the PDFs say on the Adam learning rate and He et al. Table 6, with page and quote.
   (Watch for: Adam may state a *recommended default* 0.001, separate from what its experiments used.)
 - [ ] **14. Close.** `/verify`, `reviewer`, `security-auditor`, `science-auditor`, fix serious findings,

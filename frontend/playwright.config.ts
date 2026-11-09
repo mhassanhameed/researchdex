@@ -5,13 +5,16 @@ if (!database) throw new Error("Run the browser tests with `make e2e`.");
 
 const WEB_PORT = 5199;
 const API_PORT = 8010;
+// A second API and web server with the fake off. Their Studies are real, on recordings.
+const REAL_WEB_PORT = 5198;
+const REAL_API_PORT = 8011;
 const redis = process.env.RDX_E2E_REDIS_URL ?? "redis://localhost:6379/14";
 
 const backendEnv = {
   APP_ENV: "test",
   DATABASE_URL: database,
   REDIS_URL: redis,
-  CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
+  CORS_ORIGINS: `http://localhost:${WEB_PORT},http://localhost:${REAL_WEB_PORT}`,
   FAKE_PIPELINE_ENABLED: "true",
   FAKE_STEP_SECONDS: "0.2",
   RECONCILER_TICK_SECONDS: "1",
@@ -43,6 +46,14 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
+      name: "api-real",
+      command: `uv run uvicorn app.main:create_app --factory --port ${REAL_API_PORT}`,
+      cwd: "../backend",
+      env: { ...backendEnv, FAKE_PIPELINE_ENABLED: "false" },
+      url: `http://localhost:${REAL_API_PORT}/health/live`,
+      reuseExistingServer: false,
+    },
+    {
       name: "worker",
       command: "uv run python -m app.worker",
       cwd: "../backend",
@@ -54,6 +65,13 @@ export default defineConfig({
       command: `pnpm exec vite --port ${WEB_PORT} --strictPort`,
       env: { VITE_API_TARGET: `http://localhost:${API_PORT}` },
       url: `http://localhost:${WEB_PORT}`,
+      reuseExistingServer: false,
+    },
+    {
+      name: "web-real",
+      command: `pnpm exec vite --port ${REAL_WEB_PORT} --strictPort`,
+      env: { VITE_API_TARGET: `http://localhost:${REAL_API_PORT}` },
+      url: `http://localhost:${REAL_WEB_PORT}`,
       reuseExistingServer: false,
     },
   ],
