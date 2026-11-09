@@ -46,9 +46,9 @@ up-deps: ## Start only Postgres and Redis (for `make dev` and integration tests)
 migrate: ## Apply all migrations to the database in DATABASE_URL (your .env)
 	$(UV) run alembic upgrade head
 
-migration: ## Autogenerate a migration from model changes: make migration m="add x to y"
+migration: ## Autogenerate a migration from model changes: make migration m="add x to y" [rev=0003_name]
 	@test -n "$(m)" || (echo 'usage: make migration m="describe the change"' && exit 1)
-	$(UV) run alembic revision --autogenerate -m "$(m)"
+	$(UV) run alembic revision --autogenerate $(if $(rev),--rev-id $(rev)) -m "$(m)"
 
 migrations-check: ## Fail if the models and the migrations disagree
 	$(UV) run alembic upgrade head
