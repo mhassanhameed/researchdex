@@ -42,7 +42,7 @@ up-deps: ## Start only Postgres and Redis (for `make dev` and integration tests)
 	docker compose up -d postgres redis
 
 # ---------------------------------------------------------------- database
-.PHONY: migrate migration migrations-check
+.PHONY: migrate migration migrations-check invite
 migrate: ## Apply all migrations to the database in DATABASE_URL (your .env)
 	$(UV) run alembic upgrade head
 
@@ -53,6 +53,9 @@ migration: ## Autogenerate a migration from model changes: make migration m="add
 migrations-check: ## Fail if the models and the migrations disagree
 	$(UV) run alembic upgrade head
 	$(UV) run alembic check
+
+invite: ## Print a new single-use invite code: make invite [days=7]
+	$(UV) run python -m scripts.invite $(if $(days),--days $(days))
 
 # ---------------------------------------------------------------- quality
 .PHONY: lint format typecheck test test-unit contracts contracts-check check

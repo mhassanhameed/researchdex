@@ -38,3 +38,14 @@ def test_api_key_is_never_printed(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_production_flag() -> None:
     settings = Settings(app_env=Environment.PRODUCTION, _env_file=None)
     assert settings.is_production
+
+
+def test_production_always_uses_secure_cookies() -> None:
+    settings = Settings(app_env=Environment.PRODUCTION, cookie_secure=False, _env_file=None)
+
+    assert settings.session_cookie_secure is True
+
+
+def test_local_cookie_security_follows_the_setting() -> None:
+    assert Settings(cookie_secure=False, _env_file=None).session_cookie_secure is False
+    assert Settings(cookie_secure=True, _env_file=None).session_cookie_secure is True

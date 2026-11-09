@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     )
     upload_max_mb: int = Field(default=50, ge=1, le=500)
 
+    # ---- sessions
+    session_ttl_hours: int = Field(default=168, ge=1, le=2160)
+    cookie_secure: bool = False  # off for plain HTTP on a LAN; production always forces it on
+
     # ---- event streaming
     ws_heartbeat_s: float = Field(default=15.0, gt=0, le=120)
     event_page_size: int = Field(default=500, ge=1, le=1000)
@@ -95,6 +99,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env is Environment.PRODUCTION
+
+    @property
+    def session_cookie_secure(self) -> bool:
+        return self.cookie_secure or self.is_production
 
     @property
     def dev_endpoints_enabled(self) -> bool:

@@ -3,6 +3,12 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.3.0 (2026-11-09)
+
+Additions only, so a minor bump.
+
+- Added the auth API bodies: `RegisterRequest`, `LoginRequest`, `UserOut`, `AuthState`.
+
 ## 0.2.0 (2026-10-19)
 
 Additions only (no existing field changed), so a minor bump.
