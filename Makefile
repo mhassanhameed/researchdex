@@ -67,8 +67,8 @@ format: ## Auto-fix lint issues and format code
 typecheck: ## mypy (strict)
 	$(UV) run mypy
 
-test: ## All backend tests with coverage (integration tests need `make up-deps`)
-	$(UV) run pytest --cov --cov-report=term-missing
+test: ## All backend tests with coverage; fails if services are down (run `make up-deps`)
+	RDX_REQUIRE_INTEGRATION=$${RDX_REQUIRE_INTEGRATION:-1} $(UV) run pytest --cov --cov-report=term-missing
 
 test-unit: ## Only the fast tests that need no Postgres/Redis
 	$(UV) run pytest -m "not integration"

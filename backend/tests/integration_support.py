@@ -5,12 +5,13 @@ Where the services come from:
 - in CI: service containers in the GitHub Actions job.
 
 Isolation from your development data:
-- a separate database, `researchdex_test` (created automatically, migrated to head);
+- a separate database, `researchdex_test` (created automatically, migrated to head), on
+  the Postgres the app's settings point at; TEST_DATABASE_URL overrides it;
 - Redis logical database 15 (your dev data lives in database 0).
 
 If the services are unreachable, integration tests are SKIPPED with a clear message,
-unless RDX_REQUIRE_INTEGRATION=1 (set in CI), in which case they FAIL. CI can never
-go green by silently skipping them.
+unless RDX_REQUIRE_INTEGRATION=1 (set in CI and by `make test` / `make check`), in which
+case they FAIL. Neither can go green by silently skipping them.
 """
 
 from __future__ import annotations
@@ -27,11 +28,25 @@ from sqlalchemy.engine import URL, Connection, make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core.config import get_settings
+
 BACKEND_DIR: Final[Path] = Path(__file__).resolve().parents[1]
 
-TEST_DATABASE_URL: Final[str] = os.environ.get(
-    "TEST_DATABASE_URL",
-    "postgresql+asyncpg://researchdex:researchdex@localhost:5432/researchdex_test",
+TEST_DATABASE_NAME: Final[str] = "researchdex_test"
+
+
+def derive_test_database_url(app_database_url: str) -> str:
+    """The app's Postgres URL with only the database name replaced.
+
+    Host, port and credentials follow the app's settings, so a developer whose Postgres
+    is published on another port needs no extra configuration.
+    """
+    url = make_url(app_database_url).set(database=TEST_DATABASE_NAME)
+    return url.render_as_string(hide_password=False)
+
+
+TEST_DATABASE_URL: Final[str] = os.environ.get("TEST_DATABASE_URL") or derive_test_database_url(
+    str(get_settings().database_url)
 )
 TEST_REDIS_URL: Final[str] = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")
 REQUIRE_INTEGRATION: Final[bool] = os.environ.get("RDX_REQUIRE_INTEGRATION") == "1"
