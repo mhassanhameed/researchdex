@@ -121,6 +121,64 @@ jobs:
           path: backend/coverage.xml
           if-no-files-found: ignore
 
+  frontend:
+    name: Frontend (types, lint, tests, API types)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv python install 3.12 && uv --directory backend sync --frozen
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: make web-install
+      - run: make web-check
+      - run: make web-types-check
+
+  e2e-smoke:
+    name: Browser journey (Chromium and WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv python install 3.12 && uv --directory backend sync --frozen
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: make web-install
+      - name: Install browsers and their system libraries
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Start Postgres, Redis and SeaweedFS
+        run: make up-deps
+      - name: Run the browser tests
+        run: make e2e
+      - name: Upload traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: frontend/test-results
+          if-no-files-found: ignore
+
   images:
     name: Compose config and image build
     runs-on: ubuntu-latest

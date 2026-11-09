@@ -65,14 +65,22 @@ select = [
     "RUF",      # ruff-specific
     "PTH",      # use pathlib
     "N",        # naming
+    "TID251",   # banned imports: see banned-api below
 ]
 ignore = []
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "scripts", "tests"]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"subprocess".msg = "Only app/compute may start processes (CONTRIBUTING.md, rule 5)."
+"os.system".msg = "Only app/compute may start processes (CONTRIBUTING.md, rule 5)."
+"docker".msg = "Only app/compute may start containers (CONTRIBUTING.md, rule 5)."
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]  # asserts and fake secrets are fine in tests
+"app/compute/**" = ["TID251"]  # the one place allowed to start processes
+"tests/test_reconciler.py" = ["S101", "S105", "S106", "TID251"]  # kills a real worker
 
 [tool.ruff.format]
 quote-style = "double"
