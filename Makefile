@@ -95,7 +95,7 @@ nuke: ## Stop the stack AND delete its data volumes (asks first)
 	@read -p "Delete all local Postgres/Redis/SeaweedFS data? [y/N] " ans && [ "$$ans" = y ] && docker compose down -v || echo "aborted"
 
 # ---------------------------------------------------------------- frontend
-.PHONY: web-install web-dev web-types web-types-check web-check
+.PHONY: web-install web-dev web-types web-types-check web-check e2e
 web-install: ## Install frontend dependencies from the lockfile
 	cd frontend && pnpm install --frozen-lockfile
 
@@ -111,3 +111,6 @@ web-types-check: web-types ## Fail if the committed API types are stale
 
 web-check: ## Frontend types, lint, formatting and unit tests
 	cd frontend && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test
+
+e2e: ## Browser tests on Chromium and WebKit at a phone viewport (needs `make up-deps`)
+	@url="$$($(UV) run python -m tests.e2e_setup)" && cd frontend && RDX_E2E_DATABASE_URL="$$url" pnpm exec playwright test
