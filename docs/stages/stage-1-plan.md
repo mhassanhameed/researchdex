@@ -124,7 +124,15 @@ Each: tests first → implement → narrow tests → `make test-unit` (+ integra
 ## Checkpoints
 After Slices 2, 4 and 6: update this plan's checklist with status and next steps, commit, and tell Hassan so he can `/clear` before continuing. Then wait for him to resume.
 
-- [ ] Slice 0 · [ ] 1 · [ ] 2 (checkpoint) · [ ] 3 · [ ] 4 (checkpoint) · [ ] 5 (Node gate) · [ ] 6 (checkpoint) · [ ] 7 · [ ] 8 · [ ] 9
+- [x] Slice 0 (`683ed57`) · [x] 1 (`b2678c1`) · [x] 2 (checkpoint) · [ ] 3 · [ ] 4 (checkpoint) · [ ] 5 (Node gate) · [ ] 6 (checkpoint) · [ ] 7 · [ ] 8 · [ ] 9
+
+### Status at checkpoint 1 (after Slice 2, 9 Nov)
+- Baseline before any change: `make check` green, 80 passed, 0 skipped, with integration tests required.
+- Added on request: test database URL derived from app settings, `make test`/`make check` fail if services are down (`6e8441e`).
+- Now: `make check` green, **110 passed, 0 skipped**, 94% coverage. `make migrations-check` clean. Real flow run: invite → register 201 → me 200 → logout without CSRF 403 → logout 204 → me 401.
+- Changes from the plan: `SCHEMA_VERSION` went to 0.3.0 in Slice 2 for the auth contracts, so Slice 4 bumps to 0.4.0. `papers.content_hash`/`file_path` renamed to `sha256`/`object_key` rather than adding columns.
+
+**Next:** Slice 3: `ArtifactStore`, MinIO in compose and `up-deps`, PDF upload, arXiv import. Node gate still applies before Slice 5.
 
 ## Verification (end of stage)
 `/verify`; `make check`, `make web-check`, `make e2e`; `docker compose restart worker` mid-study; UI screenshots at both viewports. Then `reviewer`, `security-auditor` (auth, upload, arXiv, compose), `science-auditor` (fake classification, UI copy). Fix BLOCKER/MAJOR/CRITICAL/HIGH. Write `docs/stages/stage-1-report.md` with evidence and list human checks. Hassan opens and merges the PR after green CI.
