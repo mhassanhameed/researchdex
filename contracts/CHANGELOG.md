@@ -1,7 +1,18 @@
 # Contract changelog
 
-Every change to `backend/app/contracts/` gets a line here. Breaking changes bump
-`SCHEMA_VERSION` in `backend/app/contracts/common.py`.
+Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
+in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
+
+## 0.2.0 (2026-10-19)
+
+Additions only (no existing field changed), so a minor bump.
+
+- Added `StreamMessage`: the WebSocket frames on `/api/v1/runs/{run_id}/events`, a
+  union discriminated by `kind`: `event` (wraps an `Event`), `replay_complete`
+  (`last_seq`), `heartbeat` (`ts`).
+- Added `EventPage`: REST replay page (`events`, `last_seq`, `has_more`).
+- Fake-run payload shapes (`app/core/events/fake.py`) are documented as provisional;
+  each producer replaces them with a typed payload contract when its agent is real.
 
 ## 0.1.0 (2026-10-13)
 

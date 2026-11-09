@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     )
     upload_max_mb: int = Field(default=50, ge=1, le=500)
 
+    # ---- event streaming
+    ws_heartbeat_s: float = Field(default=15.0, gt=0, le=120)
+    event_page_size: int = Field(default=500, ge=1, le=1000)
+
     # ---- model providers (used from Week 1 Wed onwards by app/core/llm.py)
     anthropic_api_key: SecretStr | None = None
     shadow_api_key: SecretStr | None = None
@@ -91,6 +95,11 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env is Environment.PRODUCTION
+
+    @property
+    def dev_endpoints_enabled(self) -> bool:
+        """Developer-only routes (e.g. the fake run) exist everywhere except production."""
+        return not self.is_production
 
 
 @lru_cache(maxsize=1)

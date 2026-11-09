@@ -8,15 +8,18 @@ app with overridden settings. Uvicorn runs it with `--factory`:
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.router import root_router
+from app.api import dev
+from app.api.router import API_V1_PREFIX, root_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.core.events import EventBus, EventStore
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import RequestContextMiddleware
 from app.db.redis import create_redis
@@ -35,16 +38,30 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     engine = create_engine(settings)
     redis = create_redis(settings)
+    session_factory = create_session_factory(engine)
+    bus = EventBus(redis)
+
     app.state.engine = engine
-    app.state.session_factory = create_session_factory(engine)
+    app.state.session_factory = session_factory
     app.state.redis = redis
+    app.state.event_bus = bus
+    app.state.event_store = EventStore(session_factory, bus)
+    app.state.background_tasks = set()  # in-process tasks (e.g. fake runs), cancelled below
     logger.info("startup", env=settings.app_env.value, version=settings.app_version)
     try:
         yield
     finally:
+        await _cancel_background_tasks(app.state.background_tasks)
         await redis.aclose()
         await engine.dispose()
         logger.info("shutdown")
+
+
+async def _cancel_background_tasks(tasks: set[asyncio.Task[object]]) -> None:
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -77,4 +94,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(root_router)
+    if settings.dev_endpoints_enabled:
+        app.include_router(dev.router, prefix=API_V1_PREFIX)
     return app

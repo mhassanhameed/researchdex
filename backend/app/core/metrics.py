@@ -48,6 +48,27 @@ DEPENDENCY_UP = Gauge(
 )
 
 
+# ---------------------------------------------------------------- event system
+EVENTS_APPENDED_TOTAL = Counter(
+    "researchdex_events_appended_total",
+    "Events durably stored, by event type.",
+    labelnames=("type",),
+    registry=REGISTRY,
+)
+
+EVENT_PUBLISH_FAILURES_TOTAL = Counter(
+    "researchdex_event_publish_failures_total",
+    "Stored events that could not be announced on Redis (clients catch up from Postgres).",
+    registry=REGISTRY,
+)
+
+WEBSOCKET_CONNECTIONS = Gauge(
+    "researchdex_websocket_connections",
+    "Open run-event WebSocket connections.",
+    registry=REGISTRY,
+)
+
+
 def render_latest() -> tuple[bytes, str]:
     """Serialise the registry in Prometheus text format."""
     return generate_latest(REGISTRY), CONTENT_TYPE_LATEST

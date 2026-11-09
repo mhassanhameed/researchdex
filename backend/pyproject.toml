@@ -14,6 +14,7 @@ dependencies = [
     "redis>=5.2,<7.0",
     "structlog>=24.4",
     "prometheus-client>=0.21,<1.0",
+    "pgvector>=0.3,<1.0",
 ]
 
 [dependency-groups]
@@ -26,6 +27,8 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "pre-commit>=4.0",
+    "pytest-timeout>=2.3",
+    "httpx2>=2.14.0",
 ]
 
 [build-system]
@@ -73,7 +76,7 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
-files = ["app", "scripts", "tests"]
+files = ["app", "scripts", "tests", "migrations"]
 
 [[tool.mypy.overrides]]
 module = ["prometheus_client.*"]
@@ -90,8 +93,9 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
+timeout = 60  # a hung test (e.g. a stuck WebSocket) fails instead of freezing CI
 markers = [
-    "integration: needs live Postgres/Redis (run via docker compose)",
+    "integration: needs live Postgres + Redis (`make up-deps`); skipped if unreachable",
 ]
 
 [tool.coverage.run]

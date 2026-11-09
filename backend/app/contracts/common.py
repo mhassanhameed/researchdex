@@ -7,7 +7,8 @@ frontend's TypeScript types are generated from these classes, never hand-written
 Rules for every contract model:
 - `extra="forbid"`: an unknown field is a bug, not something to silently drop.
 - Immutable (`frozen=True`): contracts are values passed between agents.
-- Bump `SCHEMA_VERSION` on any breaking change and note it in contracts/CHANGELOG.md.
+- Every contract change bumps `SCHEMA_VERSION` (minor: additions, major: breaking)
+  and gets a line in contracts/CHANGELOG.md.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
-SCHEMA_VERSION: Final[str] = "0.1.0"
+SCHEMA_VERSION: Final[str] = "0.2.0"
 
 
 class Contract(BaseModel):

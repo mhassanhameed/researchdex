@@ -36,6 +36,32 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # Real Postgres (with pgvector) and Redis for migrations and integration tests.
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.0-pg16
+        env:
+          POSTGRES_USER: researchdex
+          POSTGRES_PASSWORD: researchdex
+          POSTGRES_DB: researchdex
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U researchdex -d researchdex"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+asyncpg://researchdex:researchdex@localhost:5432/researchdex
+      REDIS_URL: redis://localhost:6379/0
+      TEST_DATABASE_URL: postgresql+asyncpg://researchdex:researchdex@localhost:5432/researchdex_test
+      TEST_REDIS_URL: redis://localhost:6379/15
+      RDX_REQUIRE_INTEGRATION: "1"  # integration tests must run here, never skip
     steps:
       - uses: actions/checkout@v4
 
@@ -60,6 +86,13 @@ jobs:
 
       - name: Contract schemas up to date
         run: uv run python -m scripts.export_contracts --check
+
+      - name: Migrations apply, match the models, and reverse
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+          uv run alembic upgrade head
 
       - name: Tests
         env:
@@ -111,3 +144,6 @@ jobs:
 
       - name: Container runs as non-root
         run: test "$(docker run --rm --entrypoint id researchdex-api:ci -u)" != "0"
+
+      - name: Migrations are packaged in the image
+        run: docker run --rm --entrypoint alembic researchdex-api:ci heads | grep -q "(head)"

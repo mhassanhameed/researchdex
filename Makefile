@@ -18,8 +18,8 @@ setup: ## First-time setup: .env, backend deps, git hooks
 	$(UV) run pre-commit install --install-hooks
 
 # ---------------------------------------------------------------- stack
-.PHONY: up down restart logs ps watch
-up: ## Build and start the full stack in the background
+.PHONY: up down restart logs ps
+up: ## Build and start the full stack in the background (runs migrations first)
 	docker compose up -d --build
 
 down: ## Stop the stack (volumes kept)
@@ -33,19 +33,29 @@ logs: ## Tail logs of all services
 ps: ## Show service status
 	docker compose ps
 
-watch: ## Live-sync backend code into the running api container
-	docker compose watch
-
 .PHONY: dev
 dev: ## Run the API on the host with auto-reload (needs `make up-deps`)
 	$(UV) run uvicorn app.main:create_app --factory --reload --port 8000
 
 .PHONY: up-deps
-up-deps: ## Start only Postgres and Redis (for `make dev`)
+up-deps: ## Start only Postgres and Redis (for `make dev` and integration tests)
 	docker compose up -d postgres redis
 
+# ---------------------------------------------------------------- database
+.PHONY: migrate migration migrations-check
+migrate: ## Apply all migrations to the database in DATABASE_URL (your .env)
+	$(UV) run alembic upgrade head
+
+migration: ## Autogenerate a migration from model changes: make migration m="add x to y"
+	@test -n "$(m)" || (echo 'usage: make migration m="describe the change"' && exit 1)
+	$(UV) run alembic revision --autogenerate -m "$(m)"
+
+migrations-check: ## Fail if the models and the migrations disagree
+	$(UV) run alembic upgrade head
+	$(UV) run alembic check
+
 # ---------------------------------------------------------------- quality
-.PHONY: lint format typecheck test contracts contracts-check check
+.PHONY: lint format typecheck test test-unit contracts contracts-check check
 lint: ## Ruff lint + format check
 	$(UV) run ruff check .
 	$(UV) run ruff format --check .
@@ -57,8 +67,11 @@ format: ## Auto-fix lint issues and format code
 typecheck: ## mypy (strict)
 	$(UV) run mypy
 
-test: ## Run backend tests with coverage
+test: ## All backend tests with coverage (integration tests need `make up-deps`)
 	$(UV) run pytest --cov --cov-report=term-missing
+
+test-unit: ## Only the fast tests that need no Postgres/Redis
+	$(UV) run pytest -m "not integration"
 
 contracts: ## Regenerate contracts/schema/*.json from the Pydantic contracts
 	$(UV) run python -m scripts.export_contracts
