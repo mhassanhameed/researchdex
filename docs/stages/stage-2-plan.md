@@ -82,7 +82,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
 - [x] **3. Quote verification** `app/ingest/verify.py`: normalise ligatures, hyphenation, whitespace;
   `rapidfuzz` alignment on the cited page only; threshold plus an **exact digit guard** (0.001 must
   never match 0.01); bbox from the span map. Property tests.
-- [ ] **4. LLM gateway** `app/core/llm/`: routing, `messages.parse`, PDF `cache_control`, request-hash
+- [x] **4. LLM gateway** `app/core/llm/`: routing, `messages.parse`, PDF `cache_control`, request-hash
   response cache, recordings (no PDF bytes stored), cost ledger, per-study token budget, data-block
   delimiting, guard above. Tested with a fake client; no network.
 - [ ] **5. SynthPaper** `eval/synthpapers` (`eval` dependency group): really runs sklearn MLP/digits and

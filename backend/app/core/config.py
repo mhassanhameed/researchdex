@@ -7,8 +7,10 @@ easy to override in tests.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Final
 
 from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
@@ -23,7 +25,13 @@ class Environment(StrEnum):
     PRODUCTION = "production"
 
 
+_BACKEND_DIR: Final = Path(__file__).resolve().parents[2]
 DEVELOPER_ENVIRONMENTS: Final = frozenset({Environment.LOCAL, Environment.TEST, Environment.CI})
+
+
+class LlmModeName(StrEnum):
+    REPLAY = "replay"
+    LIVE = "live"
 
 
 class LogFormat(StrEnum):
@@ -103,6 +111,12 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     shadow_api_key: SecretStr | None = None
     llm_session_budget_usd: float = Field(default=5.0, ge=0)
+    # `live` is set only by `make llm-record`. Anything else can only replay (ADR 0009).
+    llm_mode: LlmModeName = LlmModeName.REPLAY
+    llm_recordings_dir: Path = _BACKEND_DIR / "tests" / "recordings" / "llm"
+    llm_spend_log: Path = _BACKEND_DIR / "tests" / "recordings" / "spend.jsonl"
+    llm_spend_cap_usd: Decimal = Field(default=Decimal("2.00"), ge=0)
+    llm_study_token_budget: int = Field(default=400_000, ge=0)
 
     # ---- offline demo mode (final week): replay stored runs, no network calls
     demo_mode: bool = False
