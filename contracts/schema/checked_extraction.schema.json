@@ -1,0 +1,588 @@
+{
+  "$defs": {
+    "ComputeClass": {
+      "enum": [
+        "C0",
+        "C1",
+        "C2",
+        "C3",
+        "C4"
+      ],
+      "title": "ComputeClass",
+      "type": "string"
+    },
+    "DataAvailability": {
+      "enum": [
+        "public_auto",
+        "public_manual",
+        "private",
+        "none_needed"
+      ],
+      "title": "DataAvailability",
+      "type": "string"
+    },
+    "ExtractedTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence_id": {
+          "format": "uuid",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/TargetKind"
+        },
+        "metric": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Metric"
+        },
+        "observed": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Observed",
+          "type": "object"
+        },
+        "primary": {
+          "title": "Primary",
+          "type": "boolean"
+        },
+        "sigma": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sigma"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Split"
+        },
+        "testable": {
+          "title": "Testable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "description",
+        "metric",
+        "split",
+        "observed",
+        "sigma",
+        "primary",
+        "testable",
+        "evidence_id"
+      ],
+      "title": "ExtractedTarget",
+      "type": "object"
+    },
+    "Framework": {
+      "enum": [
+        "pytorch",
+        "jax",
+        "tensorflow",
+        "numpy_scipy",
+        "sklearn",
+        "other"
+      ],
+      "title": "Framework",
+      "type": "string"
+    },
+    "Impact": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "type": "string"
+    },
+    "JsonValue": {},
+    "LedgerEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "alternatives": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "evidence_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "impact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Impact"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inferable": {
+          "title": "Inferable",
+          "type": "boolean"
+        },
+        "label": {
+          "$ref": "#/$defs/ProvenanceLabel"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rationale"
+        },
+        "value": {
+          "$ref": "#/$defs/ParameterValue"
+        }
+      },
+      "required": [
+        "path",
+        "value",
+        "label",
+        "evidence_ids",
+        "confidence",
+        "inferable",
+        "alternatives",
+        "impact",
+        "rationale"
+      ],
+      "title": "LedgerEntry",
+      "type": "object"
+    },
+    "MethodSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "datasets": {
+          "items": {
+            "$ref": "#/$defs/SpecItem"
+          },
+          "title": "Datasets",
+          "type": "array"
+        },
+        "environment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpecItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evaluation": {
+          "$ref": "#/$defs/SpecItem"
+        },
+        "experiments": {
+          "items": {
+            "$ref": "#/$defs/SpecItem"
+          },
+          "title": "Experiments",
+          "type": "array"
+        },
+        "initialization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpecItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "$ref": "#/$defs/SpecItem"
+        },
+        "objective": {
+          "$ref": "#/$defs/SpecItem"
+        },
+        "objective_fn": {
+          "$ref": "#/$defs/SpecItem"
+        },
+        "optimization": {
+          "$ref": "#/$defs/SpecItem"
+        }
+      },
+      "required": [
+        "objective",
+        "datasets",
+        "model",
+        "objective_fn",
+        "optimization",
+        "initialization",
+        "evaluation",
+        "experiments",
+        "environment"
+      ],
+      "title": "MethodSpec",
+      "type": "object"
+    },
+    "PaperClass": {
+      "enum": [
+        "ml_training",
+        "ml_finetune",
+        "ml_inference_eval",
+        "rl",
+        "classical_ml",
+        "algorithmic",
+        "scientific_simulation",
+        "statistical_analysis",
+        "theory_only",
+        "non_computational"
+      ],
+      "title": "PaperClass",
+      "type": "string"
+    },
+    "ParameterValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ProvenanceLabel": {
+      "enum": [
+        "STATED",
+        "DERIVED",
+        "DEFAULTED",
+        "ASSUMED",
+        "INFERRED",
+        "USER_CONFIRMED",
+        "REDUCED"
+      ],
+      "title": "ProvenanceLabel",
+      "type": "string"
+    },
+    "RejectedQuote": {
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "title": "Page",
+          "type": "integer"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "used_by": {
+          "title": "Used By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "page",
+        "quote",
+        "reason",
+        "used_by"
+      ],
+      "title": "RejectedQuote",
+      "type": "object"
+    },
+    "ReproducibilityProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "code_availability": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Code Availability"
+        },
+        "compute_class": {
+          "$ref": "#/$defs/ComputeClass"
+        },
+        "data_availability": {
+          "$ref": "#/$defs/DataAvailability"
+        },
+        "evidence_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "framework": {
+          "$ref": "#/$defs/Framework"
+        },
+        "paper_class": {
+          "$ref": "#/$defs/PaperClass"
+        }
+      },
+      "required": [
+        "paper_class",
+        "compute_class",
+        "data_availability",
+        "code_availability",
+        "framework",
+        "evidence_ids"
+      ],
+      "title": "ReproducibilityProfile",
+      "type": "object"
+    },
+    "SpecItem": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "verified": {
+          "description": "At least one quote was found on its cited page.",
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "evidence_ids",
+        "verified"
+      ],
+      "title": "SpecItem",
+      "type": "object"
+    },
+    "TargetKind": {
+      "enum": [
+        "scalar",
+        "curve",
+        "ordering",
+        "trend",
+        "qualitative"
+      ],
+      "title": "TargetKind",
+      "type": "string"
+    },
+    "VerifiedQuote": {
+      "additionalProperties": false,
+      "description": "A quote code found on its cited page. The id is stable for a paper, page and text.",
+      "properties": {
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "rects": {
+          "items": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Rects",
+          "type": "array"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "page",
+        "quote",
+        "score",
+        "bbox",
+        "rects"
+      ],
+      "title": "VerifiedQuote",
+      "type": "object"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.6.0/checked_extraction.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Everything that survived code's checks, and an account of what did not.",
+  "properties": {
+    "conflicts": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Conflicts",
+      "type": "array"
+    },
+    "dropped_targets": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Dropped Targets",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/VerifiedQuote"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "ledger": {
+      "items": {
+        "$ref": "#/$defs/LedgerEntry"
+      },
+      "title": "Ledger",
+      "type": "array"
+    },
+    "method_spec": {
+      "$ref": "#/$defs/MethodSpec"
+    },
+    "profile": {
+      "$ref": "#/$defs/ReproducibilityProfile"
+    },
+    "rejected_quotes": {
+      "items": {
+        "$ref": "#/$defs/RejectedQuote"
+      },
+      "title": "Rejected Quotes",
+      "type": "array"
+    },
+    "targets": {
+      "items": {
+        "$ref": "#/$defs/ExtractedTarget"
+      },
+      "title": "Targets",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "profile",
+    "method_spec",
+    "ledger",
+    "targets",
+    "evidence",
+    "rejected_quotes",
+    "dropped_targets",
+    "conflicts",
+    "warnings"
+  ],
+  "title": "CheckedExtraction",
+  "type": "object",
+  "x-schema-version": "0.6.0"
+}

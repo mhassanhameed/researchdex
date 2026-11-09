@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from app.contracts.common import SCHEMA_VERSION, Contract
 from app.contracts.events import AgentName, Event, EventIn, EventType
 from app.contracts.extraction import (
+    CheckedExtraction,
     ExtractionProposal,
     LedgerEntry,
     MethodSpec,
@@ -36,6 +37,7 @@ from app.contracts.studies import (
 CONTRACT_MODELS: Final[dict[str, type[BaseModel]]] = {
     "event": Event,
     "event_in": EventIn,
+    "checked_extraction": CheckedExtraction,
     "event_page": EventPage,
     "extraction_proposal": ExtractionProposal,
     "ledger_entry": LedgerEntry,
@@ -51,6 +53,7 @@ __all__ = [
     "CONTRACT_MODELS",
     "SCHEMA_VERSION",
     "AgentName",
+    "CheckedExtraction",
     "Contract",
     "Event",
     "EventIn",

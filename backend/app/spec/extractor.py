@@ -1,0 +1,143 @@
+"""The Extractor worker: PDF to checked Profile, Method Spec, Ledger and Targets (blueprint §8)."""
+
+from __future__ import annotations
+
+from typing import Final
+from uuid import UUID
+
+from app.contracts.extraction import CheckedExtraction, ExtractionProposal
+from app.contracts.parsed import ParsedPaper
+from app.core.llm import LlmGateway, LlmRequest, LlmResult
+from app.core.logging import get_logger
+from app.ingest.verify import PageIndex, build_page_index
+from app.spec.checks import check_proposal
+
+logger = get_logger(__name__)
+
+MAX_RETRIES: Final = 2
+_MAX_REJECTED_SHARE: Final = 0.25
+_MAX_FEEDBACK_ITEMS: Final = 20
+
+SYSTEM: Final = """\
+You extract the method of a computational research paper for a reproduction study.
+Report only what the paper supports. Code will check every quote against the PDF, and anything
+that fails is discarded, so never paraphrase inside a quote.
+
+Quotes: copy one continuous passage word for word from the cited page, with at least 10 characters.
+The page number is the 1-based PDF page shown in the page markers.
+
+Parameter labels:
+- STATED: the paper gives this exact value for the experiments it reports, and the value appears
+  inside the quote.
+- DEFAULTED: not in the paper, but a framework default or established convention. Name the source.
+- ASSUMED: anything else. If the paper does not give a value, set value to null, use ASSUMED and
+  say so in the rationale.
+
+A value offered as a general recommendation, or a range searched over, is not STATED as the value
+used in an experiment. If a paper says hyperparameters were tuned or searched without giving the
+result, the value is null and ASSUMED, with inferable true.
+
+Name parameters as dotted paths, for example: optimization.learning_rate, optimization.batch_size,
+optimization.epochs, optimization.optimizer, model.hidden_units, dataset.train_size,
+evaluation.seeds, simulation.population.
+
+Targets are the results the paper reports. Use scalar for numbers, curve for plots with figure_ref
+set to its name, ordering for comparisons, trend for predicates over a curve, and qualitative for
+anything no number can test. Mark as primary only the headline claims."""
+
+INSTRUCTIONS: Final = """\
+Extract the Reproducibility Profile, the Method Spec, every parameter needed to re-run the
+experiments (including important ones the paper leaves out) and the reported Targets."""
+
+
+def paper_text(paper: ParsedPaper) -> str:
+    return "\n\n".join(f"=== PAGE {page.number} ===\n{page.text}" for page in paper.pages)
+
+
+def extraction_request(
+    pdf: bytes,
+    paper: ParsedPaper,
+    *,
+    study_id: UUID | None = None,
+    paper_id: UUID | None = None,
+    feedback: str | None = None,
+) -> LlmRequest[ExtractionProposal]:
+    return LlmRequest(
+        purpose="extraction",
+        system=SYSTEM,
+        instructions=INSTRUCTIONS,
+        schema=ExtractionProposal,
+        pdf=pdf,
+        paper_text=paper_text(paper),
+        feedback=feedback,
+        study_id=study_id,
+        paper_id=paper_id,
+    )
+
+
+def _total_quotes(proposal: ExtractionProposal) -> int:
+    spec = proposal.method_spec
+    items = [
+        spec.objective,
+        *spec.datasets,
+        spec.model,
+        spec.objective_fn,
+        spec.optimization,
+        spec.evaluation,
+        *spec.experiments,
+    ]
+    items += [item for item in (spec.initialization, spec.environment) if item is not None]
+    return (
+        sum(len(item.evidence) for item in items)
+        + sum(len(parameter.evidence) for parameter in proposal.parameters)
+        + sum(len(target.evidence) for target in proposal.targets)
+        + len(proposal.profile.evidence)
+    )
+
+
+def _needs_retry(proposal: ExtractionProposal, checked: CheckedExtraction) -> bool:
+    total = _total_quotes(proposal)
+    return total > 0 and len(checked.rejected_quotes) / total > _MAX_REJECTED_SHARE
+
+
+def _feedback(checked: CheckedExtraction) -> str:
+    problems = "\n".join(
+        f"- page {item.page}, {item.used_by}: {item.reason}: {item.quote!r}"
+        for item in checked.rejected_quotes[:_MAX_FEEDBACK_ITEMS]
+    )
+    return (
+        "These quotes failed code verification. Return the full extraction again. "
+        f"Correct each quote or its page, or remove the claim:\n{problems}"
+    )
+
+
+async def extract(
+    gateway: LlmGateway,
+    pdf: bytes,
+    paper: ParsedPaper,
+    *,
+    paper_id: UUID,
+    study_id: UUID | None = None,
+    max_retries: int = MAX_RETRIES,
+) -> tuple[CheckedExtraction, LlmResult[ExtractionProposal]]:
+    """Call the model, check its answer, and retry with feedback if too many quotes fail."""
+    pages: dict[int, PageIndex] = {page.number: build_page_index(page) for page in paper.pages}
+    feedback = None
+    attempt = 0
+    while True:
+        request = extraction_request(
+            pdf, paper, study_id=study_id, paper_id=paper_id, feedback=feedback
+        )
+        result = await gateway.call(request)
+        checked = check_proposal(result.output, pages, paper_id=paper_id)
+        if attempt >= max_retries or not _needs_retry(result.output, checked):
+            logger.info(
+                "extraction_checked",
+                attempts=attempt + 1,
+                evidence=len(checked.evidence),
+                rejected=len(checked.rejected_quotes),
+                dropped_targets=len(checked.dropped_targets),
+            )
+            return checked, result
+        attempt += 1
+        feedback = _feedback(checked)

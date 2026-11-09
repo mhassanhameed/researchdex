@@ -1,0 +1,303 @@
+"""Turn a model's proposal into what the system may rely on (blueprint §4.1, §4.3).
+
+Models propose, code verifies. A label can only stay the same or get weaker here, except DERIVED,
+which only this module computes. Nothing the model says about a value is kept as STATED unless
+its quote was found on the cited page and contains that value.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Final
+from uuid import NAMESPACE_URL, UUID, uuid5
+
+from app.contracts.extraction import (
+    CheckedExtraction,
+    DataAvailability,
+    ExtractedTarget,
+    ExtractionProposal,
+    LedgerEntry,
+    MethodSpec,
+    ParameterValue,
+    ProposedEvidence,
+    ProposedParameter,
+    ProposedSpecItem,
+    ProposedTarget,
+    ProvenanceLabel,
+    RejectedQuote,
+    ReproducibilityProfile,
+    SpecItem,
+    TargetKind,
+    VerifiedQuote,
+)
+from app.ingest.verify import PageIndex, normalise, value_in_quote, verify_quote
+
+# Datasets our experiment images can fetch without a human (Stage 3 extends this).
+PUBLIC_DATASETS: Final = ("digits", "mnist", "cifar-10", "cifar10", "cifar-100", "cifar100", "imdb")
+_NUMBER: Final = re.compile(r"\d+(?:\.\d+)?")
+_DOWNGRADED: Final = "Downgraded from STATED by code: "
+
+
+@dataclass
+class _Checker:
+    paper_id: UUID
+    pages: dict[int, PageIndex]
+    evidence: dict[UUID, VerifiedQuote] = field(default_factory=dict)
+    rejected: list[RejectedQuote] = field(default_factory=list)
+
+    def verify(self, item: ProposedEvidence, used_by: str) -> VerifiedQuote | None:
+        page = self.pages.get(item.page)
+        if page is None:
+            self.rejected.append(
+                RejectedQuote(
+                    page=item.page,
+                    quote=item.quote,
+                    reason="the cited page does not exist",
+                    used_by=used_by,
+                )
+            )
+            return None
+        match = verify_quote(item.quote, page)
+        if not match.verified or match.bbox is None:
+            self.rejected.append(
+                RejectedQuote(
+                    page=item.page,
+                    quote=item.quote,
+                    reason=match.reason or "not verified",
+                    used_by=used_by,
+                )
+            )
+            return None
+        identity = f"{self.paper_id}:{item.page}:{normalise(item.quote)}"
+        quote = VerifiedQuote(
+            id=uuid5(NAMESPACE_URL, identity),
+            page=item.page,
+            quote=item.quote,
+            score=match.score,
+            bbox=match.bbox,
+            rects=match.rects,
+        )
+        self.evidence[quote.id] = quote
+        return quote
+
+    def verify_all(self, items: Sequence[ProposedEvidence], used_by: str) -> list[VerifiedQuote]:
+        return [quote for item in items if (quote := self.verify(item, used_by)) is not None]
+
+    def spec_item(self, item: ProposedSpecItem, used_by: str) -> SpecItem:
+        quotes = self.verify_all(item.evidence, used_by)
+        return SpecItem(
+            text=item.text, evidence_ids=tuple(q.id for q in quotes), verified=bool(quotes)
+        )
+
+    def parameter(self, item: ProposedParameter) -> LedgerEntry:
+        quotes = self.verify_all(item.evidence, item.path)
+        label = ProvenanceLabel(item.label)
+        rationale = item.rationale
+        evidence = quotes
+        if label is ProvenanceLabel.STATED:
+            supporting = [q for q in quotes if value_in_quote(item.value, q.quote)]
+            if supporting:
+                evidence = supporting
+            else:
+                label = ProvenanceLabel.ASSUMED
+                reason = (
+                    "the value is not in its verified quote"
+                    if quotes
+                    else "no quote could be verified"
+                )
+                rationale = f"{_DOWNGRADED}{reason}. {rationale}"
+        elif label is ProvenanceLabel.DEFAULTED and not item.default_source:
+            label = ProvenanceLabel.ASSUMED
+            rationale = f"Downgraded from DEFAULTED by code: no source given. {rationale}"
+        return LedgerEntry(
+            path=item.path,
+            value=item.value,
+            label=label,
+            evidence_ids=tuple(q.id for q in evidence),
+            confidence=min(1.0, max(0.0, item.confidence)),
+            inferable=item.inferable,
+            alternatives=tuple(item.alternatives),
+            impact=item.impact,
+            rationale=rationale,
+        )
+
+    def target(self, item: ProposedTarget) -> ExtractedTarget | str:
+        """The checked target, or a sentence saying why it was dropped."""
+        quotes = self.verify_all(item.evidence, f"target: {item.description}")
+        if not quotes:
+            return f"{item.description}: no quote could be verified"
+        testable = item.testable and item.kind is not TargetKind.QUALITATIVE
+        observed: dict[str, object] = {}
+        sigma: dict[str, object] | None = None
+        evidence = quotes[0]
+        if item.kind is TargetKind.SCALAR:
+            supporting = [q for q in quotes if value_in_quote(item.value, q.quote)]
+            if item.value is None or not supporting:
+                return f"{item.description}: the reported value is not in its verified quote"
+            evidence = supporting[0]
+            observed = {"value": item.value}
+            sigma = _scalar_uncertainty(item.value, item.uncertainty, evidence.quote)
+        elif item.kind is TargetKind.CURVE:
+            observed = {"figure_ref": item.figure_ref}
+        return ExtractedTarget(
+            kind=item.kind,
+            description=item.description,
+            metric=item.metric,
+            split=item.split,
+            observed=observed,  # type: ignore[arg-type]
+            sigma=sigma,  # type: ignore[arg-type]
+            primary=item.primary and testable,
+            testable=testable,
+            evidence_id=evidence.id,
+        )
+
+
+def _scalar_uncertainty(value: float, reported: float | None, quote: str) -> dict[str, object]:
+    """A reported +/- wins. Otherwise, half the last printed digit (blueprint §4.4)."""
+    if reported is not None:
+        return {"kind": "reported", "value": abs(reported)}
+    decimals = 0
+    for number in _NUMBER.findall(normalise(quote)):
+        if math.isclose(float(number), abs(value)) or math.isclose(float(number), abs(value) * 100):
+            decimals = len(number.partition(".")[2])
+            break
+    return {"kind": "rounding", "value": 0.5 * 10.0**-decimals}
+
+
+def _deduplicated(
+    entries: list[LedgerEntry],
+) -> tuple[list[LedgerEntry], list[str]]:
+    """One entry per path. Disagreeing entries are flagged and can no longer count as STATED."""
+    by_path: dict[str, LedgerEntry] = {}
+    conflicts = []
+    for entry in entries:
+        kept = by_path.get(entry.path)
+        if kept is None:
+            by_path[entry.path] = entry
+        elif kept.value != entry.value:
+            conflicts.append(f"{entry.path}: {kept.value!r} and {entry.value!r} both proposed")
+            by_path[entry.path] = kept.model_copy(
+                update={
+                    "label": ProvenanceLabel.ASSUMED,
+                    "alternatives": (*kept.alternatives, str(entry.value)),
+                    "rationale": f"Quotes conflict, so code cannot treat it as stated. "
+                    f"{kept.rationale or ''}".strip(),
+                }
+            )
+    return list(by_path.values()), conflicts
+
+
+def _stated_number(entries: list[LedgerEntry], *suffixes: str) -> LedgerEntry | None:
+    for entry in entries:
+        name = entry.path.rsplit(".", 1)[-1]
+        stated = entry.label is ProvenanceLabel.STATED
+        if stated and name in suffixes and isinstance(entry.value, int | float):
+            return entry
+    return None
+
+
+def _as_number(value: ParameterValue) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError("expected a number")
+    return float(value)
+
+
+def _derive_total_steps(entries: list[LedgerEntry]) -> list[LedgerEntry]:
+    """steps = epochs x ceil(N / batch), only from values that are themselves STATED."""
+    epochs = _stated_number(entries, "epochs", "num_epochs")
+    batch = _stated_number(entries, "batch_size")
+    train = _stated_number(entries, "train_size", "num_train", "training_samples")
+    if epochs is None or batch is None or train is None or _as_number(batch.value) <= 0:
+        return entries
+    steps = _as_number(epochs.value) * math.ceil(_as_number(train.value) / _as_number(batch.value))
+    derived = LedgerEntry(
+        path="optimization.total_steps",
+        value=steps,
+        label=ProvenanceLabel.DERIVED,
+        evidence_ids=(*epochs.evidence_ids, *batch.evidence_ids, *train.evidence_ids),
+        confidence=None,
+        inferable=False,
+        alternatives=(),
+        impact=None,
+        rationale="Computed by code: epochs x ceil(train_size / batch_size).",
+    )
+    return [entry for entry in entries if entry.path != derived.path] + [derived]
+
+
+def _dataset_is_known(spec: MethodSpec) -> bool:
+    text = " ".join(item.text.lower() for item in spec.datasets)
+    return any(name in text for name in PUBLIC_DATASETS)
+
+
+def check_proposal(
+    proposal: ExtractionProposal, pages: dict[int, PageIndex], *, paper_id: UUID
+) -> CheckedExtraction:
+    checker = _Checker(paper_id, pages)
+    proposed = proposal.method_spec
+    optional = {
+        "initialization": proposed.initialization,
+        "environment": proposed.environment,
+    }
+    spec = MethodSpec(
+        objective=checker.spec_item(proposed.objective, "spec.objective"),
+        datasets=tuple(checker.spec_item(item, "spec.datasets") for item in proposed.datasets),
+        model=checker.spec_item(proposed.model, "spec.model"),
+        objective_fn=checker.spec_item(proposed.objective_fn, "spec.objective_fn"),
+        optimization=checker.spec_item(proposed.optimization, "spec.optimization"),
+        initialization=(
+            checker.spec_item(optional["initialization"], "spec.initialization")
+            if optional["initialization"]
+            else None
+        ),
+        evaluation=checker.spec_item(proposed.evaluation, "spec.evaluation"),
+        experiments=tuple(
+            checker.spec_item(item, "spec.experiments") for item in proposed.experiments
+        ),
+        environment=(
+            checker.spec_item(optional["environment"], "spec.environment")
+            if optional["environment"]
+            else None
+        ),
+    )
+
+    warnings = []
+    data_availability = proposal.profile.data_availability
+    if data_availability is DataAvailability.PUBLIC_AUTO and not _dataset_is_known(spec):
+        data_availability = DataAvailability.PUBLIC_MANUAL
+        warnings.append("no dataset in the registry: data_availability set to public_manual")
+    profile_quotes = checker.verify_all(proposal.profile.evidence, "profile")
+    profile = ReproducibilityProfile(
+        paper_class=proposal.profile.paper_class,
+        compute_class=proposal.profile.compute_class,
+        data_availability=data_availability,
+        code_availability=proposal.profile.code_availability,
+        framework=proposal.profile.framework,
+        evidence_ids=tuple(q.id for q in profile_quotes),
+    )
+
+    entries, conflicts = _deduplicated([checker.parameter(p) for p in proposal.parameters])
+    entries = _derive_total_steps(entries)
+
+    targets: list[ExtractedTarget] = []
+    dropped: list[str] = []
+    for item in proposal.targets:
+        checked = checker.target(item)
+        if isinstance(checked, str):
+            dropped.append(checked)
+        else:
+            targets.append(checked)
+
+    return CheckedExtraction(
+        profile=profile,
+        method_spec=spec,
+        ledger=tuple(entries),
+        targets=tuple(targets),
+        evidence=tuple(checker.evidence.values()),
+        rejected_quotes=tuple(checker.rejected),
+        dropped_targets=tuple(dropped),
+        conflicts=tuple(conflicts),
+        warnings=tuple(warnings),
+    )

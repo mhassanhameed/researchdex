@@ -93,7 +93,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
 - [x] **6. Digitiser + tables** `app/ingest/figures.py`: paths → series by colour and style, axis
   calibration from tick labels (linear, log, including `10^k` superscript spans), residual
   uncertainty. Test: < 0.5% of axis against the answer key. Table numbers become evidence.
-- [ ] **7. Extractor** `app/spec/`: proposal → verify → check. The LLM may only propose STATED, DEFAULTED,
+- [x] **7. Extractor** `app/spec/`: proposal → verify → check. The LLM may only propose STATED, DEFAULTED,
   ASSUMED. DERIVED is computed by code; INFERRED, USER_CONFIRMED, REDUCED are unreachable from it.
   STATED with a failed quote, or whose value is absent from the quote, → ASSUMED with a rationale.
   Targets without verified evidence are dropped and counted. Retry with error feedback ×2.

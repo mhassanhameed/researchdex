@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
 from app.contracts.common import Contract
 
@@ -182,3 +182,47 @@ class LedgerEntry(Contract):
     alternatives: tuple[str, ...]
     impact: Impact | None
     rationale: str | None
+
+
+class VerifiedQuote(Contract):
+    """A quote code found on its cited page. The id is stable for a paper, page and text."""
+
+    id: UUID
+    page: int = Field(ge=1)
+    quote: str
+    score: float
+    bbox: tuple[float, float, float, float]
+    rects: tuple[tuple[float, float, float, float], ...]
+
+
+class RejectedQuote(Contract):
+    page: int
+    quote: str
+    reason: str
+    used_by: str
+
+
+class ExtractedTarget(Contract):
+    kind: TargetKind
+    description: str
+    metric: str | None
+    split: str | None
+    observed: dict[str, JsonValue]
+    sigma: dict[str, JsonValue] | None
+    primary: bool
+    testable: bool
+    evidence_id: UUID
+
+
+class CheckedExtraction(Contract):
+    """Everything that survived code's checks, and an account of what did not."""
+
+    profile: ReproducibilityProfile
+    method_spec: MethodSpec
+    ledger: tuple[LedgerEntry, ...]
+    targets: tuple[ExtractedTarget, ...]
+    evidence: tuple[VerifiedQuote, ...]
+    rejected_quotes: tuple[RejectedQuote, ...]
+    dropped_targets: tuple[str, ...]
+    conflicts: tuple[str, ...]
+    warnings: tuple[str, ...]
