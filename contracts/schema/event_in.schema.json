@@ -113,9 +113,13 @@
     }
   },
   "required": [
+    "schema_version",
     "run_id",
+    "paper_id",
     "agent",
-    "type"
+    "type",
+    "ts",
+    "payload"
   ],
   "title": "EventIn",
   "type": "object",

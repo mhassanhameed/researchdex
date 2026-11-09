@@ -38,6 +38,7 @@
   "required": [
     "revision_id",
     "number",
+    "parent_id",
     "reason",
     "fake"
   ],

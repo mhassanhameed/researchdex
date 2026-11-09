@@ -1,0 +1,106 @@
+import { QueryClient } from "@tanstack/react-query";
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  Link,
+  Outlet,
+  redirect,
+} from "@tanstack/react-router";
+import { ApiError, meQuery, studiesQuery, studyQuery } from "@/api/client";
+import { LoginScreen, RegisterScreen } from "@/screens/AuthScreens";
+import { NewStudyScreen } from "@/screens/NewStudyScreen";
+import { Shell } from "@/screens/Shell";
+import { StudyListScreen } from "@/screens/StudyListScreen";
+import { StudyScreen } from "@/screens/StudyScreen";
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, staleTime: 5_000 } },
+});
+
+function NotFound() {
+  return (
+    <main className="mx-auto grid max-w-md gap-3 px-4 py-16">
+      <h1 className="text-xl font-semibold">Not found</h1>
+      <Link to="/" className="inline-block py-3 text-accent underline">
+        Back to studies
+      </Link>
+    </main>
+  );
+}
+
+function RouteError({ error }: { error: unknown }) {
+  if (error instanceof ApiError && error.status === 404) return <NotFound />;
+  return (
+    <main className="mx-auto grid max-w-md gap-3 px-4 py-16">
+      <h1 className="text-xl font-semibold">Something went wrong</h1>
+      <p className="text-sm text-muted">
+        {error instanceof Error ? error.message : "Please try again."}
+      </p>
+    </main>
+  );
+}
+
+function Pending() {
+  return <p className="p-6 text-sm text-muted">Loading…</p>;
+}
+
+const root = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  component: Outlet,
+  notFoundComponent: NotFound,
+  errorComponent: RouteError,
+  pendingComponent: Pending,
+});
+
+const login = createRoute({ getParentRoute: () => root, path: "/login", component: LoginScreen });
+const register = createRoute({
+  getParentRoute: () => root,
+  path: "/register",
+  component: RegisterScreen,
+});
+
+const app = createRoute({
+  getParentRoute: () => root,
+  id: "app",
+  component: Shell,
+  beforeLoad: async ({ context }) => {
+    try {
+      await context.queryClient.ensureQueryData(meQuery);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) throw redirect({ to: "/login" });
+      throw error;
+    }
+  },
+});
+
+const studies = createRoute({
+  getParentRoute: () => app,
+  path: "/",
+  component: StudyListScreen,
+  loader: ({ context }) => context.queryClient.ensureQueryData(studiesQuery),
+});
+const newStudy = createRoute({
+  getParentRoute: () => app,
+  path: "/studies/new",
+  component: NewStudyScreen,
+});
+const study = createRoute({
+  getParentRoute: () => app,
+  path: "/studies/$studyId",
+  component: StudyScreen,
+  loader: ({ context, params }) => context.queryClient.ensureQueryData(studyQuery(params.studyId)),
+});
+
+const routeTree = root.addChildren([login, register, app.addChildren([studies, newStudy, study])]);
+
+export const router = createRouter({
+  routeTree,
+  context: { queryClient },
+  defaultPendingComponent: Pending,
+});
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}

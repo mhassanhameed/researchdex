@@ -29,4 +29,5 @@ class Contract(BaseModel):
         str_strip_whitespace=True,
         use_enum_values=False,
         ser_json_timedelta="float",
+        json_schema_serialization_defaults_required=True,
     )

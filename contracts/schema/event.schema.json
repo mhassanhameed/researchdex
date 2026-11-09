@@ -118,9 +118,13 @@
     }
   },
   "required": [
+    "schema_version",
     "run_id",
+    "paper_id",
     "agent",
     "type",
+    "ts",
+    "payload",
     "seq"
   ],
   "title": "Event",

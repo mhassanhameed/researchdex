@@ -276,7 +276,7 @@ export interface components {
              */
             paper_id: string | null;
             /** Payload */
-            payload?: {
+            payload: {
                 [key: string]: unknown;
             };
             /**
@@ -297,7 +297,7 @@ export interface components {
              * Format: date-time
              * @description UTC emit time.
              */
-            ts?: string;
+            ts: string;
             type: components["schemas"]["EventType"];
         };
         /**
@@ -369,7 +369,7 @@ export interface components {
              * Ts
              * Format: date-time
              */
-            ts?: string;
+            ts: string;
         };
         /** LiveResponse */
         LiveResponse: {

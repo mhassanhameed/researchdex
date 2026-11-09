@@ -32,6 +32,7 @@
   "required": [
     "from_status",
     "to_status",
+    "revision_number",
     "fake"
   ],
   "title": "StudyTransitionPayload",

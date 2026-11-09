@@ -10,6 +10,8 @@ Additions only, so a minor bump.
 - Added the blueprint §14 dotted event types and `study.transitioned`.
 - Added typed payloads `StudyTransitionPayload`, `RevisionCreatedPayload` and
   `StudyClassifiedPayload`.
+- Serialization schemas now list fields with defaults as required, since responses always
+  include them.
 - `run_id` on Study events holds the Study id: it means "stream id" (ADR 0003).
 
 ## 0.4.0 (2026-11-09)
