@@ -88,6 +88,7 @@ class Settings(BaseSettings):
     pdf_parse_timeout_s: float = Field(default=120.0, gt=0, le=1800)
     pdf_parse_cpu_s: int = Field(default=90, ge=1, le=1800)
     pdf_parse_memory_mb: int = Field(default=2048, ge=256, le=16384)
+    pipeline_lease_seconds: int = Field(default=900, ge=1, le=7200)
 
     # ---- arXiv import
     arxiv_timeout_s: float = Field(default=60.0, gt=0, le=300)

@@ -101,7 +101,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
 - [x] **8. Recordings** (first real spend, CC1 only, then the rest): compare to answer keys, print
   cumulative spend, commit to `backend/tests/recordings/llm/`. **If CC1's measured cost is more than
   2× the ~$0.12 estimate (over $0.24), stop and report before recording anything else.**
-- [ ] **9. Real pipeline.** `FAKE_PIPELINE_ENABLED=false` runs real steps; failures → `FAILED` with a
+- [x] **9. Real pipeline.** `FAKE_PIPELINE_ENABLED=false` runs real steps; failures → `FAILED` with a
   reason; budget exceeded is visible; crash recovery test. Real Studies park at PLANNING. Fake path untouched.
 - [ ] **10. API** (`/api-contract` skill): owner-checked PDF stream (same-origin), profile, spec, ledger,
   targets, evidence; CSRF-protected target confirmation (audit log + event). `make web-types`.

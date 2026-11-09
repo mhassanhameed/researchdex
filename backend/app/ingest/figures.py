@@ -24,6 +24,8 @@ from app.contracts.parsed import (
     TableNumber,
 )
 
+_MAX_DRAWINGS: Final = 20_000
+_MAX_SPANS: Final = 20_000
 _MIN_FRAME: Final = 60.0
 _ALIGN: Final = 0.5
 _CORNER: Final = 2.0
@@ -283,6 +285,8 @@ def _sigma(y: float, fit: _Fit) -> float:
 
 
 def digitise_page(page: ParsedPage) -> list[DigitisedFigure]:
+    if len(page.drawings) > _MAX_DRAWINGS or len(page.spans) > _MAX_SPANS:
+        return []  # the matching below is quadratic, and this page came from an untrusted file
     figures = []
     segments = _segments(page.drawings)
     for frame in _frames(segments):

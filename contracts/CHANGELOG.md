@@ -3,6 +3,13 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.7.0 (2026-11-10)
+
+Additions only, so a minor bump.
+
+- `StudyTransitionPayload` gains `reason`, set when a Study fails.
+- Added `CheckedExtraction`.
+
 ## 0.6.0 (2026-11-09)
 
 Additions only, so a minor bump.

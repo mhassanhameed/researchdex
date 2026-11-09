@@ -24,7 +24,7 @@ x-backend: &backend
   env_file:
     - path: .env
       required: false
-  environment:
+  environment: &backend-env
     # Inside the compose network, services are reached by name, not localhost.
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-researchdex}:${POSTGRES_PASSWORD:-researchdex}@postgres:5432/${POSTGRES_DB:-researchdex}
     REDIS_URL: redis://redis:6379/0
@@ -139,9 +139,17 @@ services:
 
   worker:
     <<: *backend
-    # Runs the reconciler tick. Restarted after a crash; state lives in Postgres.
+    # Runs the reconciler tick and the real pipeline. Restarted after a crash; state lives in Postgres.
+    # Forced to replay, so a value in .env can never make the stack spend money (ADR 0009).
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
+    environment:
+      <<: *backend-env
+      LLM_MODE: replay
+      LLM_RECORDINGS_DIR: /recordings/llm
+      LLM_SPEND_LOG: /tmp/spend.jsonl
+    volumes:
+      - ./backend/tests/recordings:/recordings:ro
     healthcheck:
       disable: true
     depends_on:

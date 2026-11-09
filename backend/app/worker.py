@@ -7,25 +7,34 @@ from __future__ import annotations
 
 import asyncio
 from typing import Final
+from uuid import UUID
 
 import procrastinate
+from procrastinate.exceptions import AlreadyEnqueued
 from procrastinate.jobs import DeleteJobCondition, Status
 from procrastinate.manager import JobManager
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.artifacts import S3ArtifactStore
 from app.core.config import Settings, get_settings
 from app.core.events import EventBus, EventStore
+from app.core.llm.gateway import build_gateway
 from app.core.logging import configure_logging, get_logger
 from app.db.redis import create_redis
 from app.db.session import create_engine, create_session_factory
+from app.studies.pipeline import Pipeline, build_pipeline, due_real_studies
 from app.studies.reconciler import tick
 
 logger = get_logger(__name__)
 
 TICK_TASK: Final = "reconciler.tick"
+STEP_TASK: Final = "pipeline.advance_study"
 CLEANUP_TASK: Final = "reconciler.clear_stalled"
 QUEUE: Final = "reconciler"
+PIPELINE_QUEUE: Final = "pipeline"
 STALLED_AFTER_SECONDS: Final = 60
+WORKER_CONCURRENCY: Final = 3  # the tick must keep running while long steps are in progress
+type SessionFactory = async_sessionmaker[AsyncSession]
 
 
 def libpq_url(sqlalchemy_url: str) -> str:
@@ -36,7 +45,7 @@ def libpq_url(sqlalchemy_url: str) -> str:
 async def reconcile_once(
     settings: Settings, factory: async_sessionmaker[AsyncSession], store: EventStore
 ) -> int:
-    """One tick. With the flag off, even a fake Study already in the database stays put."""
+    """Advance fake Studies. With the flag off, even a fake Study in the database stays put."""
     if not settings.fake_pipeline_enabled:
         return 0
     return await tick(factory, store, step_seconds=settings.fake_step_seconds)
@@ -45,7 +54,7 @@ async def reconcile_once(
 async def clear_stalled_jobs(manager: JobManager) -> int:
     """A killed worker leaves its job in `doing` forever. These jobs are safe to drop."""
     cleared = 0
-    for task_name in (TICK_TASK, CLEANUP_TASK):
+    for task_name in (TICK_TASK, CLEANUP_TASK, STEP_TASK):
         stalled = await manager.get_stalled_jobs(
             seconds_since_heartbeat=STALLED_AFTER_SECONDS, task_name=task_name
         )
@@ -57,8 +66,22 @@ async def clear_stalled_jobs(manager: JobManager) -> int:
     return cleared
 
 
+async def enqueue_due_steps(app: procrastinate.App, factory: SessionFactory) -> int:
+    """Queue each real Study that has a step to run. A Study is never queued twice."""
+    queued = 0
+    for study_id in await due_real_studies(factory):
+        try:
+            await app.configure_task(
+                STEP_TASK, queue=PIPELINE_QUEUE, queueing_lock=f"study:{study_id}"
+            ).defer_async(study_id=str(study_id))
+        except AlreadyEnqueued:
+            continue
+        queued += 1
+    return queued
+
+
 def build_app(
-    settings: Settings, store: EventStore, factory: async_sessionmaker[AsyncSession]
+    settings: Settings, store: EventStore, factory: SessionFactory, pipeline: Pipeline
 ) -> procrastinate.App:
     connector = procrastinate.PsycopgConnector(conninfo=libpq_url(str(settings.database_url)))
     app = procrastinate.App(connector=connector)
@@ -67,6 +90,11 @@ def build_app(
     @app.task(name=TICK_TASK, queue=QUEUE, queueing_lock=TICK_TASK)
     async def reconciler_tick(timestamp: int) -> None:
         await reconcile_once(settings, factory, store)
+        await enqueue_due_steps(app, factory)
+
+    @app.task(name=STEP_TASK, queue=PIPELINE_QUEUE)
+    async def advance_study(study_id: str) -> None:
+        await pipeline.advance(UUID(study_id))
 
     @app.periodic(cron="* * * * *")
     @app.task(name=CLEANUP_TASK, queue=QUEUE, queueing_lock=CLEANUP_TASK)
@@ -81,12 +109,16 @@ async def run(settings: Settings) -> None:
     redis = create_redis(settings)
     factory = create_session_factory(engine)
     store = EventStore(factory, EventBus(redis))
-    app = build_app(settings, store, factory)
+    artifacts = S3ArtifactStore(settings)
+    pipeline = build_pipeline(settings, factory, store, artifacts, build_gateway(settings, factory))
+    app = build_app(settings, store, factory, pipeline)
     logger.info("worker_started", fake_pipeline=settings.fake_pipeline_enabled)
     try:
         async with app.open_async():
             await app.run_worker_async(
-                queues=[QUEUE], concurrency=1, delete_jobs=DeleteJobCondition.SUCCESSFUL
+                queues=[QUEUE, PIPELINE_QUEUE],
+                concurrency=WORKER_CONCURRENCY,
+                delete_jobs=DeleteJobCondition.SUCCESSFUL,
             )
     finally:
         await redis.aclose()

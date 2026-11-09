@@ -54,6 +54,7 @@ class StudyTransitionPayload(Contract):
     to_status: str
     revision_number: int | None = None
     fake: bool
+    reason: str | None = None
 
 
 class RevisionCreatedPayload(Contract):
