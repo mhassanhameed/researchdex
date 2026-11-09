@@ -7,7 +7,8 @@ Where the services come from:
 Isolation from your development data:
 - a separate database, `researchdex_test` (created automatically, migrated to head), on
   the Postgres the app's settings point at; TEST_DATABASE_URL overrides it;
-- Redis logical database 15 (your dev data lives in database 0).
+- Redis logical database 15 on the Redis the app's settings point at (your dev data lives
+  in database 0); TEST_REDIS_URL overrides it.
 
 If the services are unreachable, integration tests are SKIPPED with a clear message,
 unless RDX_REQUIRE_INTEGRATION=1 (set in CI and by `make test` / `make check`), in which
@@ -19,6 +20,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Final, NoReturn
+from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from alembic import command
@@ -33,6 +35,7 @@ from app.core.config import get_settings
 BACKEND_DIR: Final[Path] = Path(__file__).resolve().parents[1]
 
 TEST_DATABASE_NAME: Final[str] = "researchdex_test"
+TEST_REDIS_DB: Final[int] = 15
 
 
 def derive_test_database_url(app_database_url: str) -> str:
@@ -45,10 +48,17 @@ def derive_test_database_url(app_database_url: str) -> str:
     return url.render_as_string(hide_password=False)
 
 
+def derive_test_redis_url(app_redis_url: str) -> str:
+    """The app's Redis URL with only the logical database replaced."""
+    return urlunsplit(urlsplit(app_redis_url)._replace(path=f"/{TEST_REDIS_DB}"))
+
+
 TEST_DATABASE_URL: Final[str] = os.environ.get("TEST_DATABASE_URL") or derive_test_database_url(
     str(get_settings().database_url)
 )
-TEST_REDIS_URL: Final[str] = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")
+TEST_REDIS_URL: Final[str] = os.environ.get("TEST_REDIS_URL") or derive_test_redis_url(
+    str(get_settings().redis_url)
+)
 REQUIRE_INTEGRATION: Final[bool] = os.environ.get("RDX_REQUIRE_INTEGRATION") == "1"
 
 
