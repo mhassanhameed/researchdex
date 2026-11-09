@@ -8,6 +8,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from app.contracts.auth import RegisterRequest
 from app.core.config import Settings
 from app.core.errors import NotFoundError
 from app.main import create_app
@@ -24,6 +25,10 @@ async def error_app(settings: Settings) -> AsyncIterator[FastAPI]:
     @application.get("/boom/crash")
     async def crash() -> None:
         raise RuntimeError("database password is hunter2")
+
+    @application.post("/boom/register")
+    async def register(body: RegisterRequest) -> None:
+        raise AssertionError(f"validation should have refused {body.email}")
 
     @application.get("/boom/typed/{count}")
     async def typed(count: int) -> dict[str, int]:
@@ -69,6 +74,22 @@ async def test_validation_error_lists_problems(error_client: httpx.AsyncClient) 
     error = response.json()["error"]
     assert error["code"] == "validation_error"
     assert error["details"][0]["loc"] == ["path", "count"]
+
+
+async def test_validation_error_never_echoes_the_submitted_value(
+    error_client: httpx.AsyncClient,
+) -> None:
+    response = await error_client.post(
+        "/boom/register",
+        json={"invite_code": "code", "email": "a@example.org", "password": "hunter2"},
+    )
+
+    assert response.status_code == 422
+    assert "hunter2" not in response.text
+    detail = response.json()["error"]["details"][0]
+    assert detail["loc"] == ["body", "password"]
+    assert detail["type"] == "string_too_short"
+    assert detail["ctx"] == {"min_length": 12}
 
 
 async def test_unhandled_exception_is_generic_500(error_client: httpx.AsyncClient) -> None:

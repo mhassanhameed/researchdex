@@ -120,7 +120,8 @@ async def _handle_validation_error(request: Request, exc: Exception) -> JSONResp
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         code="validation_error",
         message="Request failed validation.",
-        details=exc.errors(),
+        # `input` is dropped: it would send a rejected password back in the response.
+        details=[{k: v for k, v in error.items() if k != "input"} for error in exc.errors()],
     )
 
 

@@ -1,7 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { api, meQuery, type AuthState } from "@/api/client";
+import {
+  api,
+  fieldError,
+  formError,
+  meQuery,
+  MIN_PASSWORD_LENGTH,
+  type AuthState,
+} from "@/api/client";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -33,6 +40,8 @@ export function LoginScreen() {
   const onSuccess = useAuthSuccess();
   const login = useMutation({ mutationFn: () => api.login(email, password), onSuccess });
 
+  const loginProblem = formError(login.error, ["email", "password"]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     login.mutate();
@@ -47,7 +56,11 @@ export function LoginScreen() {
           autoComplete="username"
           required
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          error={fieldError(login.error, "email")}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            login.reset();
+          }}
         />
         <Field
           label="Password"
@@ -55,9 +68,13 @@ export function LoginScreen() {
           autoComplete="current-password"
           required
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          error={fieldError(login.error, "password")}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            login.reset();
+          }}
         />
-        {login.error ? <ErrorNote message={login.error.message} /> : null}
+        {loginProblem ? <ErrorNote message={loginProblem} /> : null}
         <Button type="submit" disabled={login.isPending}>
           {login.isPending ? "Logging in…" : "Log in"}
         </Button>
@@ -82,6 +99,8 @@ export function RegisterScreen() {
     onSuccess,
   });
 
+  const registerProblem = formError(register.error, ["invite_code", "email", "password"]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     register.mutate();
@@ -95,7 +114,11 @@ export function RegisterScreen() {
           autoComplete="off"
           required
           value={inviteCode}
-          onChange={(e) => setInviteCode(e.target.value)}
+          error={fieldError(register.error, "invite_code")}
+          onChange={(e) => {
+            setInviteCode(e.target.value);
+            register.reset();
+          }}
         />
         <Field
           label="Email"
@@ -103,17 +126,26 @@ export function RegisterScreen() {
           autoComplete="username"
           required
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          error={fieldError(register.error, "email")}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            register.reset();
+          }}
         />
         <Field
           label="Password"
           type="password"
           autoComplete="new-password"
           required
+          hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          error={fieldError(register.error, "password")}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            register.reset();
+          }}
         />
-        {register.error ? <ErrorNote message={register.error.message} /> : null}
+        {registerProblem ? <ErrorNote message={registerProblem} /> : null}
         <Button type="submit" disabled={register.isPending}>
           {register.isPending ? "Creating account…" : "Create account"}
         </Button>
