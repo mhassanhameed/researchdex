@@ -3,6 +3,13 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.6.0 (2026-11-09)
+
+Additions only, so a minor bump.
+
+- Added the Extractor contracts: `ExtractionProposal`, `MethodSpec`, `LedgerEntry`,
+  `ReproducibilityProfile`, and the `ProvenanceLabel` enum with the seven labels.
+
 ## 0.5.0 (2026-11-09)
 
 Additions only, so a minor bump.

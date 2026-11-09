@@ -9,7 +9,18 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.db.models import EMBEDDING_DIM, Evidence, MethodSpecRecord, Paper, Revision, Study, User
+from app.db.models import (
+    EMBEDDING_DIM,
+    Evidence,
+    MethodSpecRecord,
+    Paper,
+    Parameter,
+    ParameterSet,
+    Revision,
+    Study,
+    Target,
+    User,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -63,7 +74,7 @@ async def test_same_pdf_cannot_be_stored_twice(sessions: async_sessionmaker[Asyn
             session.add(_paper())
 
 
-async def test_deleting_a_paper_deletes_its_evidence_and_specs(
+async def test_deleting_a_paper_deletes_its_evidence(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:
     async with sessions.begin() as session:
@@ -80,14 +91,96 @@ async def test_deleting_a_paper_deletes_its_evidence_and_specs(
                 content=r"\frac{QK^T}{\sqrt{d_k}}",
             )
         )
-        session.add(MethodSpecRecord(paper_id=paper.id, version=1, spec={"name": "attention"}))
 
     async with sessions.begin() as session:
         await session.delete(await session.get(Paper, paper.id))
 
     async with sessions() as session:
         assert await session.scalar(select(func.count()).select_from(Evidence)) == 0
-        assert await session.scalar(select(func.count()).select_from(MethodSpecRecord)) == 0
+
+
+async def _stored_study(session: AsyncSession) -> Study:
+    user = User(email="owner@example.org", password_hash="x")
+    paper = _paper()
+    session.add_all([user, paper])
+    await session.flush()
+    study = Study(owner_id=user.id, paper_id=paper.id, title="A study")
+    session.add(study)
+    await session.flush()
+    return study
+
+
+async def _evidence(session: AsyncSession, study: Study) -> Evidence:
+    evidence = Evidence(paper_id=study.paper_id, key="q1", type="text", page=1, content="quote")
+    session.add(evidence)
+    await session.flush()
+    return evidence
+
+
+async def test_deleting_a_study_deletes_its_understanding(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    async with sessions.begin() as session:
+        study = await _stored_study(session)
+        evidence = await _evidence(session, study)
+        ledger = ParameterSet(study_id=study.id, created_reason="extraction")
+        session.add(ledger)
+        await session.flush()
+        session.add_all(
+            [
+                MethodSpecRecord(
+                    study_id=study.id,
+                    version=1,
+                    spec={"objective": "x"},
+                    schema_version="0.6.0",
+                    created_by="llm",
+                ),
+                Parameter(set_id=ledger.id, path="optimizer.lr", value=0.1, label="STATED"),
+                Target(
+                    study_id=study.id,
+                    evidence_id=evidence.id,
+                    kind="scalar",
+                    description="Test accuracy",
+                ),
+            ]
+        )
+
+    async with sessions.begin() as session:
+        await session.delete(await session.get(Study, study.id))
+
+    async with sessions() as session:
+        for table in (MethodSpecRecord, ParameterSet, Parameter, Target):
+            assert await session.scalar(select(func.count()).select_from(table)) == 0
+
+
+@pytest.mark.parametrize("label", ["GUESSED", "stated", ""])
+async def test_a_parameter_needs_one_of_the_seven_labels(
+    sessions: async_sessionmaker[AsyncSession], label: str
+) -> None:
+    async with sessions.begin() as session:
+        study = await _stored_study(session)
+        ledger = ParameterSet(study_id=study.id, created_reason="extraction")
+        session.add(ledger)
+        await session.flush()
+        ledger_id = ledger.id
+    with pytest.raises(IntegrityError, match="ck_parameters_label"):
+        async with sessions.begin() as session:
+            session.add(Parameter(set_id=ledger_id, path="a", value=1, label=label))
+
+
+async def test_a_path_appears_once_per_ledger_snapshot(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    async with sessions.begin() as session:
+        study = await _stored_study(session)
+        ledger = ParameterSet(study_id=study.id, created_reason="extraction")
+        session.add(ledger)
+        await session.flush()
+        ledger_id = ledger.id
+        session.add(Parameter(set_id=ledger_id, path="a", value=1, label="STATED"))
+    with pytest.raises(IntegrityError, match="uq_parameters_set_id_path"):
+        async with sessions.begin() as session:
+            session.add(Parameter(set_id=ledger_id, path="a", value=2, label="ASSUMED"))
 
 
 async def test_bbox_must_have_four_numbers(sessions: async_sessionmaker[AsyncSession]) -> None:

@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "Impact": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "type": "string"
+    },
+    "ParameterValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ProvenanceLabel": {
+      "enum": [
+        "STATED",
+        "DERIVED",
+        "DEFAULTED",
+        "ASSUMED",
+        "INFERRED",
+        "USER_CONFIRMED",
+        "REDUCED"
+      ],
+      "title": "ProvenanceLabel",
+      "type": "string"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.6.0/ledger_entry.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "alternatives": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Alternatives",
+      "type": "array"
+    },
+    "confidence": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Confidence"
+    },
+    "evidence_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "impact": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Impact"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "inferable": {
+      "title": "Inferable",
+      "type": "boolean"
+    },
+    "label": {
+      "$ref": "#/$defs/ProvenanceLabel"
+    },
+    "path": {
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    },
+    "rationale": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Rationale"
+    },
+    "value": {
+      "$ref": "#/$defs/ParameterValue"
+    }
+  },
+  "required": [
+    "path",
+    "value",
+    "label",
+    "evidence_ids",
+    "confidence",
+    "inferable",
+    "alternatives",
+    "impact",
+    "rationale"
+  ],
+  "title": "LedgerEntry",
+  "type": "object",
+  "x-schema-version": "0.6.0"
+}

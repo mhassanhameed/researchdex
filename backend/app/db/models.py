@@ -25,6 +25,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -35,7 +36,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy import text as sql_text  # aliased: avoids clashing with column names
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, DOUBLE_PRECISION, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, created_at, updated_at, uuid_pk
@@ -45,7 +46,7 @@ from app.db.base import Base, created_at, updated_at, uuid_pk
 EMBEDDING_DIM: Final[int] = 384
 
 PAPER_STATUSES: Final = ("uploaded", "ingesting", "ready", "failed")
-EVIDENCE_TYPES: Final = ("text", "equation", "figure", "table", "algorithm")
+EVIDENCE_TYPES: Final = ("text", "equation", "figure", "table", "algorithm", "caption")
 PAPER_SOURCES: Final = ("upload", "arxiv")
 USER_ROLES: Final = ("user", "admin")
 # Blueprint §9.2 run lifecycle, plus the two ways a run can end early.
@@ -62,6 +63,14 @@ STUDY_STATUSES: Final = (
 )  # fmt: skip
 REVISION_REASONS: Final = ("initial", "inference", "diagnosis", "user", "repair")
 REVISION_STATUSES: Final = ("in_progress", "completed", "failed")
+# Blueprint §4.3: every parameter has exactly one of these.
+PROVENANCE_LABELS: Final = (
+    "STATED", "DERIVED", "DEFAULTED", "ASSUMED", "INFERRED", "USER_CONFIRMED", "REDUCED",
+)  # fmt: skip
+SPEC_CREATORS: Final = ("llm", "user")
+FIGURE_KINDS: Final = ("vector", "raster")
+TARGET_KINDS: Final = ("scalar", "curve", "ordering", "trend", "qualitative")
+TARGET_ROLES: Final = ("calibration", "validation", "both", "display")
 # Blueprint §5.4 study-level classes.
 CLASSIFICATIONS: Final = ("STRONG", "APPROXIMATE", "PARTIAL", "FAILED", "INCONCLUSIVE", "BLOCKED")
 
@@ -146,6 +155,7 @@ class Paper(Base):
     sha256: Mapped[str] = mapped_column(String(64), unique=True)
     source: Mapped[str] = mapped_column(Text, server_default=sql_text("'upload'"))
     arxiv_id: Mapped[str | None] = mapped_column(Text)
+    parse_version: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default=sql_text("'uploaded'"))
     page_count: Mapped[int | None] = mapped_column(Integer)
     error: Mapped[str | None] = mapped_column(Text)
@@ -159,6 +169,7 @@ class Evidence(Base):
 
     `key` is the human-readable id used inside specs ("eq1", "fig2", "p4") and is
     unique within a paper. `bbox` is [x0, y0, x1, y1] in PDF points on `page`.
+    `quote` and `verified` record what code checked against the page text (blueprint §4.1).
     """
 
     __tablename__ = "evidence"
@@ -186,30 +197,12 @@ class Evidence(Base):
     page: Mapped[int] = mapped_column(Integer)
     bbox: Mapped[list[Any] | None] = mapped_column()
     content: Mapped[str] = mapped_column(Text)
+    quote: Mapped[str | None] = mapped_column(Text)
+    verified: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    match_score: Mapped[float | None] = mapped_column(Float)
     data: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
     content_hash: Mapped[str | None] = mapped_column(String(64))
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
-    created_at: Mapped[datetime] = created_at()
-
-
-# --------------------------------------------------------------------------- method specs
-class MethodSpecRecord(Base):
-    """One version of a paper's Method Spec. Edits create a new version (never overwrite)."""
-
-    __tablename__ = "method_specs"
-    __table_args__ = (
-        UniqueConstraint("paper_id", "version"),
-        CheckConstraint("version >= 1", name="version_positive"),
-    )
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    paper_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("papers.id", ondelete="CASCADE"))
-    version: Mapped[int] = mapped_column(Integer)
-    parent_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("method_specs.id", ondelete="SET NULL")
-    )
-    spec: Mapped[dict[str, Any]] = mapped_column()
-    edited_by_user: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     created_at: Mapped[datetime] = created_at()
 
 
@@ -246,6 +239,9 @@ class Study(Base):
     max_revisions: Mapped[int] = mapped_column(Integer, server_default=sql_text("3"))
     is_fake: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     next_step_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A worker owns a long step until this time; after it, the reconciler retries (ADR 0010).
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
 
@@ -275,6 +271,144 @@ class Revision(Base):
     status: Mapped[str] = mapped_column(Text, server_default=sql_text("'in_progress'"))
     classification: Mapped[str | None] = mapped_column(Text)
     reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    created_at: Mapped[datetime] = created_at()
+
+
+# --------------------------------------------------------------------------- paper understanding
+class MethodSpecRecord(Base):
+    """One immutable version of a Study's Method Spec. An edit creates a new version."""
+
+    __tablename__ = "method_specs"
+    __table_args__ = (
+        UniqueConstraint("study_id", "version"),
+        CheckConstraint("version >= 1", name="version_positive"),
+        CheckConstraint(one_of("created_by", SPEC_CREATORS), name="created_by"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    study_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"))
+    version: Mapped[int] = mapped_column(Integer)
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("method_specs.id", ondelete="SET NULL")
+    )
+    spec: Mapped[dict[str, Any]] = mapped_column()
+    schema_version: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+
+
+class ParameterSet(Base):
+    """An immutable snapshot of the Parameter Ledger. A change creates a new snapshot."""
+
+    __tablename__ = "parameter_sets"
+    __table_args__ = (Index("ix_parameter_sets_study_id", "study_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    study_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"))
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("parameter_sets.id", ondelete="SET NULL")
+    )
+    created_reason: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+
+
+class Parameter(Base):
+    """One ledger entry (blueprint §4.3). `supersedes_id` links entries across snapshots."""
+
+    __tablename__ = "parameters"
+    __table_args__ = (
+        UniqueConstraint("set_id", "path"),
+        CheckConstraint(one_of("label", PROVENANCE_LABELS), name="label"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    set_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("parameter_sets.id", ondelete="CASCADE"))
+    path: Mapped[str] = mapped_column(Text)
+    value: Mapped[Any] = mapped_column(JSONB)
+    distribution: Mapped[dict[str, Any] | None] = mapped_column()
+    label: Mapped[str] = mapped_column(Text)
+    evidence_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default=sql_text("'{}'::uuid[]")
+    )
+    confidence: Mapped[float | None] = mapped_column(Float)
+    inferable: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    alternatives: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    impact: Mapped[str | None] = mapped_column(Text)
+    rationale: Mapped[str | None] = mapped_column(Text)
+    supersedes_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("parameters.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = created_at()
+
+
+class Figure(Base):
+    """A figure found in a paper; `axes` holds its calibration."""
+
+    __tablename__ = "figures"
+    __table_args__ = (
+        CheckConstraint(one_of("kind", FIGURE_KINDS), name="kind"),
+        Index("ix_figures_paper_id", "paper_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    paper_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("papers.id", ondelete="CASCADE"))
+    evidence_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("evidence.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)
+    axes: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = created_at()
+
+
+class FigureSeries(Base):
+    """One digitised curve. `sigma` is the per-point uncertainty from axis calibration."""
+
+    __tablename__ = "figure_series"
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="version_positive"),
+        Index("ix_figure_series_figure_id", "figure_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    figure_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("figures.id", ondelete="CASCADE"))
+    label: Mapped[str | None] = mapped_column(Text)
+    xs: Mapped[list[float]] = mapped_column(ARRAY(DOUBLE_PRECISION))
+    ys: Mapped[list[float]] = mapped_column(ARRAY(DOUBLE_PRECISION))
+    sigma: Mapped[list[float]] = mapped_column(ARRAY(DOUBLE_PRECISION))
+    method: Mapped[str] = mapped_column(Text)
+    confirmed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    version: Mapped[int] = mapped_column(Integer, server_default=sql_text("1"))
+    created_at: Mapped[datetime] = created_at()
+
+
+class Target(Base):
+    """A reported result to compare against (blueprint §4.4). `role` is set by the planner."""
+
+    __tablename__ = "targets"
+    __table_args__ = (
+        CheckConstraint(one_of("kind", TARGET_KINDS), name="kind"),
+        CheckConstraint(f"role IS NULL OR {one_of('role', TARGET_ROLES)}", name="role"),
+        Index("ix_targets_study_id", "study_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    study_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"))
+    # Required: a target without verified evidence is dropped, never stored.
+    evidence_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("evidence.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    metric: Mapped[str | None] = mapped_column(Text)
+    split: Mapped[str | None] = mapped_column(Text)
+    observed: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    sigma: Mapped[dict[str, Any] | None] = mapped_column()
+    metric_family: Mapped[str | None] = mapped_column(Text)
+    primary: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    role: Mapped[str | None] = mapped_column(Text)
+    testable: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("true"))
+    confirmed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at()
 
 
@@ -345,6 +479,7 @@ class ModelCall(Base):
     __table_args__ = (
         Index("ix_model_calls_model_prompt_hash", "model", "prompt_hash"),
         Index("ix_model_calls_run_id", "run_id"),
+        Index("ix_model_calls_study_id", "study_id"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -355,10 +490,15 @@ class ModelCall(Base):
     response: Mapped[dict[str, Any] | None] = mapped_column()
     input_tokens: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     output_tokens: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    cache_creation_input_tokens: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    cache_read_input_tokens: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     cached: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     paper_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("papers.id", ondelete="SET NULL"))
+    study_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("studies.id", ondelete="SET NULL")
+    )
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()

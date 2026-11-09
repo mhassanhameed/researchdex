@@ -67,7 +67,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
     so it cannot drift from `MIN_PASSWORD_LENGTH`.
   - Tests: `fieldErrors.test.ts`, screen test; E2E first journey submits a short password, sees the
     field message, then succeeds. Backend test that `input` is absent.
-- [ ] **1. ADRs + schema.** ADR 0009 (Sonnet), 0010 (long steps). Migration 0004: `parameter_sets`,
+- [x] **1. ADRs + schema.** ADR 0009 (Sonnet), 0010 (long steps). Migration 0004: `parameter_sets`,
   `parameters`, `targets`, `figures`, `figure_series`, the evidence and spec changes, `model_calls`
   gains `study_id` + cache token columns. Contracts for Profile, Spec, Ledger, Targets; separate
   LLM-proposal models (strict-schema limits) from validated ones. `SCHEMA_VERSION` 0.6.0. Round-trip test.

@@ -13,6 +13,13 @@ from pydantic import BaseModel
 
 from app.contracts.common import SCHEMA_VERSION, Contract
 from app.contracts.events import AgentName, Event, EventIn, EventType
+from app.contracts.extraction import (
+    ExtractionProposal,
+    LedgerEntry,
+    MethodSpec,
+    ProvenanceLabel,
+    ReproducibilityProfile,
+)
 from app.contracts.stream import (
     EventPage,
     Heartbeat,
@@ -30,6 +37,10 @@ CONTRACT_MODELS: Final[dict[str, type[BaseModel]]] = {
     "event": Event,
     "event_in": EventIn,
     "event_page": EventPage,
+    "extraction_proposal": ExtractionProposal,
+    "ledger_entry": LedgerEntry,
+    "method_spec": MethodSpec,
+    "reproducibility_profile": ReproducibilityProfile,
     "stream_message": StreamMessage,
     "revision_created_payload": RevisionCreatedPayload,
     "study_classified_payload": StudyClassifiedPayload,
@@ -45,8 +56,13 @@ __all__ = [
     "EventIn",
     "EventPage",
     "EventType",
+    "ExtractionProposal",
     "Heartbeat",
+    "LedgerEntry",
+    "MethodSpec",
+    "ProvenanceLabel",
     "ReplayComplete",
+    "ReproducibilityProfile",
     "RevisionCreatedPayload",
     "StreamEvent",
     "StreamMessage",

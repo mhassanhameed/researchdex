@@ -28,6 +28,7 @@ pytestmark = pytest.mark.integration
 EXPECTED_TABLES = {
     "users", "sessions", "invites", "audit_log", "papers", "evidence", "method_specs",
     "studies", "revisions", "runs", "events", "event_streams", "model_calls",
+    "parameter_sets", "parameters", "targets", "figures", "figure_series",
     "procrastinate_jobs", "procrastinate_workers", "procrastinate_events",
     "procrastinate_periodic_defers",
 }  # fmt: skip
