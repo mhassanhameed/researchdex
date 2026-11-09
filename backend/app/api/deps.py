@@ -9,9 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import service
 from app.auth.service import Principal
+from app.core.artifacts import ArtifactStore
 from app.core.config import Settings
 from app.core.errors import AuthenticationError, CsrfError
 from app.db.session import get_session
+from app.ingest.arxiv import ArxivFetcher
 
 SESSION_COOKIE: Final = "rdx_session"
 CSRF_HEADER: Final = "x-csrf-token"
@@ -25,6 +27,22 @@ def get_app_settings(request: Request) -> Settings:
 
 
 AppSettings = Annotated[Settings, Depends(get_app_settings)]
+
+
+def get_artifact_store(request: Request) -> ArtifactStore:
+    store: ArtifactStore = request.app.state.artifact_store
+    return store
+
+
+Store = Annotated[ArtifactStore, Depends(get_artifact_store)]
+
+
+def get_arxiv_fetcher(request: Request) -> ArxivFetcher:
+    fetcher: ArxivFetcher = request.app.state.arxiv_fetcher
+    return fetcher
+
+
+Arxiv = Annotated[ArxivFetcher, Depends(get_arxiv_fetcher)]
 
 
 async def get_principal(request: Request, session: DbSession) -> Principal:

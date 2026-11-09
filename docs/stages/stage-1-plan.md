@@ -30,6 +30,8 @@ Hassan is the only developer: one branch per stage, Hassan merges after green CI
 - **Old `/runs/{id}/events` routes: become dev-only (not removed).** `POST /dev/fake-runs` still returns them as `events_path`, and `test_events_api.py` covers the replay protocol through them. They mount under the existing `dev_endpoints_enabled` gate, at the same paths, so those tests stay unchanged. The WS pump is extracted and shared with the Study route.
 - **Fake pipeline:** every fake event has `fake: true`. Final classification is `INCONCLUSIVE` with the code-generated reason "fake pipeline: no paper analysed, no experiment executed". UI shows a "Simulated pipeline" badge. Behind `FAKE_PIPELINE_ENABLED` (default false); startup fails if it is true in production. This is an explicit, documented exception to "classifications come only from the verdict engine", recorded in ADR 0003 and flagged for `science-auditor`.
 
+- **MinIO replaced (Hassan, 9 Nov):** MinIO no longer publishes container images, and a source build is not worth it. Development, tests and CI use SeaweedFS, pinned to `chrislusf/seaweedfs:4.52`. Production stays Cloudflare R2 (D2). The `ArtifactStore` interface does not change. Recorded in ADR 0008 and blueprint v2.2.
+
 ## Order change from the brief
 **Auth goes before upload** (Slices 2 and 3 swapped): `studies.owner_id`, ownership checks and CSRF must exist for the upload routes. Makefile web targets move into the slices that first need them; Slice 8 keeps the ruff rule and CI.
 
@@ -67,10 +69,10 @@ Each: tests first → implement → narrow tests → `make test-unit` (+ integra
 - **Later (Stage 7 per STAGES):** rate limits.
 
 ### 3. Artifact store + upload — `feat(ingest)`
-- `app/core/artifacts.py` (`ArtifactStore` protocol; S3 via `aioboto3`; in-memory for tests), `app/studies/service.py`, `app/api/studies.py`; compose and `up-deps` gain pinned `minio` and bucket creation.
+- `app/core/artifacts.py` (`ArtifactStore` protocol; S3 via `aioboto3`; in-memory for tests), `app/studies/service.py`, `app/api/studies.py`; compose and `up-deps` gain pinned `seaweedfs` and bucket creation (see the MinIO replacement decision below).
 - PDF upload: streamed with size cap at `UPLOAD_MAX_MB`, `%PDF-` magic check, sha256 dedupe.
 - arXiv import: strict ID regex; URL built by us as `https://arxiv.org/pdf/{id}` (user never supplies a URL), redirects refused unless host is `arxiv.org`, timeout and size cap.
-- **Tests:** oversize, wrong type, dedupe, ID-injection attempts, off-host redirect (httpx `MockTransport`, no network), other user's Study → 404; integration round-trip on MinIO.
+- **Tests:** oversize, wrong type, dedupe, ID-injection attempts, off-host redirect (httpx `MockTransport`, no network), other user's Study → 404; integration tests of every S3 operation on SeaweedFS (put, get, head, delete, multipart, presigned GET).
 
 ### 4. Worker + reconciler + fake steps — `feat(studies)`
 - `app/studies/{states,reconciler,fake_steps}.py`, `app/worker.py`, compose `worker`, migration `0003` for Procrastinate tables, `migrations/env.py` excludes `procrastinate_*` from autogenerate.
@@ -100,7 +102,7 @@ Each: tests first → implement → narrow tests → `make test-unit` (+ integra
 
 ### 8. Guard rails and CI — `chore(ci)`
 - Ruff `TID251` banned-api: `subprocess`, `os.system`, `docker` outside `app/compute`. Narrow exception for the worker-kill test only. Proof: a throwaway violation fails lint.
-- CI: MinIO service for backend job; `frontend` job (`web-check`, `web-types-check`); `e2e-smoke` job (compose stack, both browsers, trace uploaded on failure).
+- CI: SeaweedFS service for backend job; `frontend` job (`web-check`, `web-types-check`); `e2e-smoke` job (compose stack, both browsers, trace uploaded on failure).
 
 ### 9. ADRs 0003–0008 — `docs(adr)`
 - From §21, plus: 0003 stream-id meaning and fake classification exception; 0007 Study states and that Procrastinate supersedes ADR 0002's "arq worker" note.
@@ -115,7 +117,7 @@ Each: tests first → implement → narrow tests → `make test-unit` (+ integra
 | Frontend | §20 stack + `openapi-typescript`, Vitest, Testing Library, Playwright |
 
 ## New env vars (added to `.env.example`)
-`S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `SESSION_TTL_HOURS`, `COOKIE_SECURE`, `FAKE_PIPELINE_ENABLED`, `FAKE_STEP_SECONDS`, `RECONCILER_TICK_SECONDS`
+`S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_PORT`, `SESSION_TTL_HOURS`, `COOKIE_SECURE`, `FAKE_PIPELINE_ENABLED`, `FAKE_STEP_SECONDS`, `RECONCILER_TICK_SECONDS`
 
 ## Known limits and checks
 - `dev_endpoints_enabled` is true outside production, which includes `APP_ENV=demo`; its docstring claims it never reaches the demo build. Verified in Slice 4, and `FAKE_PIPELINE_ENABLED` is separate.
@@ -124,7 +126,7 @@ Each: tests first → implement → narrow tests → `make test-unit` (+ integra
 ## Checkpoints
 After Slices 2, 4 and 6: update this plan's checklist with status and next steps, commit, and tell Hassan so he can `/clear` before continuing. Then wait for him to resume.
 
-- [x] Slice 0 (`683ed57`) · [x] 1 (`b2678c1`) · [x] 2 (checkpoint) · [ ] 3 · [ ] 4 (checkpoint) · [ ] 5 (Node gate) · [ ] 6 (checkpoint) · [ ] 7 · [ ] 8 · [ ] 9
+- [x] Slice 0 (`683ed57`) · [x] 1 (`b2678c1`) · [x] 2 (checkpoint) · [x] 3 · [ ] 4 (checkpoint) · [ ] 5 (Node gate) · [ ] 6 (checkpoint) · [ ] 7 · [ ] 8 · [ ] 9
 
 ### Status at checkpoint 1 (after Slice 2, 9 Nov)
 - Baseline before any change: `make check` green, 80 passed, 0 skipped, with integration tests required.
@@ -132,7 +134,7 @@ After Slices 2, 4 and 6: update this plan's checklist with status and next steps
 - Now: `make check` green, **110 passed, 0 skipped**, 94% coverage. `make migrations-check` clean. Real flow run: invite → register 201 → me 200 → logout without CSRF 403 → logout 204 → me 401.
 - Changes from the plan: `SCHEMA_VERSION` went to 0.3.0 in Slice 2 for the auth contracts, so Slice 4 bumps to 0.4.0. `papers.content_hash`/`file_path` renamed to `sha256`/`object_key` rather than adding columns.
 
-**Next:** Slice 3: `ArtifactStore`, MinIO in compose and `up-deps`, PDF upload, arXiv import. Node gate still applies before Slice 5.
+Slices 3 onward run without stopping at checkpoints, on Hassan's instruction of 9 Nov.
 
 ## Verification (end of stage)
 `/verify`; `make check`, `make web-check`, `make e2e`; `docker compose restart worker` mid-study; UI screenshots at both viewports. Then `reviewer`, `security-auditor` (auth, upload, arXiv, compose), `science-auditor` (fake classification, UI copy). Fix BLOCKER/MAJOR/CRITICAL/HIGH. Write `docs/stages/stage-1-report.md` with evidence and list human checks. Hassan opens and merges the PR after green CI.

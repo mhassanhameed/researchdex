@@ -75,6 +75,19 @@ jobs:
           uv python install 3.12
           uv sync --frozen
 
+      - name: Start SeaweedFS (S3 API for integration tests)
+        working-directory: .
+        run: |
+          docker run -d --name seaweedfs -p 9000:8333 \
+            -e AWS_ACCESS_KEY_ID=researchdex -e AWS_SECRET_ACCESS_KEY=researchdex-dev-secret \
+            chrislusf/seaweedfs:4.52 server -dir=/data -ip.bind=0.0.0.0 -s3 -s3.port=8333
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:9000/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker logs seaweedfs
+          exit 1
+
       - name: Ruff lint
         run: uv run ruff check --output-format=github .
 

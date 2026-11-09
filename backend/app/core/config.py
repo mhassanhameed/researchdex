@@ -64,6 +64,17 @@ class Settings(BaseSettings):
     )
     upload_max_mb: int = Field(default=50, ge=1, le=500)
 
+    # ---- artifact store (S3 API: SeaweedFS locally, R2 in production).
+    # The defaults only match local compose.
+    s3_endpoint_url: str = "http://localhost:9000"
+    s3_access_key: str = "researchdex"
+    s3_secret_key: SecretStr = SecretStr("researchdex-dev-secret")
+    s3_bucket: str = "researchdex"
+    s3_region: str = "us-east-1"
+
+    # ---- arXiv import
+    arxiv_timeout_s: float = Field(default=60.0, gt=0, le=300)
+
     # ---- sessions
     session_ttl_hours: int = Field(default=168, ge=1, le=2160)
     cookie_secure: bool = False  # off for plain HTTP on a LAN; production always forces it on

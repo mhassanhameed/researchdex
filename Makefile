@@ -38,8 +38,9 @@ dev: ## Run the API on the host with auto-reload (needs `make up-deps`)
 	$(UV) run uvicorn app.main:create_app --factory --reload --port 8000
 
 .PHONY: up-deps
-up-deps: ## Start only Postgres and Redis (for `make dev` and integration tests)
-	docker compose up -d postgres redis
+up-deps: ## Start Postgres, Redis and SeaweedFS, and create the bucket (for `make dev` and tests)
+	docker compose up -d --wait postgres redis seaweedfs
+	$(UV) run python -m scripts.ensure_bucket
 
 # ---------------------------------------------------------------- database
 .PHONY: migrate migration migrations-check invite
@@ -91,4 +92,4 @@ clean: ## Remove caches and coverage files
 	rm -f $(BACKEND)/.coverage
 
 nuke: ## Stop the stack AND delete its data volumes (asks first)
-	@read -p "Delete all local Postgres/Redis data? [y/N] " ans && [ "$$ans" = y ] && docker compose down -v || echo "aborted"
+	@read -p "Delete all local Postgres/Redis/SeaweedFS data? [y/N] " ans && [ "$$ans" = y ] && docker compose down -v || echo "aborted"

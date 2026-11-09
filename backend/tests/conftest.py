@@ -146,9 +146,13 @@ def event_store(db_engine: AsyncEngine, redis_client: Redis) -> EventStore:
 
 
 @pytest.fixture
-async def integration_client(integration_settings: Settings) -> AsyncIterator[httpx.AsyncClient]:
-    application = create_app(integration_settings)
-    async with application.router.lifespan_context(application):
-        transport = httpx.ASGITransport(app=application)
+def integration_app(integration_settings: Settings) -> FastAPI:
+    return create_app(integration_settings)
+
+
+@pytest.fixture
+async def integration_client(integration_app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    async with integration_app.router.lifespan_context(integration_app):
+        transport = httpx.ASGITransport(app=integration_app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
             yield http

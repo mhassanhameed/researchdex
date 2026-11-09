@@ -1,6 +1,6 @@
 # ResearchDex Blueprint v2
 
-**Version:** 2.1 · 9 Nov 2026 (single-developer workflow; account status)
+**Version:** 2.2 · 9 Nov 2026 (SeaweedFS replaces MinIO for development and CI, ADR 0008; earlier: single-developer workflow, account status)
 **Supersedes:** Blueprint v1.0 (same date). v1 assumed a 20 Nov freeze and treated Modal, DBOS and R2 as already chosen. Both assumptions are withdrawn here.
 **Rule:** the team builds from this document. A change to a decision needs an ADR in `docs/adr/` and an update here.
 
@@ -38,7 +38,7 @@ The loop's output is an **honest, evidence-linked answer** to *"does this paper'
 | 6 | Provenance labels aligned to your list (plus DERIVED) | Your requirement |
 | 7 | **Repository mode** (wrap the authors' official code) promoted from "extension" to SHOULD | Without it, CV and NLP papers with novel architectures are mostly out of reach |
 | 8 | Stages are milestones, not dates | Your correction |
-| 9 | Object storage behind an interface: MinIO first, R2 when the account exists | Don't block the build on account creation |
+| 9 | Object storage behind an interface: SeaweedFS for development and CI, Cloudflare R2 in production (ADR 0008) | Don't block the build on account creation |
 | 10 | Positioning against AutoReproduce (ACL 2026) | Closest prior work; see §2.2 |
 
 ### 0.3 Decisions you need to make **[D]**
@@ -46,7 +46,7 @@ The loop's output is an **honest, evidence-linked answer** to *"does this paper'
 | ID | Decision | My recommendation | Blocks |
 |---|---|---|---|
 | D1 | Control-plane VM provider | Decided: Azure for Students ($100 activated 9 Nov). Create the VM only at Stage 7 so credit isn't spent on an idle machine. | Stage 7 (deploy). Development doesn't need it |
-| D2 | Production object storage | Start on MinIO on the VM; switch to Cloudflare R2 (10 GB free, no egress fees) when someone can add billing details | Nothing (it's a config switch) |
+| D2 | Production object storage | Cloudflare R2 (10 GB free, no egress fees). Development and CI use SeaweedFS (ADR 0008: MinIO no longer publishes container images). R2 needs someone to add billing details before the first deployment | Stage 7 (deploy). Development doesn't need it (it's a config switch) |
 | D3 | Modal account + spend limit; ask the professor about Modal academic credits (up to $10k for academics) | Modal account created 9 Nov; only $1 credit visible, so check whether the Starter plan's $30/month applies; set a hard spend limit. Blocks Stage 3. | Stage 3 (remote execution) |
 | D4 | Anthropic API key with a monthly cap | API key with $5 credit (9 Nov): enough for Stage 2 development only with Sonnet, recorded responses and prompt caching; top up before Stage 5 and the evaluation. | Stage 2 |
 | D5 | Canonical demo papers (§23.3) | Adam (2015) Fig. 1 + ResNet-20 (2016) Table 6 + SynthPapers + an SIR model | Stage 2 fixtures |
@@ -388,7 +388,7 @@ An LLM may then write a plain-language explanation *from* these records, shown s
 │         inference training (CPU) and posterior sampling                                   │
 │ postgres 16 + pgvector: source of truth (domain state, events, ledger, jobs)            │
 │ redis 7: live event fan-out ("doorbell"), rate limits                                     │
-│ minio (or R2 later): PDFs, artifacts, checkpoints, simulation banks, reports             │
+│ R2 (SeaweedFS in dev/CI): PDFs, artifacts, checkpoints, simulation banks, reports        │
 └───────────────┬───────────────────────────────────────────────┬──────────────────────────┘
                 │ Anthropic API (LLM)                             │ Modal SDK
                 ▼                                                 ▼
@@ -741,7 +741,7 @@ events / event_streams (existing)                          procrastinate_* (queu
 | Tier | Scope | Infrastructure | When |
 |---|---|---|---|
 | `unit` | statistics, verdict policy, classifier rules, planners, parsers on fixtures, reducers | none; < 60 s | every change |
-| `integration` | API, DB, reconciler, event stream, cache, LLM gateway with **recordings** | compose (Postgres, Redis, MinIO), `FakeBackend` | every PR |
+| `integration` | API, DB, reconciler, event stream, cache, LLM gateway with **recordings** | compose (Postgres, Redis, SeaweedFS), `FakeBackend` | every PR |
 | `sandbox` | the real local runner + security suite | Docker | every PR |
 | `e2e` | Playwright: login → upload → loop → report on Chromium, Firefox, **WebKit**, Pixel and iPhone viewports | compose + `FakeBackend` + recordings | PR smoke, nightly full |
 | `slow` | real LLM, real Modal CPU/GPU, real canonical cases | budget-capped | nightly and at stage close |
@@ -799,9 +799,9 @@ See §23. Canonical cases double as test fixtures and evaluation items.
 | Component | Choice | Alternatives considered |
 |---|---|---|
 | Frontend | Static build served by **Caddy on the VM (same origin)** | Vercel or Cloudflare Pages: cross-origin cookies and WebSockets add complexity for no gain |
-| Backend + worker | Docker Compose on **one VM** (4 vCPU, 8–16 GB) | PaaS (Render, Railway, Fly): fine for the API, but more moving parts with Postgres, Redis and MinIO; no benefit now that untrusted code runs on Modal |
+| Backend + worker | Docker Compose on **one VM** (4 vCPU, 8–16 GB) | PaaS (Render, Railway, Fly): fine for the API, but more moving parts with Postgres and Redis; no benefit now that untrusted code runs on Modal |
 | PostgreSQL | Container on the VM; nightly `pg_dump` to object storage, kept 7 days | Neon or Supabase free tiers: limits and cold starts. Possible later |
-| Object storage | MinIO (dev and initial prod) → **R2** when billing is set up (D2) | B2, S3 |
+| Object storage | **R2** (D2); SeaweedFS only in development and CI | B2, S3; MinIO (no published images, ADR 0008) |
 | Queue | Procrastinate on Postgres | Celery + Redis (sync-first, heavier); DBOS (§9.1) |
 | Execution | Modal | §10.2 |
 | Auth | Our own (invite-only, argon2id, sessions) | Clerk or Auth0: an external dependency during the demo; cross-origin |
@@ -825,7 +825,7 @@ See §23. Canonical cases double as test fixtures and evaluation items.
 | LLM | Anthropic Python SDK; Claude Opus/Sonnet/Haiku 5.5; Structured Outputs | Typed outputs, prompt caching, one provider |
 | Compute | Modal SDK; Docker SDK (dev runner only) | §10 |
 | ML / statistics | PyTorch, `sbi`, SciPy, NumPy; Optuna (baseline) | Standard |
-| Storage | S3 API via `aioboto3`; MinIO / R2 | One interface |
+| Storage | S3 API via `aioboto3`; SeaweedFS (dev/CI) / R2 (production) | One interface |
 | Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS v4, shadcn/ui (Radix), TanStack Router + Query, Zustand (live state), Apache ECharts (log axes, bands, touch), react-pdf (pdf.js) | [R] + accessible, responsive |
 | API types | OpenAPI → `openapi-typescript`; CI fails on drift | No hand-written duplicate types |
 | Tooling | uv, pnpm, ruff, mypy strict, ESLint, Prettier, Vitest, Playwright, pre-commit | Existing standards |
@@ -916,7 +916,7 @@ Stages are functional milestones. Any number of commits, any number per day.
 **Workflow** (D9): one developer runs stages sequentially, one branch per stage, PRs merged after green CI, no worktrees. The later split: Hassan (platform, frontend, deployment), Yousaf (paper understanding, verdicts, evaluation), Azaan (harness, compute, inference).
 
 ### Stage 1: Foundation and walking skeleton
-- **Builds:** reconcile with the existing code; schema v2 migration; auth (invite, login, sessions); Study creation + PDF/arXiv upload to the artifact store (MinIO); Procrastinate + reconciler with **fake steps** that walk a Study through every state; typed events; frontend shell (design system, responsive layout, routes, Study list, Study page with live timeline); OpenAPI → TS types; ADRs 0003–0008; compose with MinIO and worker.
+- **Builds:** reconcile with the existing code; schema v2 migration; auth (invite, login, sessions); Study creation + PDF/arXiv upload to the artifact store (SeaweedFS locally); Procrastinate + reconciler with **fake steps** that walk a Study through every state; typed events; frontend shell (design system, responsive layout, routes, Study list, Study page with live timeline); OpenAPI → TS types; ADRs 0003–0008; compose with SeaweedFS and worker.
 - **DoD:**
   - `make check` green (lint, types, unit, integration, migrations round-trip).
   - E2E on Chromium + WebKit iPhone viewport: log in → upload a PDF → watch the fake loop to "classified" live.
