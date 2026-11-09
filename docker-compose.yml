@@ -5,8 +5,7 @@
 # Start-up order: postgres + redis + seaweedfs healthy → migrate and bucket-init (one-shot)
 # succeed → api starts.
 # All published ports bind to 127.0.0.1 only: nothing is reachable from the LAN.
-# Services added later: worker (Week 2, arq jobs), sandbox-runner (Azaan),
-# frontend (Hassan).
+
 
 name: researchdex
 
