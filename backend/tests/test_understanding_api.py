@@ -1,0 +1,224 @@
+"""The Study page's data and target confirmation, end to end on a recording."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Final
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from app.api.deps import CSRF_HEADER, get_artifact_store
+from app.compute.parser_runner import ParserLimits
+from app.core.artifacts import InMemoryArtifactStore
+from app.core.config import LlmModeName
+from app.core.events import EventStore
+from app.core.llm import LlmGateway
+from app.core.llm.recordings import RecordingStore, SpendLog
+from app.db.models import AuditLog, Study
+from app.studies.pipeline import Pipeline, due_real_studies
+from tests.test_studies import _sign_up, _upload
+
+pytestmark = pytest.mark.integration
+
+ROOT: Final = Path(__file__).parents[2]
+CC1: Final = (ROOT / "eval" / "synthpapers" / "out" / "cc1_mlp.pdf").read_bytes()
+RECORDINGS: Final = Path(__file__).parent / "recordings"
+
+type Sessions = async_sessionmaker[AsyncSession]
+
+
+@pytest.fixture
+def sessions(db_engine: AsyncEngine) -> Sessions:
+    return async_sessionmaker(db_engine, expire_on_commit=False)
+
+
+@pytest.fixture
+def store(integration_app: FastAPI) -> InMemoryArtifactStore:
+    fake = InMemoryArtifactStore()
+    integration_app.dependency_overrides[get_artifact_store] = lambda: fake
+    return fake
+
+
+@pytest.fixture
+def pipeline(
+    sessions: Sessions, store: InMemoryArtifactStore, event_store: EventStore, tmp_path: Path
+) -> Pipeline:
+    return Pipeline(
+        sessions=sessions,
+        events=event_store,
+        artifacts=store,
+        gateway=LlmGateway(
+            sessions,
+            mode=LlmModeName.REPLAY,
+            recordings=RecordingStore(RECORDINGS / "llm"),
+            spend_log=SpendLog(tmp_path / "unused.jsonl"),
+            spend_cap_usd=Decimal(0),
+            study_token_budget=0,
+            client=None,
+        ),
+        limits=ParserLimits(wall_seconds=30, cpu_seconds=20),
+        lease=timedelta(minutes=15),
+        max_llm_retries=0,
+    )
+
+
+@pytest.fixture
+async def csrf(
+    integration_client: httpx.AsyncClient, sessions: Sessions, store: InMemoryArtifactStore
+) -> dict[str, str]:
+    return {CSRF_HEADER: await _sign_up(integration_client, sessions, "ada@example.org")}
+
+
+@pytest.fixture
+async def study_id(
+    integration_client: httpx.AsyncClient, csrf: dict[str, str], pipeline: Pipeline
+) -> str:
+    response = await _upload(integration_client, csrf, CC1, title="CC1")
+    assert response.status_code == 201
+    identifier = str(response.json()["id"])
+    await pipeline.advance(UUID(identifier))
+    return identifier
+
+
+async def _understanding(client: httpx.AsyncClient, study_id: str) -> dict[str, Any]:
+    response = await client.get(f"/api/v1/studies/{study_id}/understanding")
+    assert response.status_code == 200
+    body: dict[str, Any] = response.json()
+    return body
+
+
+async def test_a_new_study_has_an_empty_understanding(
+    integration_client: httpx.AsyncClient, csrf: dict[str, str]
+) -> None:
+    created = await _upload(integration_client, csrf, b"%PDF-1.7\n")
+    body = await _understanding(integration_client, created.json()["id"])
+    assert body["profile"] is None
+    assert body["parameters"] == []
+
+
+async def test_every_reference_in_the_understanding_resolves(
+    integration_client: httpx.AsyncClient, study_id: str
+) -> None:
+    body = await _understanding(integration_client, study_id)
+
+    evidence = {item["id"]: item for item in body["evidence"]}
+    stated = [p for p in body["parameters"] if p["label"] == "STATED"]
+    assert stated
+    for parameter in stated:
+        assert parameter["evidence_ids"]
+        for evidence_id in parameter["evidence_ids"]:
+            assert evidence[evidence_id]["verified"]
+            assert evidence[evidence_id]["rects"]
+    for target in body["targets"]:
+        assert target["evidence_id"] in evidence
+    assert body["extraction"]["reused"] is True
+    assert body["extraction"]["recorded_at"]
+    assert body["figures"][0]["series"]
+
+
+async def test_the_hidden_learning_rate_reaches_the_ui_as_assumed(
+    integration_client: httpx.AsyncClient, study_id: str
+) -> None:
+    body = await _understanding(integration_client, study_id)
+    entry = next(p for p in body["parameters"] if p["path"].endswith("learning_rate"))
+    assert entry["label"] == "ASSUMED"
+    assert entry["value"] is None
+
+
+async def test_the_pdf_is_served_to_its_owner_with_safe_headers(
+    integration_client: httpx.AsyncClient, study_id: str
+) -> None:
+    response = await integration_client.get(f"/api/v1/studies/{study_id}/pdf")
+    assert response.status_code == 200
+    assert response.content == CC1
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("suffix", ["understanding", "pdf"])
+async def test_a_stranger_gets_404(
+    integration_client: httpx.AsyncClient, sessions: Sessions, study_id: str, suffix: str
+) -> None:
+    await _sign_up(integration_client, sessions, "mallory@example.org")
+    response = await integration_client.get(f"/api/v1/studies/{study_id}/{suffix}")
+    assert response.status_code == 404
+
+
+async def _confirm(
+    client: httpx.AsyncClient, study_id: str, csrf: dict[str, str], target_ids: list[str]
+) -> httpx.Response:
+    return await client.post(
+        f"/api/v1/studies/{study_id}/targets/confirm",
+        headers=csrf,
+        json={"target_ids": target_ids},
+    )
+
+
+async def test_confirmation_moves_to_planning_and_stops_there(
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    study_id: str,
+    sessions: Sessions,
+    pipeline: Pipeline,
+) -> None:
+    body = await _understanding(integration_client, study_id)
+    chosen = [target["id"] for target in body["targets"]][:2]
+
+    response = await _confirm(integration_client, study_id, csrf, chosen)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "PLANNING"
+    after = await _understanding(integration_client, study_id)
+    confirmed = [t["id"] for t in after["targets"] if t["confirmed_at"]]
+    assert sorted(confirmed) == sorted(chosen)
+    async with sessions() as session:
+        audit = await session.scalar(
+            select(AuditLog).where(AuditLog.action == "study.targets_confirmed")
+        )
+    assert audit is not None
+    assert await due_real_studies(sessions) == []
+    await pipeline.advance(UUID(study_id))
+    async with sessions() as session:
+        study = await session.get(Study, UUID(study_id))
+    assert study is not None
+    assert study.status == "PLANNING"
+
+
+async def test_confirmation_needs_csrf(
+    integration_client: httpx.AsyncClient, study_id: str
+) -> None:
+    response = await _confirm(integration_client, study_id, {}, [str(uuid4())])
+    assert response.status_code == 403
+
+
+async def test_another_studys_target_is_refused(
+    integration_client: httpx.AsyncClient, csrf: dict[str, str], study_id: str
+) -> None:
+    response = await _confirm(integration_client, study_id, csrf, [str(uuid4())])
+    assert response.status_code == 400
+    body = await integration_client.get(f"/api/v1/studies/{study_id}")
+    assert body.json()["status"] == "AWAITING_INPUT"
+
+
+async def test_confirming_twice_is_a_conflict(
+    integration_client: httpx.AsyncClient, csrf: dict[str, str], study_id: str
+) -> None:
+    body = await _understanding(integration_client, study_id)
+    chosen = [body["targets"][0]["id"]]
+    assert (await _confirm(integration_client, study_id, csrf, chosen)).status_code == 200
+    assert (await _confirm(integration_client, study_id, csrf, chosen)).status_code == 409
+
+
+async def test_a_stranger_cannot_confirm(
+    integration_client: httpx.AsyncClient, sessions: Sessions, study_id: str
+) -> None:
+    token = await _sign_up(integration_client, sessions, "mallory@example.org")
+    response = await _confirm(integration_client, study_id, {CSRF_HEADER: token}, [str(uuid4())])
+    assert response.status_code == 404

@@ -39,6 +39,7 @@ class StudyOut(Contract):
     title: str
     status: str
     is_fake: bool
+    failure_reason: str | None
     created_at: datetime
     updated_at: datetime
 

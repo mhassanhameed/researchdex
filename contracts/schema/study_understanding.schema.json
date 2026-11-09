@@ -1,0 +1,711 @@
+{
+  "$defs": {
+    "ComputeClass": {
+      "enum": [
+        "C0",
+        "C1",
+        "C2",
+        "C3",
+        "C4"
+      ],
+      "title": "ComputeClass",
+      "type": "string"
+    },
+    "DataAvailability": {
+      "enum": [
+        "public_auto",
+        "public_manual",
+        "private",
+        "none_needed"
+      ],
+      "title": "DataAvailability",
+      "type": "string"
+    },
+    "EvidenceOut": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bbox"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "page": {
+          "title": "Page",
+          "type": "integer"
+        },
+        "rects": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Rects",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "verified": {
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "page",
+        "bbox",
+        "rects",
+        "text",
+        "verified"
+      ],
+      "title": "EvidenceOut",
+      "type": "object"
+    },
+    "ExtractionInfo": {
+      "additionalProperties": false,
+      "description": "Where the extraction came from. `reused` answers must be labelled as such in the UI.",
+      "properties": {
+        "conflicts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Conflicts",
+          "type": "array"
+        },
+        "dropped_targets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dropped Targets",
+          "type": "array"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "rejected_quotes": {
+          "title": "Rejected Quotes",
+          "type": "integer"
+        },
+        "reused": {
+          "title": "Reused",
+          "type": "boolean"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "model",
+        "recorded_at",
+        "reused",
+        "rejected_quotes",
+        "dropped_targets",
+        "conflicts",
+        "warnings"
+      ],
+      "title": "ExtractionInfo",
+      "type": "object"
+    },
+    "FigureOut": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "format": "uuid",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reference"
+        },
+        "series": {
+          "items": {
+            "$ref": "#/$defs/SeriesOut"
+          },
+          "title": "Series",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_id",
+        "reference",
+        "kind",
+        "series"
+      ],
+      "title": "FigureOut",
+      "type": "object"
+    },
+    "Framework": {
+      "enum": [
+        "pytorch",
+        "jax",
+        "tensorflow",
+        "numpy_scipy",
+        "sklearn",
+        "other"
+      ],
+      "title": "Framework",
+      "type": "string"
+    },
+    "JsonValue": {},
+    "MethodSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "datasets": {
+          "items": {
+            "$ref": "#/$defs/SpecItem"
+          },
+          "title": "Datasets",
+          "type": "array"
+        },
+        "environment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpecItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evaluation": {
+          "$ref": "#/$defs/SpecItem"
+        },
+        "experiments": {
+          "items": {
+            "$ref": "#/$defs/SpecItem"
+          },
+          "title": "Experiments",
+          "type": "array"
+        },
+        "initialization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpecItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "$ref": "#/$defs/SpecItem"
+        },
+        "objective": {
+          "$ref": "#/$defs/SpecItem"
+        },
+        "objective_fn": {
+          "$ref": "#/$defs/SpecItem"
+        },
+        "optimization": {
+          "$ref": "#/$defs/SpecItem"
+        }
+      },
+      "required": [
+        "objective",
+        "datasets",
+        "model",
+        "objective_fn",
+        "optimization",
+        "initialization",
+        "evaluation",
+        "experiments",
+        "environment"
+      ],
+      "title": "MethodSpec",
+      "type": "object"
+    },
+    "PaperClass": {
+      "enum": [
+        "ml_training",
+        "ml_finetune",
+        "ml_inference_eval",
+        "rl",
+        "classical_ml",
+        "algorithmic",
+        "scientific_simulation",
+        "statistical_analysis",
+        "theory_only",
+        "non_computational"
+      ],
+      "title": "PaperClass",
+      "type": "string"
+    },
+    "ParameterOut": {
+      "additionalProperties": false,
+      "properties": {
+        "alternatives": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "evidence_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "impact": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Impact"
+        },
+        "inferable": {
+          "title": "Inferable",
+          "type": "boolean"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rationale"
+        },
+        "value": {
+          "$ref": "#/$defs/ParameterValue"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "value",
+        "label",
+        "evidence_ids",
+        "confidence",
+        "inferable",
+        "alternatives",
+        "impact",
+        "rationale"
+      ],
+      "title": "ParameterOut",
+      "type": "object"
+    },
+    "ParameterValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ReproducibilityProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "code_availability": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Code Availability"
+        },
+        "compute_class": {
+          "$ref": "#/$defs/ComputeClass"
+        },
+        "data_availability": {
+          "$ref": "#/$defs/DataAvailability"
+        },
+        "evidence_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "framework": {
+          "$ref": "#/$defs/Framework"
+        },
+        "paper_class": {
+          "$ref": "#/$defs/PaperClass"
+        }
+      },
+      "required": [
+        "paper_class",
+        "compute_class",
+        "data_availability",
+        "code_availability",
+        "framework",
+        "evidence_ids"
+      ],
+      "title": "ReproducibilityProfile",
+      "type": "object"
+    },
+    "SeriesOut": {
+      "additionalProperties": false,
+      "properties": {
+        "confirmed": {
+          "title": "Confirmed",
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "sigma": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Sigma",
+          "type": "array"
+        },
+        "xs": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Xs",
+          "type": "array"
+        },
+        "ys": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Ys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "xs",
+        "ys",
+        "sigma",
+        "method",
+        "confirmed"
+      ],
+      "title": "SeriesOut",
+      "type": "object"
+    },
+    "SpecItem": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "verified": {
+          "description": "At least one quote was found on its cited page.",
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "evidence_ids",
+        "verified"
+      ],
+      "title": "SpecItem",
+      "type": "object"
+    },
+    "TargetOut": {
+      "additionalProperties": false,
+      "properties": {
+        "confirmed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confirmed At"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence_id": {
+          "format": "uuid",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "metric": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Metric"
+        },
+        "observed": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Observed",
+          "type": "object"
+        },
+        "primary": {
+          "title": "Primary",
+          "type": "boolean"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Role"
+        },
+        "sigma": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sigma"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Split"
+        },
+        "testable": {
+          "title": "Testable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "description",
+        "metric",
+        "split",
+        "observed",
+        "sigma",
+        "primary",
+        "testable",
+        "role",
+        "evidence_id",
+        "confirmed_at"
+      ],
+      "title": "TargetOut",
+      "type": "object"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.8.0/study_understanding.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Empty until extraction has finished.",
+  "properties": {
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/EvidenceOut"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "extraction": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExtractionInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "figures": {
+      "items": {
+        "$ref": "#/$defs/FigureOut"
+      },
+      "title": "Figures",
+      "type": "array"
+    },
+    "method_spec": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MethodSpec"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "parameters": {
+      "items": {
+        "$ref": "#/$defs/ParameterOut"
+      },
+      "title": "Parameters",
+      "type": "array"
+    },
+    "profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReproducibilityProfile"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "targets": {
+      "items": {
+        "$ref": "#/$defs/TargetOut"
+      },
+      "title": "Targets",
+      "type": "array"
+    }
+  },
+  "required": [
+    "profile",
+    "extraction",
+    "method_spec",
+    "parameters",
+    "targets",
+    "evidence",
+    "figures"
+  ],
+  "title": "StudyUnderstanding",
+  "type": "object",
+  "x-schema-version": "0.8.0"
+}

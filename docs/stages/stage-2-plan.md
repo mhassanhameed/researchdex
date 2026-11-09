@@ -103,7 +103,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
   2× the ~$0.12 estimate (over $0.24), stop and report before recording anything else.**
 - [x] **9. Real pipeline.** `FAKE_PIPELINE_ENABLED=false` runs real steps; failures → `FAILED` with a
   reason; budget exceeded is visible; crash recovery test. Real Studies park at PLANNING. Fake path untouched.
-- [ ] **10. API** (`/api-contract` skill): owner-checked PDF stream (same-origin), profile, spec, ledger,
+- [x] **10. API** (`/api-contract` skill): owner-checked PDF stream (same-origin), profile, spec, ledger,
   targets, evidence; CSRF-protected target confirmation (audit log + event). `make web-types`.
 - [ ] **11. Evidence viewer:** `react-pdf`, bbox overlay, deep links, 375 px. No HTML sinks.
 - [ ] **12. Views:** Profile, Method Spec, Ledger (labels verbatim), Targets, confirmation, "next steps

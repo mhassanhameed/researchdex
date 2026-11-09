@@ -33,6 +33,7 @@ from app.contracts.studies import (
     StudyClassifiedPayload,
     StudyTransitionPayload,
 )
+from app.contracts.understanding import StudyUnderstanding
 
 CONTRACT_MODELS: Final[dict[str, type[BaseModel]]] = {
     "event": Event,
@@ -47,6 +48,7 @@ CONTRACT_MODELS: Final[dict[str, type[BaseModel]]] = {
     "revision_created_payload": RevisionCreatedPayload,
     "study_classified_payload": StudyClassifiedPayload,
     "study_transition_payload": StudyTransitionPayload,
+    "study_understanding": StudyUnderstanding,
 }
 
 __all__ = [
@@ -71,4 +73,5 @@ __all__ = [
     "StreamMessage",
     "StudyClassifiedPayload",
     "StudyTransitionPayload",
+    "StudyUnderstanding",
 ]

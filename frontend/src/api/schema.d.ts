@@ -191,6 +191,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Study Pdf
+         * @description The paper itself, same-origin, so the object store never faces the browser.
+         */
+        get: operations["get_study_pdf_api_v1_studies__study_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/targets/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Study Targets */
+        post: operations["confirm_study_targets_api_v1_studies__study_id__targets_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/understanding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Understanding */
+        get: operations["get_understanding_api_v1_studies__study_id__understanding_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -251,6 +305,21 @@ export interface components {
             csrf_token: string;
             user: components["schemas"]["UserOut"];
         };
+        /**
+         * ComputeClass
+         * @enum {string}
+         */
+        ComputeClass: "C0" | "C1" | "C2" | "C3" | "C4";
+        /** ConfirmTargetsRequest */
+        ConfirmTargetsRequest: {
+            /** Target Ids */
+            target_ids: string[];
+        };
+        /**
+         * DataAvailability
+         * @enum {string}
+         */
+        DataAvailability: "public_auto" | "public_manual" | "private" | "none_needed";
         /** DependencyCheck */
         DependencyCheck: {
             /** Error */
@@ -287,7 +356,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.5.0
+             * @default 0.8.0
              */
             schema_version: string;
             /** Seq */
@@ -324,6 +393,49 @@ export interface components {
          * @enum {string}
          */
         EventType: "paper_uploaded" | "ingest_progress" | "evidence_added" | "spec_drafted" | "spec_edited" | "agent_started" | "agent_message" | "agent_finished" | "code_generated" | "shadow_generated" | "layer_started" | "layer_passed" | "layer_failed" | "implementations_disagree" | "repair_round" | "fidelity_report_ready" | "claim_extracted" | "experiment_started" | "claim_verdict" | "run_started" | "run_progress" | "trace_data" | "run_finished" | "run_failed" | "chat_token" | "chat_citation" | "cost_update" | "study.transitioned" | "spec.extracted" | "ledger.updated" | "plan.created" | "run.started" | "run.metric" | "run.finished" | "verdict.computed" | "diagnosis.hypothesis" | "inference.round" | "inference.decided" | "revision.created" | "study.classified";
+        /** EvidenceOut */
+        EvidenceOut: {
+            /** Bbox */
+            bbox: number[] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Page */
+            page: number;
+            /** Rects */
+            rects: number[][];
+            /** Text */
+            text: string;
+            /** Verified */
+            verified: boolean;
+        };
+        /**
+         * ExtractionInfo
+         * @description Where the extraction came from. `reused` answers must be labelled as such in the UI.
+         */
+        ExtractionInfo: {
+            /** Conflicts */
+            conflicts: string[];
+            /** Dropped Targets */
+            dropped_targets: string[];
+            /** Model */
+            model: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Rejected Quotes */
+            rejected_quotes: number;
+            /** Reused */
+            reused: boolean;
+            /** Warnings */
+            warnings: string[];
+        };
         /** FakeRunRequest */
         FakeRunRequest: {
             /**
@@ -350,6 +462,30 @@ export interface components {
             /** Steps */
             steps: number;
         };
+        /** FigureOut */
+        FigureOut: {
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Reference */
+            reference: string | null;
+            /** Series */
+            series: components["schemas"]["SeriesOut"][];
+        };
+        /**
+         * Framework
+         * @enum {string}
+         */
+        Framework: "pytorch" | "jax" | "tensorflow" | "numpy_scipy" | "sklearn" | "other";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -371,6 +507,7 @@ export interface components {
              */
             ts: string;
         };
+        JsonValue: unknown;
         /** LiveResponse */
         LiveResponse: {
             /** Environment */
@@ -393,6 +530,51 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** MethodSpec */
+        MethodSpec: {
+            /** Datasets */
+            datasets: components["schemas"]["SpecItem"][];
+            environment: components["schemas"]["SpecItem"] | null;
+            evaluation: components["schemas"]["SpecItem"];
+            /** Experiments */
+            experiments: components["schemas"]["SpecItem"][];
+            initialization: components["schemas"]["SpecItem"] | null;
+            model: components["schemas"]["SpecItem"];
+            objective: components["schemas"]["SpecItem"];
+            objective_fn: components["schemas"]["SpecItem"];
+            optimization: components["schemas"]["SpecItem"];
+        };
+        /**
+         * PaperClass
+         * @enum {string}
+         */
+        PaperClass: "ml_training" | "ml_finetune" | "ml_inference_eval" | "rl" | "classical_ml" | "algorithmic" | "scientific_simulation" | "statistical_analysis" | "theory_only" | "non_computational";
+        /** ParameterOut */
+        ParameterOut: {
+            /** Alternatives */
+            alternatives: string[];
+            /** Confidence */
+            confidence: number | null;
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Impact */
+            impact: string | null;
+            /** Inferable */
+            inferable: boolean;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Rationale */
+            rationale: string | null;
+            value: components["schemas"]["ParameterValue"];
+        };
+        ParameterValue: string | number | boolean | null;
         /** ReadyResponse */
         ReadyResponse: {
             /** Checks */
@@ -430,6 +612,17 @@ export interface components {
              */
             last_seq: number;
         };
+        /** ReproducibilityProfile */
+        ReproducibilityProfile: {
+            /** Code Availability */
+            code_availability: string | null;
+            compute_class: components["schemas"]["ComputeClass"];
+            data_availability: components["schemas"]["DataAvailability"];
+            /** Evidence Ids */
+            evidence_ids: string[];
+            framework: components["schemas"]["Framework"];
+            paper_class: components["schemas"]["PaperClass"];
+        };
         /** RevisionCreatedPayload */
         RevisionCreatedPayload: {
             /** Fake */
@@ -448,6 +641,38 @@ export interface components {
              * Format: uuid
              */
             revision_id: string;
+        };
+        /** SeriesOut */
+        SeriesOut: {
+            /** Confirmed */
+            confirmed: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string | null;
+            /** Method */
+            method: string;
+            /** Sigma */
+            sigma: number[];
+            /** Xs */
+            xs: number[];
+            /** Ys */
+            ys: number[];
+        };
+        /** SpecItem */
+        SpecItem: {
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Text */
+            text: string;
+            /**
+             * Verified
+             * @description At least one quote was found on its cited page.
+             */
+            verified: boolean;
         };
         /** StreamEvent */
         StreamEvent: {
@@ -486,6 +711,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Failure Reason */
+            failure_reason: string | null;
             /**
              * Id
              * Format: uuid
@@ -513,12 +740,71 @@ export interface components {
             /** From Status */
             from_status: string;
             /**
+             * Reason
+             * @default null
+             */
+            reason: string | null;
+            /**
              * Revision Number
              * @default null
              */
             revision_number: number | null;
             /** To Status */
             to_status: string;
+        };
+        /**
+         * StudyUnderstanding
+         * @description Empty until extraction has finished.
+         */
+        StudyUnderstanding: {
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceOut"][];
+            extraction: components["schemas"]["ExtractionInfo"] | null;
+            /** Figures */
+            figures: components["schemas"]["FigureOut"][];
+            method_spec: components["schemas"]["MethodSpec"] | null;
+            /** Parameters */
+            parameters: components["schemas"]["ParameterOut"][];
+            profile: components["schemas"]["ReproducibilityProfile"] | null;
+            /** Targets */
+            targets: components["schemas"]["TargetOut"][];
+        };
+        /** TargetOut */
+        TargetOut: {
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /** Description */
+            description: string;
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Metric */
+            metric: string | null;
+            /** Observed */
+            observed: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Primary */
+            primary: boolean;
+            /** Role */
+            role: string | null;
+            /** Sigma */
+            sigma: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Split */
+            split: string | null;
+            /** Testable */
+            testable: boolean;
         };
         /** UserOut */
         UserOut: {
@@ -860,6 +1146,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_study_pdf_api_v1_studies__study_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_study_targets_api_v1_studies__study_id__targets_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmTargetsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_understanding_api_v1_studies__study_id__understanding_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyUnderstanding"];
                 };
             };
             /** @description Validation Error */

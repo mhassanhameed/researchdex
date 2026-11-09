@@ -3,6 +3,14 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.8.0 (2026-11-10)
+
+Additions only, so a minor bump.
+
+- Added the Study understanding API bodies: `StudyUnderstanding` and its parts, and
+  `ConfirmTargetsRequest`.
+- `StudyOut` gains `failure_reason`.
+
 ## 0.7.0 (2026-11-10)
 
 Additions only, so a minor bump.
