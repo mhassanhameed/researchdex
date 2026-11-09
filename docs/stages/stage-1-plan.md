@@ -126,7 +126,7 @@ Each: tests first → implement → narrow tests → `make test-unit` (+ integra
 ## Checkpoints
 After Slices 2, 4 and 6: update this plan's checklist with status and next steps, commit, and tell Hassan so he can `/clear` before continuing. Then wait for him to resume.
 
-- [x] Slice 0 (`683ed57`) · [x] 1 (`b2678c1`) · [x] 2 (checkpoint) · [x] 3 · [x] 4 · [ ] 5 (Node gate) · [ ] 6 (checkpoint) · [ ] 7 · [ ] 8 · [ ] 9
+- [x] Slice 0 (`683ed57`) · [x] 1 (`b2678c1`) · [x] 2 (checkpoint) · [x] 3 · [x] 4 · [x] 5 (Node gate passed) · [ ] 6 (checkpoint) · [ ] 7 · [ ] 8 · [ ] 9
 
 ### Status at checkpoint 1 (after Slice 2, 9 Nov)
 - Baseline before any change: `make check` green, 80 passed, 0 skipped, with integration tests required.

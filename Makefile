@@ -93,3 +93,21 @@ clean: ## Remove caches and coverage files
 
 nuke: ## Stop the stack AND delete its data volumes (asks first)
 	@read -p "Delete all local Postgres/Redis/SeaweedFS data? [y/N] " ans && [ "$$ans" = y ] && docker compose down -v || echo "aborted"
+
+# ---------------------------------------------------------------- frontend
+.PHONY: web-install web-dev web-types web-types-check web-check
+web-install: ## Install frontend dependencies from the lockfile
+	cd frontend && pnpm install --frozen-lockfile
+
+web-dev: ## Run the frontend dev server (proxies /api to the backend)
+	cd frontend && pnpm dev
+
+web-types: ## Regenerate TypeScript API types from the backend OpenAPI schema
+	$(UV) run python -m scripts.export_openapi ../frontend/openapi.json
+	cd frontend && pnpm exec openapi-typescript openapi.json -o src/api/schema.d.ts
+
+web-types-check: web-types ## Fail if the committed API types are stale
+	git diff --exit-code -- frontend/src/api/schema.d.ts
+
+web-check: ## Frontend types, lint, formatting and unit tests
+	cd frontend && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test
