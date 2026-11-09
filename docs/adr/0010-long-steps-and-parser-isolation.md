@@ -23,8 +23,11 @@ large native parser, and a worker holds database, S3 and API credentials.
    environment, CPU, address-space and file-size limits, and a wall-clock timeout. The PDF goes in
    through a temp file and validated JSON comes out on stdout. A crash, timeout or invalid output
    becomes a typed failure, and the Study goes to `FAILED` with a reason.
+   The runner also marks its own process non-dumpable, because an empty environment does not stop
+   a same-user child reading `/proc/<parent>/environ`.
 4. **In Stage 3 this runner moves into the network-less sandbox.** Until then the child has no
-   secrets but does still have network access.
+   secrets in its environment, but it can still reach the network and read any file its user can,
+   including a developer's `.env` on a host run.
 
 ## Licence question: PyMuPDF
 

@@ -71,7 +71,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
   `parameters`, `targets`, `figures`, `figure_series`, the evidence and spec changes, `model_calls`
   gains `study_id` + cache token columns. Contracts for Profile, Spec, Ledger, Targets; separate
   LLM-proposal models (strict-schema limits) from validated ones. `SCHEMA_VERSION` 0.6.0. Round-trip test.
-- [ ] **2. Parser, isolated** `app/ingest/parse.py`: spans + bboxes, `find_tables`, images,
+- [x] **2. Parser, isolated** `app/ingest/parse.py`: spans + bboxes, `find_tables`, images,
   `get_drawings`. Limits: `PDF_MAX_PAGES`, drawing and span caps. **Never runs in the worker process.**
   `app/compute/parser_runner.py` starts it as a child process with an **empty environment**, rlimits
   (CPU seconds, address space, file size), a wall-clock timeout, the PDF via a temp file, and validated

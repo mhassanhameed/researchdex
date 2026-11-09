@@ -75,6 +75,12 @@ class Settings(BaseSettings):
     s3_bucket: str = "researchdex"
     s3_region: str = "us-east-1"
 
+    # ---- PDF parsing, in a restricted child process (ADR 0010)
+    pdf_max_pages: int = Field(default=100, ge=1, le=2000)
+    pdf_parse_timeout_s: float = Field(default=120.0, gt=0, le=1800)
+    pdf_parse_cpu_s: int = Field(default=90, ge=1, le=1800)
+    pdf_parse_memory_mb: int = Field(default=2048, ge=256, le=16384)
+
     # ---- arXiv import
     arxiv_timeout_s: float = Field(default=60.0, gt=0, le=300)
 
