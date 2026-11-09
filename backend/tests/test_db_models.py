@@ -1,0 +1,140 @@
+"""The schema enforces its rules: checks, uniqueness, cascades, and vector search."""
+
+from __future__ import annotations
+
+import hashlib
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from app.db.models import EMBEDDING_DIM, Evidence, MethodSpecRecord, Paper
+
+pytestmark = pytest.mark.integration
+
+
+def _paper(name: str = "attention.pdf", **overrides: object) -> Paper:
+    fields: dict[str, object] = {
+        "filename": name,
+        "file_path": f"/data/papers/{name}",
+        "content_hash": hashlib.sha256(name.encode()).hexdigest(),
+    }
+    fields.update(overrides)
+    return Paper(**fields)
+
+
+def _unit_vector(index: int) -> list[float]:
+    vector = [0.0] * EMBEDDING_DIM
+    vector[index] = 1.0
+    return vector
+
+
+@pytest.fixture
+def sessions(db_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(db_engine, expire_on_commit=False)
+
+
+async def test_server_defaults_fill_id_status_and_timestamps(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    async with sessions.begin() as session:
+        paper = _paper()
+        session.add(paper)
+    async with sessions() as session:
+        stored = await session.get(Paper, paper.id)
+
+    assert stored is not None
+    assert stored.status == "uploaded"
+    assert stored.created_at.tzinfo is not None
+
+
+async def test_invalid_status_is_rejected(sessions: async_sessionmaker[AsyncSession]) -> None:
+    with pytest.raises(IntegrityError, match="ck_papers_status"):
+        async with sessions.begin() as session:
+            session.add(_paper(status="exploded"))
+
+
+async def test_same_pdf_cannot_be_stored_twice(sessions: async_sessionmaker[AsyncSession]) -> None:
+    async with sessions.begin() as session:
+        session.add(_paper())
+    with pytest.raises(IntegrityError, match="uq_papers_content_hash"):
+        async with sessions.begin() as session:
+            session.add(_paper())
+
+
+async def test_deleting_a_paper_deletes_its_evidence_and_specs(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    async with sessions.begin() as session:
+        paper = _paper()
+        session.add(paper)
+        await session.flush()
+        session.add(
+            Evidence(
+                paper_id=paper.id,
+                key="eq1",
+                type="equation",
+                page=4,
+                bbox=[1.0, 2.0, 3.0, 4.0],
+                content=r"\frac{QK^T}{\sqrt{d_k}}",
+            )
+        )
+        session.add(MethodSpecRecord(paper_id=paper.id, version=1, spec={"name": "attention"}))
+
+    async with sessions.begin() as session:
+        await session.delete(await session.get(Paper, paper.id))
+
+    async with sessions() as session:
+        assert await session.scalar(select(func.count()).select_from(Evidence)) == 0
+        assert await session.scalar(select(func.count()).select_from(MethodSpecRecord)) == 0
+
+
+async def test_bbox_must_have_four_numbers(sessions: async_sessionmaker[AsyncSession]) -> None:
+    async with sessions.begin() as session:
+        paper = _paper()
+        session.add(paper)
+    with pytest.raises(IntegrityError, match="ck_evidence_bbox_has_four_numbers"):
+        async with sessions.begin() as session:
+            session.add(
+                Evidence(
+                    paper_id=paper.id,
+                    key="eq1",
+                    type="equation",
+                    page=4,
+                    bbox=[1.0, 2.0],
+                    content="x",
+                )
+            )
+
+
+async def test_nearest_evidence_by_meaning(sessions: async_sessionmaker[AsyncSession]) -> None:
+    """pgvector works end to end: store embeddings, find the closest by cosine distance."""
+    async with sessions.begin() as session:
+        paper = _paper()
+        session.add(paper)
+        await session.flush()
+        for index, key in enumerate(("p1", "p2", "p3")):
+            session.add(
+                Evidence(
+                    paper_id=paper.id,
+                    key=key,
+                    type="text",
+                    page=1,
+                    content=f"chunk {key}",
+                    embedding=_unit_vector(index),
+                )
+            )
+
+    query_vector = _unit_vector(1)
+    query_vector[0] = 0.2  # mostly like p2, a little like p1
+    async with sessions() as session:
+        keys = (
+            await session.scalars(
+                select(Evidence.key)
+                .order_by(Evidence.embedding.cosine_distance(query_vector))
+                .limit(2)
+            )
+        ).all()
+
+    assert list(keys) == ["p2", "p1"]

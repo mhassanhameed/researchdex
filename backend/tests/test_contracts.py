@@ -12,7 +12,17 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from app.contracts import SCHEMA_VERSION, AgentName, Event, EventIn, EventType
+from app.contracts import (
+    SCHEMA_VERSION,
+    AgentName,
+    Event,
+    EventIn,
+    EventType,
+    Heartbeat,
+    ReplayComplete,
+    StreamEvent,
+    StreamMessage,
+)
 from app.contracts.events import MAX_PAYLOAD_BYTES
 from scripts import export_contracts
 
@@ -137,3 +147,25 @@ def test_any_valid_event_round_trips(
 
 def test_committed_json_schemas_are_up_to_date() -> None:
     assert export_contracts.main(["--check"]) == 0, "run `make contracts` and commit"
+
+
+# ---------------------------------------------------------------- stream messages
+def test_stream_message_parses_each_kind() -> None:
+    event = Event.from_input(_event_in(), seq=1)
+    frames = {
+        StreamEvent: StreamEvent(event=event).model_dump_json(),
+        ReplayComplete: '{"kind": "replay_complete", "last_seq": 4}',
+        Heartbeat: '{"kind": "heartbeat", "ts": "2026-10-19T04:00:00Z"}',
+    }
+    for expected_type, frame in frames.items():
+        assert isinstance(StreamMessage.model_validate_json(frame).root, expected_type)
+
+
+def test_stream_message_rejects_unknown_kind() -> None:
+    with pytest.raises(ValidationError):
+        StreamMessage.model_validate_json('{"kind": "gossip"}')
+
+
+def test_replay_complete_cannot_be_negative() -> None:
+    with pytest.raises(ValidationError):
+        ReplayComplete(last_seq=-1)

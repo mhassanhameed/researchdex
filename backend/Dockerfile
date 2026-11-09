@@ -42,6 +42,8 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=researchdex:researchdex app ./app
 COPY --chown=researchdex:researchdex scripts ./scripts
+COPY --chown=researchdex:researchdex alembic.ini ./
+COPY --chown=researchdex:researchdex migrations ./migrations
 
 USER researchdex
 EXPOSE 8000

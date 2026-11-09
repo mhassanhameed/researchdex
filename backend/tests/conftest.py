@@ -2,19 +2,39 @@
 
 Unit tests never need live Postgres/Redis: the app's lifespan creates lazy clients
 (no connection until first use) and readiness tests monkeypatch the probes.
-Tests that need live services are marked `@pytest.mark.integration`.
+
+Integration tests (marked `@pytest.mark.integration`) use the fixtures in the second
+half of this file: a real, migrated test database and an isolated Redis database.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from redis import Redis as SyncRedis
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.core.config import Environment, LogFormat, Settings
+from app.core.events import EventBus, EventStore
+from app.db.base import Base
+from app.db.session import create_session_factory
 from app.main import create_app
+from tests.integration_support import (
+    TEST_REDIS_URL,
+    configured_test_url,
+    migrate,
+    recreate_database,
+    unavailable,
+)
 
 
 @pytest.fixture
@@ -41,3 +61,94 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
         yield http
+
+
+# =========================================================================== integration
+# Fixtures below need real Postgres + Redis. See tests/integration_support.py.
+
+
+@pytest.fixture(scope="session")
+def integration_db_url() -> str:
+    """A freshly created `researchdex_test` database, migrated to head, once per session."""
+    url = configured_test_url()
+
+    async def prepare() -> None:
+        await recreate_database(url, drop_first=True)
+        await migrate(url)
+
+    try:
+        asyncio.run(prepare())
+    except (OSError, SQLAlchemyError) as exc:
+        unavailable(f"Postgres not reachable at {url.render_as_string()} ({type(exc).__name__})")
+    return url.render_as_string(hide_password=False)
+
+
+@pytest.fixture
+def clean_database(integration_db_url: str) -> str:
+    """Empty every table before the test (schema stays)."""
+
+    async def truncate() -> None:
+        engine = create_async_engine(integration_db_url, poolclass=NullPool)
+        tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(truncate())
+    return integration_db_url
+
+
+@pytest.fixture
+def clean_redis() -> str:
+    """Empty Redis logical database 15 before the test."""
+    client = SyncRedis.from_url(TEST_REDIS_URL)
+    try:
+        client.flushdb()
+    except (RedisError, OSError) as exc:
+        unavailable(f"Redis not reachable at {TEST_REDIS_URL} ({type(exc).__name__})")
+    finally:
+        client.close()
+    return TEST_REDIS_URL
+
+
+@pytest.fixture
+def integration_settings(clean_database: str, clean_redis: str) -> Settings:
+    return Settings(
+        app_env=Environment.TEST,
+        log_format=LogFormat.CONSOLE,
+        log_level="WARNING",
+        database_url=clean_database,  # type: ignore[arg-type]  # str is parsed into a DSN
+        redis_url=clean_redis,  # type: ignore[arg-type]
+        ws_heartbeat_s=0.5,
+        _env_file=None,
+    )
+
+
+@pytest.fixture
+async def db_engine(clean_database: str) -> AsyncIterator[AsyncEngine]:
+    engine = create_async_engine(clean_database)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def redis_client(clean_redis: str) -> AsyncIterator[Redis]:
+    client = Redis.from_url(clean_redis, decode_responses=True)
+    yield client
+    await client.aclose()
+
+
+@pytest.fixture
+def event_store(db_engine: AsyncEngine, redis_client: Redis) -> EventStore:
+    return EventStore(create_session_factory(db_engine), EventBus(redis_client))
+
+
+@pytest.fixture
+async def integration_client(integration_settings: Settings) -> AsyncIterator[httpx.AsyncClient]:
+    application = create_app(integration_settings)
+    async with application.router.lifespan_context(application):
+        transport = httpx.ASGITransport(app=application)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+            yield http

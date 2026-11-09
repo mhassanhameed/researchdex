@@ -1,11 +1,11 @@
 # ResearchDex local stack.
-#   docker compose up -d --build     start everything
-#   docker compose watch              live-sync backend code while you edit
+#   docker compose up -d --build     start everything (runs migrations first)
 #   docker compose down               stop (data volumes are kept)
 #
+# Start-up order: postgres + redis healthy → migrate (one-shot) succeeds → api starts.
 # All published ports bind to 127.0.0.1 only: nothing is reachable from the LAN.
-# Services added later: worker (Week 2, arq jobs), sandbox-runner (Azaan, Week 1 Wed),
-# frontend (Week 1 Fri).
+# Services added later: worker (Week 2, arq jobs), sandbox-runner (Azaan),
+# frontend (Hassan).
 
 name: researchdex
 
@@ -14,6 +14,29 @@ x-logging: &default-logging
   options:
     max-size: "10m"
     max-file: "3"
+
+# Shared by `migrate` and `api`: same image, same configuration, same hardening.
+x-backend: &backend
+  build:
+    context: ./backend
+    target: runtime
+  image: researchdex-api:local
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    # Inside the compose network, services are reached by name, not localhost.
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-researchdex}:${POSTGRES_PASSWORD:-researchdex}@postgres:5432/${POSTGRES_DB:-researchdex}
+    REDIS_URL: redis://redis:6379/0
+    LOG_FORMAT: ${LOG_FORMAT:-json}
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging: *default-logging
 
 services:
   postgres:
@@ -50,42 +73,27 @@ services:
       retries: 20
     logging: *default-logging
 
-  api:
-    build:
-      context: ./backend
-      target: runtime
-    image: researchdex-api:local
-    restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      # Inside the compose network, services are reached by name, not localhost.
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-researchdex}:${POSTGRES_PASSWORD:-researchdex}@postgres:5432/${POSTGRES_DB:-researchdex}
-      REDIS_URL: redis://redis:6379/0
-      LOG_FORMAT: ${LOG_FORMAT:-json}
-    ports:
-      - "127.0.0.1:${API_PORT:-8000}:8000"
+  migrate:
+    <<: *backend
+    # One-shot job: apply database migrations, then exit. `api` waits for it to succeed.
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    healthcheck:
+      disable: true  # the image's HTTP healthcheck is for the api, not this job
     depends_on:
       postgres:
         condition: service_healthy
+
+  api:
+    <<: *backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    logging: *default-logging
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./backend/app
-          target: /app/app
-        - action: rebuild
-          path: ./backend/uv.lock
 
 volumes:
   postgres-data:
