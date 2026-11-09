@@ -18,10 +18,9 @@ Stage 7 = deployment, hardening, evaluation, demo readiness.
 6. Push the branch and open a PR (`gh pr create` or GitHub UI); CI must be green; merge.
 7. `/clear` before the next stage (fresh context; the next stage re-reads the docs).
 
-**Parallel work.** Each person uses their own worktree, e.g.
-`git worktree add ../rdx-compute -b stage/3-compute main`. Until Stage 1 is merged, only
-the Stage 1 owner changes `backend/app/db/models.py`, migrations and shared contracts.
-Others may do "early start" work inside their own new modules (no migrations).
+**One developer, sequential stages.** Hassan builds every stage
+on one branch per stage (`stage/<n>-<short-name>`), and opens and merges each PR
+after CI is green. Ownership is redistributed only after the full system works.
 
 **When something goes wrong.**
 - Tests fail repeatedly on the same issue → stop: "Stop. Explain the root cause with

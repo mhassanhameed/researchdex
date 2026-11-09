@@ -1,6 +1,6 @@
 # ResearchDex Blueprint v2
 
-**Version:** 2.0 · 8 Nov 2026 · **Owner:** Hassan · **Status:** final for implementation
+**Version:** 2.1 · 9 Nov 2026 (single-developer workflow; account status)
 **Supersedes:** Blueprint v1.0 (same date). v1 assumed a 20 Nov freeze and treated Modal, DBOS and R2 as already chosen. Both assumptions are withdrawn here.
 **Rule:** the team builds from this document. A change to a decision needs an ADR in `docs/adr/` and an update here.
 
@@ -45,15 +45,15 @@ The loop's output is an **honest, evidence-linked answer** to *"does this paper'
 
 | ID | Decision | My recommendation | Blocks |
 |---|---|---|---|
-| D1 | Control-plane VM provider | Azure for Students ($100 credit, no card) if eligible; otherwise Hetzner (cheapest reliable, needs a card). DigitalOcean is no longer in the Student Pack (removed after 31 Jul 2026) | Stage 7 (deploy). Development doesn't need it |
+| D1 | Control-plane VM provider | Decided: Azure for Students ($100 activated 9 Nov). Create the VM only at Stage 7 so credit isn't spent on an idle machine. | Stage 7 (deploy). Development doesn't need it |
 | D2 | Production object storage | Start on MinIO on the VM; switch to Cloudflare R2 (10 GB free, no egress fees) when someone can add billing details | Nothing (it's a config switch) |
-| D3 | Modal account + spend limit; ask the professor about Modal academic credits (up to $10k for academics) | Starter plan ($30/month free), set a hard spend limit | Stage 3 (remote execution) |
-| D4 | Anthropic API key with a monthly cap | Console key capped at your chosen amount | Stage 2 |
+| D3 | Modal account + spend limit; ask the professor about Modal academic credits (up to $10k for academics) | Modal account created 9 Nov; only $1 credit visible, so check whether the Starter plan's $30/month applies; set a hard spend limit. Blocks Stage 3. | Stage 3 (remote execution) |
+| D4 | Anthropic API key with a monthly cap | API key with $5 credit (9 Nov): enough for Stage 2 development only with Sonnet, recorded responses and prompt caching; top up before Stage 5 and the evaluation. | Stage 2 |
 | D5 | Canonical demo papers (§23.3) | Adam (2015) Fig. 1 + ResNet-20 (2016) Table 6 + SynthPapers + an SIR model | Stage 2 fixtures |
 | D6 | Verdict margins τ for each metric family (§5.4) | Defaults in `verdict_policy.yaml` v1 | Stage 4 (pre-registration) |
 | D7 | Repository mode in scope (SHOULD, Stage 6) | Yes | Stage 6 |
 | D8 | Domain name | Student Pack domain (Namecheap/Name.com, 1 year) | Stage 7 |
-| D9 | Who drives which stage track | §25 suggests tracks | Tomorrow morning |
+| D9 | Who drives which stage track | Decided 9 Nov: Hassan alone builds the whole system; all commits and PRs are his; ownership is redistributed among the three members after the working system is on GitHub. | Nothing |
 
 ### 0.4 Timeline **[R]**
 
@@ -62,7 +62,7 @@ The loop's output is an **honest, evidence-linked answer** to *"does this paper'
 - **Target:** the main working implementation (**Stages 1–5**, the full loop on the canonical cases) by **9–11 Nov**.
 - **After that:** depth (Stage 6), deployment and hardening (Stage 7), evaluation, polish and the presentation.
 
-**Honest estimate:** Stages 1–5 in three days is possible only with parallel development sessions and strict canonical-case-first development. The likeliest slip is Stage 5 (inference quality), by 1–2 days. That's acceptable because time is available afterwards.
+**Honest estimate:** single developer, sequential stages: Stages 1–5 realistically 9–13 Nov (Stage 1 on 9 Nov, Stages 2–3 on 10–11 Nov, Stages 4–5 on 12–13 Nov); 11 Nov is the stretch target; the likeliest slip is Stage 5.
 
 ---
 
@@ -913,7 +913,7 @@ Timeline, ledger view, verdict matrix with reasons, posterior view with identifi
 
 Stages are functional milestones. Any number of commits, any number per day.
 
-**Suggested tracks** (D9): H = Hassan (platform, frontend, deployment) · Y = Yousaf (paper understanding, verdicts, evaluation) · A = Azaan (harness, compute, inference). Each runs the development tooling in its own `git worktree`.
+**Workflow** (D9): one developer runs stages sequentially, one branch per stage, PRs merged after green CI, no worktrees. The later split: Hassan (platform, frontend, deployment), Yousaf (paper understanding, verdicts, evaluation), Azaan (harness, compute, inference).
 
 ### Stage 1: Foundation and walking skeleton
 - **Builds:** reconcile with the existing code; schema v2 migration; auth (invite, login, sessions); Study creation + PDF/arXiv upload to the artifact store (MinIO); Procrastinate + reconciler with **fake steps** that walk a Study through every state; typed events; frontend shell (design system, responsive layout, routes, Study list, Study page with live timeline); OpenAPI → TS types; ADRs 0003–0008; compose with MinIO and worker.
@@ -993,7 +993,7 @@ Stages are functional milestones. Any number of commits, any number per day.
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| Stages 1–5 don't fit in 9–11 Nov | High | Medium | Canonical-case-first; parallel worktrees; the rest of November is available |
+| Stages 1–5 don't fit in 9–11 Nov (single developer) | High | Medium | Canonical-case-first; thin slices; /clear between slices; the rest of November is available |
 | Code generation unreliable on real papers | Medium | High | L0 repair loop; harness templates; Opus for code; repository mode (S6); honest "implementation failed" |
 | Inference non-identifiable on real papers | Medium | Medium | The screen reports it honestly; demo case chosen where it's identifiable; negative results reported |
 | Raster figures inaccurate | Medium | Medium | Vector first; human confirmation required for calibration use |
