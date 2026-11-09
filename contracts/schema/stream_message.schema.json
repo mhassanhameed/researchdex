@@ -49,7 +49,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.2.0",
+          "default": "0.5.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -69,9 +69,13 @@
         }
       },
       "required": [
+        "schema_version",
         "run_id",
+        "paper_id",
         "agent",
         "type",
+        "ts",
+        "payload",
         "seq"
       ],
       "title": "Event",
@@ -106,7 +110,20 @@
         "run_failed",
         "chat_token",
         "chat_citation",
-        "cost_update"
+        "cost_update",
+        "study.transitioned",
+        "spec.extracted",
+        "ledger.updated",
+        "plan.created",
+        "run.started",
+        "run.metric",
+        "run.finished",
+        "verdict.computed",
+        "diagnosis.hypothesis",
+        "inference.round",
+        "inference.decided",
+        "revision.created",
+        "study.classified"
       ],
       "title": "EventType",
       "type": "string"
@@ -127,6 +144,10 @@
           "type": "string"
         }
       },
+      "required": [
+        "kind",
+        "ts"
+      ],
       "title": "Heartbeat",
       "type": "object"
     },
@@ -148,6 +169,7 @@
         }
       },
       "required": [
+        "kind",
         "last_seq"
       ],
       "title": "ReplayComplete",
@@ -167,13 +189,14 @@
         }
       },
       "required": [
+        "kind",
         "event"
       ],
       "title": "StreamEvent",
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.2.0/stream_message.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.5.0/stream_message.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Any message on the run-events WebSocket. `kind` tells the client which one.",
   "discriminator": {
@@ -196,5 +219,5 @@
     }
   ],
   "title": "StreamMessage",
-  "x-schema-version": "0.2.0"
+  "x-schema-version": "0.5.0"
 }

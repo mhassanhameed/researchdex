@@ -28,21 +28,23 @@ PostgreSQL + pgvector · Redis          Docker sandbox (no network, CPU/mem/time
 
 ## Repository layout
 
-| Path | Contents | Owner |
-|---|---|---|
-| `backend/app/api` | REST + WebSocket routes | per domain |
-| `backend/app/core` | config, logging, errors, metrics, event bus, LLM client, orchestrator | Hassan / Yousaf |
-| `backend/app/contracts` | **shared contracts** (events, Method Spec, trace, fidelity report) | all, reviewed by Hassan |
-| `backend/app/ingest`, `spec` | PDF parsing, evidence, Method Spec, claims | Yousaf |
-| `backend/app/codegen`, `verify`, `sandbox`, `worlds` | Coder, Shadow, six verification layers, sandbox, Arena | Azaan |
-| `backend/app/db`, `backend/migrations` | SQLAlchemy models, Alembic migrations | Hassan |
-| `contracts/schema` | JSON Schema generated from the contracts (committed) | generated |
-| `frontend/` | React + TypeScript app | Hassan |
-| `library/` | polished papers, gold specs, edited and invented papers | Yousaf |
-| `evaluation/` | evaluation runner and result tables | Yousaf / Azaan |
-| `demo/` | stored event logs for offline demo mode | all |
-| `infra/` | Postgres init scripts, deployment config | Hassan |
-| `docs/` | setup guide, team guide, study guides, decision records (ADRs) | all |
+Owner of every path: **Hassan, until the split after the working system.**
+
+| Path | Contents |
+|---|---|
+| `backend/app/api` | REST + WebSocket routes |
+| `backend/app/core` | config, logging, errors, metrics, event bus, LLM client |
+| `backend/app/contracts` | **shared contracts** (events, Method Spec, trace) |
+| `backend/app/ingest`, `spec` | PDF parsing, evidence, Method Spec |
+| `backend/app/codegen` | code generation |
+| `backend/app/db`, `backend/migrations` | SQLAlchemy models, Alembic migrations |
+| `contracts/schema` | JSON Schema generated from the contracts (committed) |
+| `frontend/` | React + TypeScript app |
+| `library/` | polished papers, gold specs, edited and invented papers |
+| `eval/` | evaluation runner and result tables |
+| `demo/` | stored event logs for offline demo mode |
+| `infra/` | Postgres init scripts, deployment config |
+| `docs/` | setup guide, team guide, study guides, decision records (ADRs) |
 
 ## Quick start
 
@@ -75,5 +77,5 @@ curl -s "localhost:8000/api/v1/runs/<run_id>/events?after_seq=0"
 `make check` runs exactly what CI runs on the backend: ruff lint and format, strict
 mypy, contract schema drift check, and pytest with coverage (integration tests against
 real Postgres and Redis need the stack running; CI always runs them). `main` is protected:
-every change goes through a pull request with one review and green CI. See
+every change goes through a pull request and green CI. See
 [CONTRIBUTING.md](CONTRIBUTING.md).

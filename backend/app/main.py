@@ -15,8 +15,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import dev
+from app.api import dev, events
 from app.api.router import API_V1_PREFIX, root_router
+from app.core.artifacts import S3ArtifactStore
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.events import EventBus, EventStore
@@ -24,6 +25,7 @@ from app.core.logging import configure_logging, get_logger
 from app.core.middleware import RequestContextMiddleware
 from app.db.redis import create_redis
 from app.db.session import create_engine, create_session_factory
+from app.ingest.arxiv import ArxivFetcher, create_arxiv_http_client
 
 logger = get_logger(__name__)
 
@@ -40,18 +42,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     redis = create_redis(settings)
     session_factory = create_session_factory(engine)
     bus = EventBus(redis)
+    arxiv_http = create_arxiv_http_client()
 
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.redis = redis
     app.state.event_bus = bus
     app.state.event_store = EventStore(session_factory, bus)
+    app.state.artifact_store = S3ArtifactStore(settings)
+    app.state.arxiv_fetcher = ArxivFetcher(arxiv_http, timeout_s=settings.arxiv_timeout_s)
     app.state.background_tasks = set()  # in-process tasks (e.g. fake runs), cancelled below
     logger.info("startup", env=settings.app_env.value, version=settings.app_version)
     try:
         yield
     finally:
         await _cancel_background_tasks(app.state.background_tasks)
+        await arxiv_http.aclose()
         await redis.aclose()
         await engine.dispose()
         logger.info("shutdown")
@@ -96,4 +102,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(root_router)
     if settings.dev_endpoints_enabled:
         app.include_router(dev.router, prefix=API_V1_PREFIX)
+        app.include_router(events.router, prefix=API_V1_PREFIX)
     return app

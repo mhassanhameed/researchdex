@@ -3,6 +3,29 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.5.0 (2026-11-09)
+
+Additions only, so a minor bump.
+
+- Added the blueprint §14 dotted event types and `study.transitioned`.
+- Added typed payloads `StudyTransitionPayload`, `RevisionCreatedPayload` and
+  `StudyClassifiedPayload`.
+- Serialization schemas now list fields with defaults as required, since responses always
+  include them.
+- `run_id` on Study events holds the Study id: it means "stream id" (ADR 0003).
+
+## 0.4.0 (2026-11-09)
+
+Additions only, so a minor bump.
+
+- Added the Study API bodies: `ArxivImportRequest`, `StudyOut`, `StudyList`.
+
+## 0.3.0 (2026-11-09)
+
+Additions only, so a minor bump.
+
+- Added the auth API bodies: `RegisterRequest`, `LoginRequest`, `UserOut`, `AuthState`.
+
 ## 0.2.0 (2026-10-19)
 
 Additions only (no existing field changed), so a minor bump.

@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.db.models import EMBEDDING_DIM, Evidence, MethodSpecRecord, Paper
+from app.db.models import EMBEDDING_DIM, Evidence, MethodSpecRecord, Paper, Revision, Study, User
 
 pytestmark = pytest.mark.integration
 
@@ -17,8 +17,8 @@ pytestmark = pytest.mark.integration
 def _paper(name: str = "attention.pdf", **overrides: object) -> Paper:
     fields: dict[str, object] = {
         "filename": name,
-        "file_path": f"/data/papers/{name}",
-        "content_hash": hashlib.sha256(name.encode()).hexdigest(),
+        "object_key": f"papers/{name}",
+        "sha256": hashlib.sha256(name.encode()).hexdigest(),
     }
     fields.update(overrides)
     return Paper(**fields)
@@ -58,7 +58,7 @@ async def test_invalid_status_is_rejected(sessions: async_sessionmaker[AsyncSess
 async def test_same_pdf_cannot_be_stored_twice(sessions: async_sessionmaker[AsyncSession]) -> None:
     async with sessions.begin() as session:
         session.add(_paper())
-    with pytest.raises(IntegrityError, match="uq_papers_content_hash"):
+    with pytest.raises(IntegrityError, match="uq_papers_sha256"):
         async with sessions.begin() as session:
             session.add(_paper())
 
@@ -138,3 +138,87 @@ async def test_nearest_evidence_by_meaning(sessions: async_sessionmaker[AsyncSes
         ).all()
 
     assert list(keys) == ["p2", "p1"]
+
+
+async def _study(session: AsyncSession, **overrides: object) -> Study:
+    user = User(email="a@example.org", password_hash="x")
+    paper = _paper()
+    session.add_all([user, paper])
+    await session.flush()
+    fields: dict[str, object] = {"owner_id": user.id, "paper_id": paper.id, "title": "Adam"}
+    fields.update(overrides)
+    study = Study(**fields)
+    session.add(study)
+    await session.flush()
+    return study
+
+
+async def test_study_defaults(sessions: async_sessionmaker[AsyncSession]) -> None:
+    async with sessions.begin() as session:
+        study = await _study(session)
+    async with sessions() as session:
+        stored = await session.get(Study, study.id)
+
+    assert stored is not None
+    assert (stored.status, stored.is_fake, stored.max_revisions) == ("CREATED", False, 3)
+
+
+async def test_invalid_study_status_is_rejected(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    with pytest.raises(IntegrityError, match="ck_studies_status"):
+        async with sessions.begin() as session:
+            await _study(session, status="REPRODUCED")
+
+
+async def test_max_revisions_must_be_positive(sessions: async_sessionmaker[AsyncSession]) -> None:
+    with pytest.raises(IntegrityError, match="ck_studies_max_revisions_positive"):
+        async with sessions.begin() as session:
+            await _study(session, max_revisions=0)
+
+
+async def test_invalid_classification_is_rejected(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    with pytest.raises(IntegrityError, match="ck_revisions_classification"):
+        async with sessions.begin() as session:
+            study = await _study(session)
+            session.add(Revision(study_id=study.id, number=1, classification="reproduced"))
+
+
+async def test_revision_number_is_unique_within_a_study(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    with pytest.raises(IntegrityError, match="uq_revisions_study_id_number"):
+        async with sessions.begin() as session:
+            study = await _study(session)
+            session.add_all(
+                [Revision(study_id=study.id, number=1), Revision(study_id=study.id, number=1)]
+            )
+
+
+async def test_deleting_a_study_with_a_current_revision_removes_revisions(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    async with sessions.begin() as session:
+        study = await _study(session)
+        revision = Revision(study_id=study.id, number=1)
+        session.add(revision)
+        await session.flush()
+        study.current_revision_id = revision.id
+
+    async with sessions.begin() as session:
+        await session.delete(await session.get(Study, study.id))
+
+    async with sessions() as session:
+        assert await session.scalar(select(func.count()).select_from(Revision)) == 0
+
+
+async def test_paper_used_by_a_study_cannot_be_deleted(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    async with sessions.begin() as session:
+        study = await _study(session)
+    with pytest.raises(IntegrityError, match="fk_studies_paper_id_papers"):
+        async with sessions.begin() as session:
+            await session.delete(await session.get(Paper, study.paper_id))

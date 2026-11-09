@@ -1,5 +1,5 @@
 """Developer-only endpoints. Mounted only when `settings.dev_endpoints_enabled`
-(every environment except production), so they can never reach the demo build.
+(local, test and CI only), so they can never reach the demo or production builds.
 
     POST /api/v1/dev/fake-runs   {"speed": 1.0}   → 202 {run_id, paper_id, events_path, steps}
 
@@ -51,7 +51,7 @@ async def start_fake_run(
     speed = body.speed if body else 1.0
     run_id, paper_id = uuid4(), uuid4()
 
-    # Background task (not a job queue yet: arq arrives in Week 2). Keep a reference so it
+    # An in-process task: this developer route does not use the job queue. Keep a reference so it
     # is not garbage-collected mid-run, and so shutdown can cancel it.
     task = asyncio.create_task(
         play_fake_run(store, run_id, paper_id, speed=speed), name=f"fake-run-{run_id}"

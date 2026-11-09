@@ -35,9 +35,15 @@ def _database_url() -> str:
     return config.get_main_option("sqlalchemy.url") or str(get_settings().database_url)
 
 
+def _include_name(name: str | None, type_: str, _parents: Any) -> bool:
+    """Procrastinate owns its tables; autogenerate must not try to drop them."""
+    return not (type_ == "table" and name is not None and name.startswith("procrastinate_"))
+
+
 def _configure(**kwargs: Any) -> None:
     context.configure(
         target_metadata=target_metadata,
+        include_name=_include_name,
         compare_type=True,  # detect column type changes in autogenerate
         **kwargs,
     )

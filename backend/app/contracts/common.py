@@ -17,7 +17,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
-SCHEMA_VERSION: Final[str] = "0.2.0"
+SCHEMA_VERSION: Final[str] = "0.5.0"
 
 
 class Contract(BaseModel):
@@ -29,4 +29,5 @@ class Contract(BaseModel):
         str_strip_whitespace=True,
         use_enum_values=False,
         ser_json_timedelta="float",
+        json_schema_serialization_defaults_required=True,
     )

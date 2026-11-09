@@ -3,9 +3,9 @@
 ## Branches
 
 - `main` is always green and deployable. Nobody pushes to it directly.
-- Branch names: `<person>/<area>-<short-description>`, e.g. `hassan/infra-compose-skeleton`,
-  `yousaf/ingest-pymupdf-spans`, `azaan/sandbox-runner`.
-- One session's work = one or more small PRs. Rebase on `main` before opening a PR.
+- One branch per stage: `stage/<n>-<short-name>`, e.g. `stage/1-foundation`. Stages run
+  sequentially; there are no parallel worktrees.
+- Rebase on `main` before opening a PR.
 
 ## Commits
 
@@ -13,21 +13,19 @@
 `feat(ingest): extract bounding boxes per span`, `fix(sandbox): enforce pids limit`,
 `chore(ci): cache uv`, `test(verify): property tests for attention rows`.
 Scopes: `infra`, `ci`, `api`, `events`, `contracts`, `db`, `llm`, `ingest`, `spec`,
-`orchestrator`, `codegen`, `verify`, `sandbox`, `claims`, `worlds`, `eval`, `ui`, `docs`.
+`auth`, `studies`, `compute`, `compare`, `inference`, `reports`, `codegen`, `eval`, `ui`,
+`docs`.
 
 ## Pull requests
 
-- CI must be green. Run `make check` before pushing.
-- **One review required.** Backend PRs: Yousaf and Azaan review each other.
-  **Any change under `backend/app/contracts/`, `contracts/`, an API route or an event
-  type needs Hassan's review** (the frontend consumes every contract).
+- **CI is the gate.** There is one developer and no second reviewer: Hassan opens and
+  merges every PR after CI is green. Run `make check` before pushing.
 - Contract changes: bump `SCHEMA_VERSION` (minor for additions, major for breaking),
-  run `make contracts`, add a line to `contracts/CHANGELOG.md`, and post in the group
-  chat the same day.
+  run `make contracts`, and add a line to `contracts/CHANGELOG.md`.
 - **Database changes:** edit `backend/app/db/models.py`, run `make migration m="..."`,
   read the generated file in `backend/migrations/versions/`, and commit both in the same
   PR. CI fails if models and migrations disagree. Never edit a migration that is already
-  on `main`; add a new one. Schema PRs need Hassan's review.
+  on `main`; add a new one.
 - Squash-merge. The PR title becomes the commit message, so make it a Conventional Commit.
 
 ## Engineering rules
@@ -48,7 +46,6 @@ Scopes: `infra`, `ci`, `api`, `events`, `contracts`, `db`, `llm`, `ingest`, `spe
 ## Weekly rhythm
 
 - **Monday:** plan and merge.
-- **Wednesday:** integration check: a rotating owner runs the full slice on a fresh
-  `docker compose up`.
+- **Wednesday:** integration check: run the full slice on a fresh `docker compose up`.
 - **Friday:** demo something that actually runs.
 - Every successful polished-paper run is saved to `demo/` as an event log.

@@ -1,0 +1,71 @@
+"""Request and response bodies of the `/api/v1/studies` routes."""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from typing import Final
+from uuid import UUID
+
+from pydantic import Field, field_validator
+
+from app.contracts.common import Contract
+
+# ASCII digits only, matched with fullmatch: this value ends up in a URL we build.
+ARXIV_ID: Final = re.compile(
+    r"[0-9]{4}\.[0-9]{4,5}(v[0-9]{1,3})?"  # 2401.01234v2
+    r"|[a-z-]{2,20}(\.[A-Z]{2})?/[0-9]{7}(v[0-9]{1,3})?"  # cs.AI/0601001 style ids from before 2007
+)
+
+
+def is_valid_arxiv_id(value: str) -> bool:
+    return ARXIV_ID.fullmatch(value) is not None
+
+
+class ArxivImportRequest(Contract):
+    arxiv_id: str = Field(max_length=64)
+    title: str | None = Field(default=None, max_length=300)
+
+    @field_validator("arxiv_id")
+    @classmethod
+    def _valid_id(cls, value: str) -> str:
+        if not is_valid_arxiv_id(value):
+            raise ValueError("not a valid arXiv identifier")
+        return value
+
+
+class StudyOut(Contract):
+    id: UUID
+    title: str
+    status: str
+    is_fake: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class StudyList(Contract):
+    studies: list[StudyOut]
+
+
+class StudyTransitionPayload(Contract):
+    """One change of a Study's state."""
+
+    from_status: str
+    to_status: str
+    revision_number: int | None = None
+    fake: bool
+
+
+class RevisionCreatedPayload(Contract):
+    revision_id: UUID
+    number: int = Field(ge=1)
+    parent_id: UUID | None = None
+    reason: str
+    fake: bool
+
+
+class StudyClassifiedPayload(Contract):
+    classification: str
+    reasons: list[str]
+    revision_number: int = Field(ge=1)
+    fake: bool

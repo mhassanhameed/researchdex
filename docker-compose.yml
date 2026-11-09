@@ -2,10 +2,10 @@
 #   docker compose up -d --build     start everything (runs migrations first)
 #   docker compose down               stop (data volumes are kept)
 #
-# Start-up order: postgres + redis healthy → migrate (one-shot) succeeds → api starts.
+# Start-up order: postgres + redis + seaweedfs healthy → migrate and bucket-init (one-shot)
+# succeed → api starts.
 # All published ports bind to 127.0.0.1 only: nothing is reachable from the LAN.
-# Services added later: worker (Week 2, arq jobs), sandbox-runner (Azaan),
-# frontend (Hassan).
+
 
 name: researchdex
 
@@ -28,7 +28,14 @@ x-backend: &backend
     # Inside the compose network, services are reached by name, not localhost.
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-researchdex}:${POSTGRES_PASSWORD:-researchdex}@postgres:5432/${POSTGRES_DB:-researchdex}
     REDIS_URL: redis://redis:6379/0
+    S3_ENDPOINT_URL: http://seaweedfs:8333
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:-researchdex}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:-researchdex-dev-secret}
+    APP_ENV: ${APP_ENV:-local}
     LOG_FORMAT: ${LOG_FORMAT:-json}
+    FAKE_PIPELINE_ENABLED: ${FAKE_PIPELINE_ENABLED:-false}
+    FAKE_STEP_SECONDS: ${FAKE_STEP_SECONDS:-2}
+    RECONCILER_TICK_SECONDS: ${RECONCILER_TICK_SECONDS:-2}
   read_only: true
   tmpfs:
     - /tmp
@@ -73,6 +80,39 @@ services:
       retries: 20
     logging: *default-logging
 
+  seaweedfs:
+    # S3-compatible object store for development and tests. Production uses Cloudflare R2.
+    # See docs/adr/0008 for why this replaced MinIO.
+    image: chrislusf/seaweedfs:4.52
+    restart: unless-stopped
+    command: ["server", "-dir=/data", "-ip.bind=0.0.0.0", "-s3", "-s3.port=8333"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-researchdex}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-researchdex-dev-secret}
+    ports:
+      - "127.0.0.1:${S3_PORT:-9000}:8333"
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+  bucket-init:
+    <<: *backend
+    # One-shot job: create the artifact bucket, then exit.
+    command: ["python", "-m", "scripts.ensure_bucket"]
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+
   migrate:
     <<: *backend
     # One-shot job: apply database migrations, then exit. `api` waits for it to succeed.
@@ -92,9 +132,25 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      bucket-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    # Runs the reconciler tick. Restarted after a crash; state lives in Postgres.
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 
 volumes:
   postgres-data:
   redis-data:
+  seaweedfs-data:

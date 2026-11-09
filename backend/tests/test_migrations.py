@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
@@ -26,8 +26,10 @@ from tests.integration_support import (
 pytestmark = pytest.mark.integration
 
 EXPECTED_TABLES = {
-    "papers", "evidence", "method_specs", "tools", "verification_reports", "claims",
-    "runs", "events", "event_streams", "chat_messages", "model_calls",
+    "users", "sessions", "invites", "audit_log", "papers", "evidence", "method_specs",
+    "studies", "revisions", "runs", "events", "event_streams", "model_calls",
+    "procrastinate_jobs", "procrastinate_workers", "procrastinate_events",
+    "procrastinate_periodic_defers",
 }  # fmt: skip
 
 
@@ -57,8 +59,14 @@ def _tables(conn: Connection) -> set[str]:
     return set(inspect(conn).get_table_names())
 
 
+def _include_name(name: str | None, type_: str, _parents: Any) -> bool:
+    return not (type_ == "table" and name is not None and name.startswith("procrastinate_"))
+
+
 def _model_vs_db_diff(conn: Connection) -> list[Any]:
-    context = MigrationContext.configure(conn, opts={"compare_type": True})
+    # The same filter as migrations/env.py: Procrastinate's tables are not in our models.
+    opts = {"compare_type": True, "include_name": _include_name}
+    context = MigrationContext.configure(conn, opts=opts)
     return list(compare_metadata(context, Base.metadata))
 
 
@@ -88,3 +96,36 @@ async def test_downgrade_then_upgrade_round_trips(scratch_engine: AsyncEngine) -
 
     assert after_downgrade == {"alembic_version"}
     assert after_upgrade == EXPECTED_TABLES | {"alembic_version"}
+
+
+async def test_schema_v2_keeps_existing_papers_and_reverses(scratch_engine: AsyncEngine) -> None:
+    """0002 renames paper columns in place, so rows written under 0001 survive both ways."""
+
+    def to(revision: str) -> Callable[[Connection], None]:
+        def run(conn: Connection) -> None:
+            config = alembic_config(conn)
+            current = MigrationContext.configure(conn).get_current_revision()
+            if revision == "0001_initial" and current == "0002_schema_v2":
+                command.downgrade(config, revision)
+            else:
+                command.upgrade(config, revision)
+
+        return run
+
+    digest = "a" * 64
+    async with scratch_engine.begin() as conn:
+        await conn.run_sync(to("0001_initial"))
+        await conn.execute(
+            text(
+                "INSERT INTO papers (filename, file_path, content_hash) "
+                "VALUES ('a.pdf', 'papers/a.pdf', :digest)"
+            ),
+            {"digest": digest},
+        )
+        await conn.run_sync(to("0002_schema_v2"))
+        upgraded = (await conn.execute(text("SELECT sha256, object_key, source FROM papers"))).one()
+        await conn.run_sync(to("0001_initial"))
+        downgraded = (await conn.execute(text("SELECT content_hash, file_path FROM papers"))).one()
+
+    assert tuple(upgraded) == (digest, "papers/a.pdf", "upload")
+    assert tuple(downgraded) == (digest, "papers/a.pdf")

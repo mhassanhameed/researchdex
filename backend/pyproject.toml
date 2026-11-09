@@ -15,6 +15,12 @@ dependencies = [
     "structlog>=24.4",
     "prometheus-client>=0.21,<1.0",
     "pgvector>=0.3,<1.0",
+    "argon2-cffi>=23.1,<26",
+    "aioboto3>=15.5.0",
+    "python-multipart>=0.0.33",
+    "httpx>=0.28",
+    "procrastinate==3.10.0",
+    "psycopg[binary]>=3.3.8",
 ]
 
 [dependency-groups]
@@ -29,6 +35,7 @@ dev = [
     "pre-commit>=4.0",
     "pytest-timeout>=2.3",
     "httpx2>=2.14.0",
+    "types-aioboto3>=15.5.0",
 ]
 
 [build-system]
@@ -58,14 +65,47 @@ select = [
     "RUF",      # ruff-specific
     "PTH",      # use pathlib
     "N",        # naming
+    "TID251",   # banned imports: see banned-api below
 ]
 ignore = []
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "scripts", "tests"]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"subprocess".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"pty".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"multiprocessing".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"docker".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.system".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.popen".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.fork".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.forkpty".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.posix_spawn".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.posix_spawnp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execl".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execle".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execlp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execlpe".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execv".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execve".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execvp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.execvpe".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnl".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnle".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnlp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnlpe".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnv".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnve".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnvp".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"os.spawnvpe".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"asyncio.create_subprocess_exec".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"asyncio.create_subprocess_shell".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]  # asserts and fake secrets are fine in tests
+"app/compute/**" = ["TID251"]  # the one place allowed to start processes
+"tests/test_reconciler.py" = ["S101", "S105", "S106", "TID251"]  # kills a real worker
 
 [tool.ruff.format]
 quote-style = "double"

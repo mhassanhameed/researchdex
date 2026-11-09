@@ -1,0 +1,41 @@
+{
+  "$id": "https://researchdex.dev/contracts/0.5.0/study_transition_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One change of a Study's state.",
+  "properties": {
+    "fake": {
+      "title": "Fake",
+      "type": "boolean"
+    },
+    "from_status": {
+      "title": "From Status",
+      "type": "string"
+    },
+    "revision_number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Revision Number"
+    },
+    "to_status": {
+      "title": "To Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from_status",
+    "to_status",
+    "revision_number",
+    "fake"
+  ],
+  "title": "StudyTransitionPayload",
+  "type": "object",
+  "x-schema-version": "0.5.0"
+}

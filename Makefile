@@ -38,21 +38,25 @@ dev: ## Run the API on the host with auto-reload (needs `make up-deps`)
 	$(UV) run uvicorn app.main:create_app --factory --reload --port 8000
 
 .PHONY: up-deps
-up-deps: ## Start only Postgres and Redis (for `make dev` and integration tests)
-	docker compose up -d postgres redis
+up-deps: ## Start Postgres, Redis and SeaweedFS, and create the bucket (for `make dev` and tests)
+	docker compose up -d --wait postgres redis seaweedfs
+	$(UV) run python -m scripts.ensure_bucket
 
 # ---------------------------------------------------------------- database
-.PHONY: migrate migration migrations-check
+.PHONY: migrate migration migrations-check invite
 migrate: ## Apply all migrations to the database in DATABASE_URL (your .env)
 	$(UV) run alembic upgrade head
 
-migration: ## Autogenerate a migration from model changes: make migration m="add x to y"
+migration: ## Autogenerate a migration from model changes: make migration m="add x to y" [rev=0003_name]
 	@test -n "$(m)" || (echo 'usage: make migration m="describe the change"' && exit 1)
-	$(UV) run alembic revision --autogenerate -m "$(m)"
+	$(UV) run alembic revision --autogenerate $(if $(rev),--rev-id $(rev)) -m "$(m)"
 
 migrations-check: ## Fail if the models and the migrations disagree
 	$(UV) run alembic upgrade head
 	$(UV) run alembic check
+
+invite: ## Print a new single-use invite code: make invite [days=7]
+	$(UV) run python -m scripts.invite $(if $(days),--days $(days))
 
 # ---------------------------------------------------------------- quality
 .PHONY: lint format typecheck test test-unit contracts contracts-check check
@@ -67,8 +71,8 @@ format: ## Auto-fix lint issues and format code
 typecheck: ## mypy (strict)
 	$(UV) run mypy
 
-test: ## All backend tests with coverage (integration tests need `make up-deps`)
-	$(UV) run pytest --cov --cov-report=term-missing
+test: ## All backend tests with coverage; fails if services are down (run `make up-deps`)
+	RDX_REQUIRE_INTEGRATION=$${RDX_REQUIRE_INTEGRATION:-1} $(UV) run pytest --cov --cov-report=term-missing
 
 test-unit: ## Only the fast tests that need no Postgres/Redis
 	$(UV) run pytest -m "not integration"
@@ -88,4 +92,25 @@ clean: ## Remove caches and coverage files
 	rm -f $(BACKEND)/.coverage
 
 nuke: ## Stop the stack AND delete its data volumes (asks first)
-	@read -p "Delete all local Postgres/Redis data? [y/N] " ans && [ "$$ans" = y ] && docker compose down -v || echo "aborted"
+	@read -p "Delete all local Postgres/Redis/SeaweedFS data? [y/N] " ans && [ "$$ans" = y ] && docker compose down -v || echo "aborted"
+
+# ---------------------------------------------------------------- frontend
+.PHONY: web-install web-dev web-types web-types-check web-check e2e
+web-install: ## Install frontend dependencies from the lockfile
+	cd frontend && pnpm install --frozen-lockfile
+
+web-dev: ## Run the frontend dev server (proxies /api to the backend)
+	cd frontend && pnpm dev
+
+web-types: ## Regenerate TypeScript API types from the backend OpenAPI schema
+	$(UV) run python -m scripts.export_openapi ../frontend/openapi.json
+	cd frontend && pnpm exec openapi-typescript openapi.json -o src/api/schema.d.ts
+
+web-types-check: web-types ## Fail if the committed API types are stale
+	git diff --exit-code -- frontend/src/api/schema.d.ts
+
+web-check: ## Frontend types, lint, formatting and unit tests
+	cd frontend && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test
+
+e2e: ## Browser tests on Chromium and WebKit at a phone viewport (needs `make up-deps`)
+	@url="$$($(UV) run python -m tests.e2e_setup)" && cd frontend && RDX_E2E_DATABASE_URL="$$url" pnpm exec playwright test

@@ -1,13 +1,5 @@
-"""ORM models for every ResearchDex table (brief, Section 6) plus `event_streams`.
-
-Ownership (who writes the rows):
-    papers, evidence, method_specs, chat_messages, model_calls ......... Yousaf
-    tools, verification_reports, runs ................................... Azaan
-    claims ............................ Yousaf creates, Azaan adds verdicts
-    events, event_streams .................... Hassan's event store (everyone emits)
-
-Hassan owns the schema itself: any change here ships with an Alembic migration in
-the same PR (`make migration m="..."`), and CI fails if models and migrations drift.
+"""ORM models for every ResearchDex table (blueprint §15). Schema changes ship with an
+Alembic migration in the same commit (`make migration m="..."`); CI fails on drift.
 
 Design choices:
 - Status/type columns are TEXT + CHECK constraint, not Postgres ENUM types: adding a
@@ -33,7 +25,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
-    Float,
     ForeignKey,
     Identity,
     Index,
@@ -43,7 +34,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy import text as sql_text  # aliased: `Claim.text` is also a column name
+from sqlalchemy import text as sql_text  # aliased: avoids clashing with column names
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -55,12 +46,24 @@ EMBEDDING_DIM: Final[int] = 384
 
 PAPER_STATUSES: Final = ("uploaded", "ingesting", "ready", "failed")
 EVIDENCE_TYPES: Final = ("text", "equation", "figure", "table", "algorithm")
-TOOL_ROLES: Final = ("primary", "shadow")
-CONFIDENCE_LABELS: Final = ("verified_against_reference", "passes_tests_only", "unverified")
-CLAIM_TYPES: Final = ("mathematical", "behavioural", "large_scale")
-CLAIM_VERDICTS: Final = ("reproduced", "partially_reproduced", "not_reproduced", "not_testable")
-RUN_STATUSES: Final = ("queued", "running", "succeeded", "failed")
-CHAT_ROLES: Final = ("user", "assistant", "system", "tool")
+PAPER_SOURCES: Final = ("upload", "arxiv")
+USER_ROLES: Final = ("user", "admin")
+# Blueprint §9.2 run lifecycle, plus the two ways a run can end early.
+RUN_STATUSES: Final = (
+    "PLANNED", "AWAITING_APPROVAL", "QUEUED", "PREPARING", "RUNNING", "COLLECTING", "DONE",
+    "FAILED", "CANCELLED",
+)  # fmt: skip
+# The allowed transitions between these live in app/studies/states.py (Stage 1, Slice 4).
+STUDY_STATUSES: Final = (
+    "CREATED", "INGESTING", "EXTRACTING", "PLANNING", "GENERATING", "EXECUTING", "COMPARING",
+    "DIAGNOSING", "INFERRING", "REVISING",
+    "AWAITING_INPUT", "AWAITING_APPROVAL", "PAUSED",
+    "CLASSIFIED", "FAILED", "BLOCKED", "CANCELLED",
+)  # fmt: skip
+REVISION_REASONS: Final = ("initial", "inference", "diagnosis", "user", "repair")
+REVISION_STATUSES: Final = ("in_progress", "completed", "failed")
+# Blueprint §5.4 study-level classes.
+CLASSIFICATIONS: Final = ("STRONG", "APPROXIMATE", "PARTIAL", "FAILED", "INCONCLUSIVE", "BLOCKED")
 
 
 def one_of(column: str, values: tuple[str, ...]) -> str:
@@ -69,18 +72,80 @@ def one_of(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({quoted})"
 
 
+# --------------------------------------------------------------------------- accounts
+class User(Base):
+    """An account. `email` is stored lower-cased by app/auth."""
+
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint(one_of("role", USER_ROLES), name="role"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    email: Mapped[str] = mapped_column(Text, unique=True)
+    password_hash: Mapped[str] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(Text, server_default=sql_text("'user'"))
+    created_at: Mapped[datetime] = created_at()
+
+
+class UserSession(Base):
+    """A server-side login. Only the SHA-256 of the cookie token is stored."""
+
+    __tablename__ = "sessions"
+    __table_args__ = (Index("ix_sessions_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    csrf: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at()
+
+
+class Invite(Base):
+    """A single-use registration code. `created_by` is NULL for `make invite` codes."""
+
+    __tablename__ = "invites"
+
+    code: Mapped[str] = mapped_column(Text, primary_key=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    used_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at()
+
+
+class AuditLog(Base):
+    """Append-only record of security-relevant actions; survives deletion of the user."""
+
+    __tablename__ = "audit_log"
+    __table_args__ = (Index("ix_audit_log_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(Text)
+    target: Mapped[str | None] = mapped_column(Text)
+    data: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = created_at()
+
+
 # --------------------------------------------------------------------------- papers
 class Paper(Base):
-    """An uploaded PDF. `content_hash` (SHA-256 of the bytes) makes re-uploads free."""
+    """A PDF in the artifact store. `sha256` (of the bytes) makes re-uploads free."""
 
     __tablename__ = "papers"
-    __table_args__ = (CheckConstraint(one_of("status", PAPER_STATUSES), name="status"),)
+    __table_args__ = (
+        CheckConstraint(one_of("status", PAPER_STATUSES), name="status"),
+        CheckConstraint(one_of("source", PAPER_SOURCES), name="source"),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     title: Mapped[str | None] = mapped_column(Text)
     filename: Mapped[str] = mapped_column(Text)
-    file_path: Mapped[str] = mapped_column(Text)
-    content_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    object_key: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    source: Mapped[str] = mapped_column(Text, server_default=sql_text("'upload'"))
+    arxiv_id: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default=sql_text("'uploaded'"))
     page_count: Mapped[int | None] = mapped_column(Integer)
     error: Mapped[str | None] = mapped_column(Text)
@@ -148,90 +213,89 @@ class MethodSpecRecord(Base):
     created_at: Mapped[datetime] = created_at()
 
 
-# --------------------------------------------------------------------------- tools
-class Tool(Base):
-    """Generated code for a spec. `role` separates the Coder's and the Shadow's versions."""
+# --------------------------------------------------------------------------- studies
+class Study(Base):
+    """One reproduction attempt of a paper by one user; `status` is its reconciler state."""
 
-    __tablename__ = "tools"
+    __tablename__ = "studies"
     __table_args__ = (
-        UniqueConstraint("spec_id", "role", "version"),
-        CheckConstraint(one_of("role", TOOL_ROLES), name="role"),
-        CheckConstraint("version >= 1", name="version_positive"),
+        CheckConstraint(one_of("status", STUDY_STATUSES), name="status"),
+        CheckConstraint("max_revisions >= 1", name="max_revisions_positive"),
+        Index("ix_studies_owner_id_created_at", "owner_id", "created_at"),
+        Index("ix_studies_status_next_step_at", "status", "next_step_at"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    spec_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("method_specs.id", ondelete="CASCADE"))
-    role: Mapped[str] = mapped_column(Text, server_default=sql_text("'primary'"))
-    version: Mapped[int] = mapped_column(Integer)
-    name: Mapped[str] = mapped_column(Text)
-    code: Mapped[str] = mapped_column(Text)
-    parameter_schema: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
-    switches: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
-    trace_schema: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # RESTRICT: a paper is shared between studies through sha256 de-duplication.
+    paper_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("papers.id", ondelete="RESTRICT"))
+    title: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default=sql_text("'CREATED'"))
+    profile: Mapped[dict[str, Any] | None] = mapped_column()
+    budget_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("2"))
+    spent_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
+    # use_alter: studies and revisions reference each other.
+    current_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(
+            "revisions.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_studies_current_revision_id_revisions",
+        )
+    )
+    max_revisions: Mapped[int] = mapped_column(Integer, server_default=sql_text("3"))
+    is_fake: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    next_step_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
 
 
-# --------------------------------------------------------------------------- verification
-class VerificationReport(Base):
-    """A Fidelity Report: per-layer results, the confidence label and a 0..1 score."""
+class Revision(Base):
+    """One pass of the reproduction loop. `parent_id` forms the lineage chain."""
 
-    __tablename__ = "verification_reports"
+    __tablename__ = "revisions"
     __table_args__ = (
-        CheckConstraint(one_of("confidence_label", CONFIDENCE_LABELS), name="confidence_label"),
-        CheckConstraint("score >= 0 AND score <= 1", name="score_range"),
+        UniqueConstraint("study_id", "number"),
+        CheckConstraint("number >= 1", name="number_positive"),
+        CheckConstraint(one_of("reason", REVISION_REASONS), name="reason"),
+        CheckConstraint(one_of("status", REVISION_STATUSES), name="status"),
+        CheckConstraint(
+            f"classification IS NULL OR {one_of('classification', CLASSIFICATIONS)}",
+            name="classification",
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    tool_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tools.id", ondelete="CASCADE"))
-    layers: Mapped[dict[str, Any]] = mapped_column()
-    confidence_label: Mapped[str] = mapped_column(Text)
-    score: Mapped[float] = mapped_column(Float)
-    created_at: Mapped[datetime] = created_at()
-
-
-# --------------------------------------------------------------------------- claims
-class Claim(Base):
-    """A statement the paper makes. The verdict stays NULL until the Claims Lab tests it."""
-
-    __tablename__ = "claims"
-    __table_args__ = (
-        UniqueConstraint("spec_id", "key"),
-        CheckConstraint(one_of("type", CLAIM_TYPES), name="type"),
-        CheckConstraint(f"verdict IS NULL OR {one_of('verdict', CLAIM_VERDICTS)}", name="verdict"),
+    study_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"))
+    number: Mapped[int] = mapped_column(Integer)
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("revisions.id", ondelete="SET NULL")
     )
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    spec_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("method_specs.id", ondelete="CASCADE"))
-    key: Mapped[str] = mapped_column(Text)
-    text: Mapped[str] = mapped_column(Text)
-    type: Mapped[str] = mapped_column(Text)
-    evidence_keys: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
-    verdict: Mapped[str | None] = mapped_column(Text)
-    experiment: Mapped[dict[str, Any] | None] = mapped_column()
-    plot_data: Mapped[dict[str, Any] | None] = mapped_column()
+    reason: Mapped[str] = mapped_column(Text, server_default=sql_text("'initial'"))
+    status: Mapped[str] = mapped_column(Text, server_default=sql_text("'in_progress'"))
+    classification: Mapped[str | None] = mapped_column(Text)
+    reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
     created_at: Mapped[datetime] = created_at()
 
 
 # --------------------------------------------------------------------------- runs
 class Run(Base):
-    """One execution of a tool with specific parameters and input."""
+    """One execution for a Revision. Minimal subset of §15.2; later stages add the rest."""
 
     __tablename__ = "runs"
     __table_args__ = (
         CheckConstraint(one_of("status", RUN_STATUSES), name="status"),
-        Index("ix_runs_tool_id_created_at", "tool_id", "created_at"),
+        Index("ix_runs_revision_id", "revision_id"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    tool_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tools.id", ondelete="CASCADE"))
-    parameters: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
-    input_ref: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(Text, server_default=sql_text("'queued'"))
-    outputs: Mapped[dict[str, Any] | None] = mapped_column()
-    error: Mapped[str | None] = mapped_column(Text)
+    revision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("revisions.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(Text, server_default=sql_text("'PLANNED'"))
+    seed: Mapped[int | None] = mapped_column(BigInteger)
+    fidelity: Mapped[str | None] = mapped_column(Text)
+    config: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at()
 
 
@@ -270,25 +334,6 @@ class EventRecord(Base):
     type: Mapped[str] = mapped_column(Text)
     payload: Mapped[dict[str, Any]] = mapped_column()
     schema_version: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = created_at()
-
-
-# --------------------------------------------------------------------------- chat
-class ChatMessage(Base):
-    """One chat turn. `citations` points at evidence keys/pages the answer relied on."""
-
-    __tablename__ = "chat_messages"
-    __table_args__ = (
-        CheckConstraint(one_of("role", CHAT_ROLES), name="role"),
-        Index("ix_chat_messages_session_id_created_at", "session_id", "created_at"),
-    )
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
-    paper_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("papers.id", ondelete="CASCADE"))
-    role: Mapped[str] = mapped_column(Text)
-    content: Mapped[str] = mapped_column(Text)
-    citations: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
     created_at: Mapped[datetime] = created_at()
 
 

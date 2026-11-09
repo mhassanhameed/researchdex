@@ -1,28 +1,3 @@
-# Review routing. Replace the placeholders with real GitHub usernames on day one.
-# The last matching pattern wins.
+# One developer until the full system works; ownership is redistributed after that.
 
-*                               @HASSAN_GH @YOUSAF_GH @AZAAN_GH
-
-# Platform and frontend
-/docker-compose.yml             @HASSAN_GH
-/infra/                         @HASSAN_GH
-/.github/                       @HASSAN_GH
-/frontend/                      @HASSAN_GH
-/backend/app/core/              @HASSAN_GH
-/backend/app/db/                @HASSAN_GH
-
-# Contracts: the frontend reads every one of them
-/backend/app/contracts/         @HASSAN_GH
-/contracts/                     @HASSAN_GH
-
-# Documents, spec, LLM layer, orchestration
-/backend/app/ingest/            @YOUSAF_GH
-/backend/app/spec/              @YOUSAF_GH
-/library/                       @YOUSAF_GH
-/evaluation/                    @YOUSAF_GH @AZAAN_GH
-
-# Execution and verification
-/backend/app/codegen/           @AZAAN_GH
-/backend/app/verify/            @AZAAN_GH
-/backend/app/sandbox/           @AZAAN_GH
-/backend/app/worlds/            @AZAAN_GH
+*                               @mhassanhameed

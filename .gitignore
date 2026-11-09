@@ -42,3 +42,12 @@ Thumbs.db
 
 # ---- logs
 *.log
+
+
+# frontend
+frontend/node_modules/
+frontend/dist/
+frontend/openapi.json
+frontend/test-results/
+frontend/playwright-report/
+frontend/*.tsbuildinfo

@@ -69,6 +69,20 @@ class EventType(StrEnum):
     CHAT_CITATION = "chat_citation"
     # cost
     COST_UPDATE = "cost_update"
+    # study timeline (blueprint §14)
+    STUDY_TRANSITIONED = "study.transitioned"
+    SPEC_EXTRACTED = "spec.extracted"
+    LEDGER_UPDATED = "ledger.updated"
+    PLAN_CREATED = "plan.created"
+    STUDY_RUN_STARTED = "run.started"
+    STUDY_RUN_METRIC = "run.metric"
+    STUDY_RUN_FINISHED = "run.finished"
+    VERDICT_COMPUTED = "verdict.computed"
+    DIAGNOSIS_HYPOTHESIS = "diagnosis.hypothesis"
+    INFERENCE_ROUND = "inference.round"
+    INFERENCE_DECIDED = "inference.decided"
+    REVISION_CREATED = "revision.created"
+    STUDY_CLASSIFIED = "study.classified"
 
 
 class AgentName(StrEnum):

@@ -18,10 +18,9 @@ Stage 7 = deployment, hardening, evaluation, demo readiness.
 6. Push the branch and open a PR (`gh pr create` or GitHub UI); CI must be green; merge.
 7. `/clear` before the next stage (fresh context; the next stage re-reads the docs).
 
-**Parallel work.** Each person uses their own worktree, e.g.
-`git worktree add ../rdx-compute -b stage/3-compute main`. Until Stage 1 is merged, only
-the Stage 1 owner changes `backend/app/db/models.py`, migrations and shared contracts.
-Others may do "early start" work inside their own new modules (no migrations).
+**One developer, sequential stages.** Hassan builds every stage
+on one branch per stage (`stage/<n>-<short-name>`), and opens and merges each PR
+after CI is green. Ownership is redistributed only after the full system works.
 
 **When something goes wrong.**
 - Tests fail repeatedly on the same issue → stop: "Stop. Explain the root cause with
@@ -37,11 +36,11 @@ Others may do "early start" work inside their own new modules (no migrations).
 **Builds:** reconcile with existing code; schema v2 (users, sessions, invites, papers,
 evidence, studies, revisions + stubs of the rest needed by the fake loop); auth (invite →
 register → login → logout, sessions, CSRF); Study create + PDF upload + arXiv-ID import to
-the artifact store (MinIO via S3 API); Procrastinate + reconciler with **fake steps** that
+the artifact store (SeaweedFS via S3 API); Procrastinate + reconciler with **fake steps** that
 walk a Study through all states and emit typed events; frontend scaffold (Vite, React, TS
 strict, Tailwind, shadcn/ui, TanStack Router/Query, Zustand event reducer), responsive app
 shell, login, Study list, Study page with live timeline; OpenAPI → TS types; compose adds
-`minio` and `worker`; Makefile web targets; ruff `banned-api` for subprocess outside
+`seaweedfs` and `worker`; Makefile web targets; ruff `banned-api` for subprocess outside
 `app/compute`; ADRs 0003–0008.
 **DoD:** `make check` + `make web-check` green; Playwright (Chromium + WebKit iPhone
 viewport): log in → upload PDF → fake loop reaches "classified" live; worker killed
@@ -129,7 +128,7 @@ demo rehearsed from a phone; backup/restore drill passed.
 > Then write the Stage 1 plan as thin vertical slices, in this order unless you find a
 > better dependency order: (1) schema v2 migration (drop tools/verification_reports/
 > claims/chat_messages; add users, sessions, invites, studies, revisions and the minimal
-> columns the fake loop needs) with round-trip test; (2) artifact store interface + MinIO
+> columns the fake loop needs) with round-trip test; (2) artifact store interface + SeaweedFS
 > in compose + upload/arXiv import with size/type checks; (3) auth (argon2id, server-side
 > sessions, HttpOnly SameSite cookies, CSRF, invite codes, `make invite` admin command);
 > (4) Procrastinate worker service + reconciler with fake steps emitting typed events, and

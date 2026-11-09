@@ -36,6 +36,16 @@ class AppError(Exception):
         self.details = details
 
 
+class AuthenticationError(AppError):
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "unauthorized"
+
+
+class CsrfError(AppError):
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "csrf_failed"
+
+
 class NotFoundError(AppError):
     status_code = status.HTTP_404_NOT_FOUND
     code = "not_found"

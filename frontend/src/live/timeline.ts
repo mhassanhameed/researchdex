@@ -1,0 +1,57 @@
+import type { components } from "@/api/schema";
+import type { StudyEvent } from "./eventReducer";
+
+type Transition = components["schemas"]["StudyTransitionPayload"];
+type RevisionCreated = components["schemas"]["RevisionCreatedPayload"];
+type Classified = components["schemas"]["StudyClassifiedPayload"];
+
+export interface TimelineEntry {
+  seq: number;
+  ts: string;
+  label: string;
+  detail: string | null;
+  emphasis: boolean;
+}
+
+export function toTimelineEntry(event: StudyEvent): TimelineEntry {
+  const base = { seq: event.seq, ts: event.ts, emphasis: false, detail: null };
+  const payload: unknown = event.payload;
+  switch (event.type) {
+    case "study.transitioned":
+      return { ...base, label: (payload as Transition).to_status };
+    case "revision.created": {
+      const revision = payload as RevisionCreated;
+      return {
+        ...base,
+        label: `Revision ${revision.number} created`,
+        detail: `reason: ${revision.reason}${revision.fake ? " (simulated)" : ""}`,
+      };
+    }
+    case "study.classified": {
+      const result = payload as Classified;
+      return {
+        ...base,
+        label: result.classification,
+        detail: result.reasons.join("; "),
+        emphasis: true,
+      };
+    }
+    default:
+      return { ...base, label: event.type };
+  }
+}
+
+/** The most recent status in the stream, or null before the first transition. */
+export function latestStatus(events: StudyEvent[]): string | null {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event?.type === "study.transitioned") {
+      return (event.payload as unknown as Transition).to_status;
+    }
+  }
+  return null;
+}
+
+export function isTerminal(status: string | null): boolean {
+  return status !== null && ["CLASSIFIED", "FAILED", "BLOCKED", "CANCELLED"].includes(status);
+}

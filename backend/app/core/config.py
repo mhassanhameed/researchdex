@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Final
 
-from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -21,6 +21,9 @@ class Environment(StrEnum):
     CI = "ci"
     DEMO = "demo"
     PRODUCTION = "production"
+
+
+DEVELOPER_ENVIRONMENTS: Final = frozenset({Environment.LOCAL, Environment.TEST, Environment.CI})
 
 
 class LogFormat(StrEnum):
@@ -64,6 +67,28 @@ class Settings(BaseSettings):
     )
     upload_max_mb: int = Field(default=50, ge=1, le=500)
 
+    # ---- artifact store (S3 API: SeaweedFS locally, R2 in production).
+    # The defaults only match local compose.
+    s3_endpoint_url: str = "http://localhost:9000"
+    s3_access_key: str = "researchdex"
+    s3_secret_key: SecretStr = SecretStr("researchdex-dev-secret")
+    s3_bucket: str = "researchdex"
+    s3_region: str = "us-east-1"
+
+    # ---- arXiv import
+    arxiv_timeout_s: float = Field(default=60.0, gt=0, le=300)
+
+    # ---- fake pipeline and reconciler (Stage 1). Only local, test and ci allow the fake.
+    fake_pipeline_enabled: bool = False
+    fake_step_seconds: float = Field(default=2.0, gt=0, le=3600)
+    reconciler_tick_seconds: int = Field(default=2, ge=1, le=59)
+
+    # ---- sessions
+    session_ttl_hours: int = Field(default=168, ge=1, le=2160)
+    cookie_secure: bool = (
+        False  # off for plain HTTP on a LAN; outside local, test and ci it is always on
+    )
+
     # ---- event streaming
     ws_heartbeat_s: float = Field(default=15.0, gt=0, le=120)
     event_page_size: int = Field(default=500, ge=1, le=1000)
@@ -97,9 +122,19 @@ class Settings(BaseSettings):
         return self.app_env is Environment.PRODUCTION
 
     @property
+    def session_cookie_secure(self) -> bool:
+        return self.cookie_secure or self.app_env not in DEVELOPER_ENVIRONMENTS
+
+    @property
     def dev_endpoints_enabled(self) -> bool:
-        """Developer-only routes (e.g. the fake run) exist everywhere except production."""
-        return not self.is_production
+        """Developer-only routes (e.g. the fake run) exist only on developer machines and CI."""
+        return self.app_env in DEVELOPER_ENVIRONMENTS
+
+    @model_validator(mode="after")
+    def _fake_pipeline_only_for_developers(self) -> Settings:
+        if self.fake_pipeline_enabled and self.app_env not in DEVELOPER_ENVIRONMENTS:
+            raise ValueError("FAKE_PIPELINE_ENABLED is only allowed in local, test and ci")
+        return self
 
 
 @lru_cache(maxsize=1)

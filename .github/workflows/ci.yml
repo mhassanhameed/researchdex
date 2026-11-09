@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "stage/**"]
   pull_request:
 
 # A newer push to the same branch cancels the older, now-irrelevant run.
@@ -75,6 +75,19 @@ jobs:
           uv python install 3.12
           uv sync --frozen
 
+      - name: Start SeaweedFS (S3 API for integration tests)
+        working-directory: .
+        run: |
+          docker run -d --name seaweedfs -p 9000:8333 \
+            -e AWS_ACCESS_KEY_ID=researchdex -e AWS_SECRET_ACCESS_KEY=researchdex-dev-secret \
+            chrislusf/seaweedfs:4.52 server -dir=/data -ip.bind=0.0.0.0 -s3 -s3.port=8333
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:9000/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker logs seaweedfs
+          exit 1
+
       - name: Ruff lint
         run: uv run ruff check --output-format=github .
 
@@ -106,6 +119,64 @@ jobs:
         with:
           name: backend-coverage
           path: backend/coverage.xml
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend (types, lint, tests, API types)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv python install 3.12 && uv --directory backend sync --frozen
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: make web-install
+      - run: make web-check
+      - run: make web-types-check
+
+  e2e-smoke:
+    name: Browser journey (Chromium and WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv python install 3.12 && uv --directory backend sync --frozen
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: make web-install
+      - name: Install browsers and their system libraries
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Start Postgres, Redis and SeaweedFS
+        run: make up-deps
+      - name: Run the browser tests
+        run: make e2e
+      - name: Upload traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: frontend/test-results
           if-no-files-found: ignore
 
   images:
@@ -141,6 +212,11 @@ jobs:
           done
           docker logs api-smoke
           exit 1
+
+      - name: Image fails closed (no developer routes without an explicit APP_ENV)
+        run: |
+          docker run --rm --entrypoint python researchdex-api:ci -c \
+            "from app.core.config import Settings; assert not Settings().dev_endpoints_enabled"
 
       - name: Container runs as non-root
         run: test "$(docker run --rm --entrypoint id researchdex-api:ci -u)" != "0"

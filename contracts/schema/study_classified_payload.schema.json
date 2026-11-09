@@ -1,0 +1,36 @@
+{
+  "$id": "https://researchdex.dev/contracts/0.5.0/study_classified_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "classification": {
+      "title": "Classification",
+      "type": "string"
+    },
+    "fake": {
+      "title": "Fake",
+      "type": "boolean"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "revision_number": {
+      "minimum": 1,
+      "title": "Revision Number",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "classification",
+    "reasons",
+    "revision_number",
+    "fake"
+  ],
+  "title": "StudyClassifiedPayload",
+  "type": "object",
+  "x-schema-version": "0.5.0"
+}
