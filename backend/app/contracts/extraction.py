@@ -4,6 +4,9 @@
 Structured Outputs cannot express, and they are never stored as they are. Code verifies every
 quote and builds the validated models below them.
 
+They use plain strings where a value may be absent, with "" meaning "not given": every nullable
+or union field makes the compiled schema larger, and the API refuses one that is too large.
+
 `ProposedLabel` is deliberately narrower than `ProvenanceLabel`: a model can never claim that a
 value was DERIVED, INFERRED, USER_CONFIRMED or REDUCED.
 """
@@ -89,7 +92,7 @@ class ProposedProfile(Contract):
     paper_class: PaperClass
     compute_class: ComputeClass
     data_availability: DataAvailability
-    code_availability: str | None = Field(description="Official repository URL, or null.")
+    code_availability: str = Field(description="Official repository URL, or empty if none.")
     framework: Framework
     evidence: list[ProposedEvidence]
 
@@ -105,18 +108,18 @@ class ProposedMethodSpec(Contract):
     model: ProposedSpecItem
     objective_fn: ProposedSpecItem
     optimization: ProposedSpecItem
-    initialization: ProposedSpecItem | None
+    initialization: ProposedSpecItem = Field(description="Empty text if the paper is silent.")
     evaluation: ProposedSpecItem
     experiments: list[ProposedSpecItem]
-    environment: ProposedSpecItem | None
+    environment: ProposedSpecItem = Field(description="Empty text if the paper is silent.")
 
 
 class ProposedParameter(Contract):
     path: str = Field(description="Dotted name, for example optimization.learning_rate.")
-    value: ParameterValue = Field(description="Null when the paper does not give a value.")
+    value: str = Field(description="The value as written, or empty if the paper gives none.")
     label: ProposedLabel
     evidence: list[ProposedEvidence] = Field(description="Required for STATED.")
-    default_source: str | None = Field(description="The framework or paper, for DEFAULTED.")
+    default_source: str = Field(description="The framework or paper, for DEFAULTED; else empty.")
     confidence: float = Field(description="From 0 to 1.")
     inferable: bool = Field(description="Could a run constrain this value if it is unknown?")
     alternatives: list[str]
@@ -127,14 +130,14 @@ class ProposedParameter(Contract):
 class ProposedTarget(Contract):
     kind: TargetKind
     description: str
-    metric: str | None
-    split: str | None
-    value: float | None = Field(description="The reported number, for a scalar.")
-    uncertainty: float | None = Field(description="The reported +/- value, if any.")
-    figure_ref: str | None = Field(description="For example Figure 2, for a curve.")
+    metric: str
+    split: str
+    value: str = Field(description="The reported number, for a scalar; else empty.")
+    uncertainty: str = Field(description="The reported +/- value; empty if none.")
+    figure_ref: str = Field(description="For example Figure 2, for a curve; else empty.")
     primary: bool = Field(description="Is this one of the paper's headline claims?")
     testable: bool
-    evidence: list[ProposedEvidence] = Field(min_length=1)
+    evidence: list[ProposedEvidence]
 
 
 class ExtractionProposal(Contract):

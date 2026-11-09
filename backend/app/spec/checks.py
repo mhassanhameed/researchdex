@@ -41,6 +41,25 @@ _NUMBER: Final = re.compile(r"\d+(?:\.\d+)?")
 _DOWNGRADED: Final = "Downgraded from STATED by code: "
 
 
+def parse_value(text: str) -> ParameterValue:
+    """Read a proposed value: "" is absent, then a number or boolean if it is one, else text."""
+    cleaned = text.strip()
+    if not cleaned:
+        return None
+    if cleaned.lower() in {"true", "false"}:
+        return cleaned.lower() == "true"
+    try:
+        number = float(cleaned)
+    except ValueError:
+        return cleaned
+    return number if math.isfinite(number) else cleaned
+
+
+def _parse_number(text: str) -> float | None:
+    value = parse_value(text)
+    return value if isinstance(value, float) else None
+
+
 @dataclass
 class _Checker:
     paper_id: UUID
@@ -96,9 +115,10 @@ class _Checker:
         quotes = self.verify_all(item.evidence, item.path)
         label = ProvenanceLabel(item.label)
         rationale = item.rationale
+        value = parse_value(item.value)
         evidence = quotes
         if label is ProvenanceLabel.STATED:
-            supporting = [q for q in quotes if value_in_quote(item.value, q.quote)]
+            supporting = [q for q in quotes if value_in_quote(value, q.quote)]
             if supporting:
                 evidence = supporting
             else:
@@ -114,7 +134,7 @@ class _Checker:
             rationale = f"Downgraded from DEFAULTED by code: no source given. {rationale}"
         return LedgerEntry(
             path=item.path,
-            value=item.value,
+            value=value,
             label=label,
             evidence_ids=tuple(q.id for q in evidence),
             confidence=min(1.0, max(0.0, item.confidence)),
@@ -134,19 +154,20 @@ class _Checker:
         sigma: dict[str, object] | None = None
         evidence = quotes[0]
         if item.kind is TargetKind.SCALAR:
-            supporting = [q for q in quotes if value_in_quote(item.value, q.quote)]
-            if item.value is None or not supporting:
+            reported = _parse_number(item.value)
+            supporting = [q for q in quotes if value_in_quote(reported, q.quote)]
+            if reported is None or not supporting:
                 return f"{item.description}: the reported value is not in its verified quote"
             evidence = supporting[0]
-            observed = {"value": item.value}
-            sigma = _scalar_uncertainty(item.value, item.uncertainty, evidence.quote)
+            observed = {"value": reported}
+            sigma = _scalar_uncertainty(reported, _parse_number(item.uncertainty), evidence.quote)
         elif item.kind is TargetKind.CURVE:
-            observed = {"figure_ref": item.figure_ref}
+            observed = {"figure_ref": item.figure_ref or None}
         return ExtractedTarget(
             kind=item.kind,
             description=item.description,
-            metric=item.metric,
-            split=item.split,
+            metric=item.metric or None,
+            split=item.split or None,
             observed=observed,  # type: ignore[arg-type]
             sigma=sigma,  # type: ignore[arg-type]
             primary=item.primary and testable,
@@ -237,10 +258,6 @@ def check_proposal(
 ) -> CheckedExtraction:
     checker = _Checker(paper_id, pages)
     proposed = proposal.method_spec
-    optional = {
-        "initialization": proposed.initialization,
-        "environment": proposed.environment,
-    }
     spec = MethodSpec(
         objective=checker.spec_item(proposed.objective, "spec.objective"),
         datasets=tuple(checker.spec_item(item, "spec.datasets") for item in proposed.datasets),
@@ -248,8 +265,8 @@ def check_proposal(
         objective_fn=checker.spec_item(proposed.objective_fn, "spec.objective_fn"),
         optimization=checker.spec_item(proposed.optimization, "spec.optimization"),
         initialization=(
-            checker.spec_item(optional["initialization"], "spec.initialization")
-            if optional["initialization"]
+            checker.spec_item(proposed.initialization, "spec.initialization")
+            if proposed.initialization.text
             else None
         ),
         evaluation=checker.spec_item(proposed.evaluation, "spec.evaluation"),
@@ -257,8 +274,8 @@ def check_proposal(
             checker.spec_item(item, "spec.experiments") for item in proposed.experiments
         ),
         environment=(
-            checker.spec_item(optional["environment"], "spec.environment")
-            if optional["environment"]
+            checker.spec_item(proposed.environment, "spec.environment")
+            if proposed.environment.text
             else None
         ),
     )
@@ -273,7 +290,7 @@ def check_proposal(
         paper_class=proposal.profile.paper_class,
         compute_class=proposal.profile.compute_class,
         data_availability=data_availability,
-        code_availability=proposal.profile.code_availability,
+        code_availability=proposal.profile.code_availability or None,
         framework=proposal.profile.framework,
         evidence_ids=tuple(q.id for q in profile_quotes),
     )

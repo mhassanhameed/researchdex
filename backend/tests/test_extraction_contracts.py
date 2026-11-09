@@ -14,10 +14,10 @@ from app.db.models import PROVENANCE_LABELS
 def _proposed(label: str) -> dict[str, Any]:
     return {
         "path": "optimization.learning_rate",
-        "value": None,
+        "value": "",
         "label": label,
         "evidence": [],
-        "default_source": None,
+        "default_source": "",
         "confidence": 0.5,
         "inferable": True,
         "alternatives": [],

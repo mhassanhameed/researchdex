@@ -30,12 +30,14 @@ Parameter labels:
 - STATED: the paper gives this exact value for the experiments it reports, and the value appears
   inside the quote.
 - DEFAULTED: not in the paper, but a framework default or established convention. Name the source.
-- ASSUMED: anything else. If the paper does not give a value, set value to null, use ASSUMED and
+- ASSUMED: anything else. If the paper does not give a value, leave value empty, use ASSUMED and
   say so in the rationale.
 
 A value offered as a general recommendation, or a range searched over, is not STATED as the value
 used in an experiment. If a paper says hyperparameters were tuned or searched without giving the
-result, the value is null and ASSUMED, with inferable true.
+result, the value is empty and ASSUMED, with inferable true.
+
+Write values plainly, for example 0.001, 64 or Adam. Use an empty string for anything not given.
 
 Name parameters as dotted paths, for example: optimization.learning_rate, optimization.batch_size,
 optimization.epochs, optimization.optimizer, model.hidden_units, dataset.train_size,
@@ -85,8 +87,9 @@ def _total_quotes(proposal: ExtractionProposal) -> int:
         spec.optimization,
         spec.evaluation,
         *spec.experiments,
+        spec.initialization,
+        spec.environment,
     ]
-    items += [item for item in (spec.initialization, spec.environment) if item is not None]
     return (
         sum(len(item.evidence) for item in items)
         + sum(len(parameter.evidence) for parameter in proposal.parameters)

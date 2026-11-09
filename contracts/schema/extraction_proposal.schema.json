@@ -57,22 +57,6 @@
       "title": "PaperClass",
       "type": "string"
     },
-    "ParameterValue": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "number"
-        },
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "ProposedEvidence": {
       "additionalProperties": false,
       "properties": {
@@ -113,14 +97,8 @@
           "type": "array"
         },
         "environment": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ProposedSpecItem"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/ProposedSpecItem",
+          "description": "Empty text if the paper is silent."
         },
         "evaluation": {
           "$ref": "#/$defs/ProposedSpecItem"
@@ -133,14 +111,8 @@
           "type": "array"
         },
         "initialization": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ProposedSpecItem"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/ProposedSpecItem",
+          "description": "Empty text if the paper is silent."
         },
         "model": {
           "$ref": "#/$defs/ProposedSpecItem"
@@ -185,16 +157,9 @@
           "type": "number"
         },
         "default_source": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The framework or paper, for DEFAULTED.",
-          "title": "Default Source"
+          "description": "The framework or paper, for DEFAULTED; else empty.",
+          "title": "Default Source",
+          "type": "string"
         },
         "evidence": {
           "description": "Required for STATED.",
@@ -225,8 +190,9 @@
           "type": "string"
         },
         "value": {
-          "$ref": "#/$defs/ParameterValue",
-          "description": "Null when the paper does not give a value."
+          "description": "The value as written, or empty if the paper gives none.",
+          "title": "Value",
+          "type": "string"
         }
       },
       "required": [
@@ -248,16 +214,9 @@
       "additionalProperties": false,
       "properties": {
         "code_availability": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Official repository URL, or null.",
-          "title": "Code Availability"
+          "description": "Official repository URL, or empty if none.",
+          "title": "Code Availability",
+          "type": "string"
         },
         "compute_class": {
           "$ref": "#/$defs/ComputeClass"
@@ -323,35 +282,20 @@
           "items": {
             "$ref": "#/$defs/ProposedEvidence"
           },
-          "minItems": 1,
           "title": "Evidence",
           "type": "array"
         },
         "figure_ref": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "For example Figure 2, for a curve.",
-          "title": "Figure Ref"
+          "description": "For example Figure 2, for a curve; else empty.",
+          "title": "Figure Ref",
+          "type": "string"
         },
         "kind": {
           "$ref": "#/$defs/TargetKind"
         },
         "metric": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Metric"
+          "title": "Metric",
+          "type": "string"
         },
         "primary": {
           "description": "Is this one of the paper's headline claims?",
@@ -359,43 +303,22 @@
           "type": "boolean"
         },
         "split": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Split"
+          "title": "Split",
+          "type": "string"
         },
         "testable": {
           "title": "Testable",
           "type": "boolean"
         },
         "uncertainty": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The reported +/- value, if any.",
-          "title": "Uncertainty"
+          "description": "The reported +/- value; empty if none.",
+          "title": "Uncertainty",
+          "type": "string"
         },
         "value": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The reported number, for a scalar.",
-          "title": "Value"
+          "description": "The reported number, for a scalar; else empty.",
+          "title": "Value",
+          "type": "string"
         }
       },
       "required": [

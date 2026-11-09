@@ -10,6 +10,7 @@ from uuid import UUID
 import pytest
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import LlmModeName
@@ -118,6 +119,21 @@ async def test_a_live_call_is_costed_logged_and_recorded_without_the_pdf(
     assert SpendLog(tmp_path / "spend.jsonl").cumulative() == Decimal("0.012450")
     recording = next((tmp_path / "llm").glob("*.json")).read_text()
     assert "secret-bytes" not in recording
+
+
+async def test_a_paid_answer_survives_a_failed_database_write(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    client = FakeClient()
+    no_such_paper = UUID("00000000-0000-0000-0000-00000000dead")
+
+    with pytest.raises(IntegrityError):
+        await _gateway(sessions, tmp_path, client).call(_request(paper_id=no_such_paper))
+
+    replay = _gateway(sessions, tmp_path, client, mode=LlmModeName.REPLAY)
+    result = await replay.call(_request())
+    assert result.output.value == 7
+    assert client.parse_calls == 1
 
 
 async def test_a_repeat_is_served_from_the_cache_and_labelled_as_reused(

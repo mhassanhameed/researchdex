@@ -98,7 +98,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
   STATED with a failed quote, or whose value is absent from the quote, → ASSUMED with a rationale.
   Targets without verified evidence are dropped and counted. Retry with error feedback ×2.
   Registry and unit checks; conflicting quotes flagged.
-- [ ] **8. Recordings** (first real spend, CC1 only, then the rest): compare to answer keys, print
+- [x] **8. Recordings** (first real spend, CC1 only, then the rest): compare to answer keys, print
   cumulative spend, commit to `backend/tests/recordings/llm/`. **If CC1's measured cost is more than
   2× the ~$0.12 estimate (over $0.24), stop and report before recording anything else.**
 - [ ] **9. Real pipeline.** `FAKE_PIPELINE_ENABLED=false` runs real steps; failures → `FAILED` with a

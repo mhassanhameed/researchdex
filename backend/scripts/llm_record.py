@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import sys
 from decimal import Decimal
@@ -15,13 +16,15 @@ from pathlib import Path
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
 from app.contracts.extraction import CheckedExtraction, ProvenanceLabel
 from app.core.config import LlmModeName, Settings, get_settings
 from app.core.llm.gateway import build_gateway
 from app.core.llm.recordings import SpendLog
+from app.db.models import Paper
 from app.db.session import create_engine, create_session_factory
 from app.ingest.arxiv import ArxivFetcher, create_arxiv_http_client
 from app.spec.extractor import extract
@@ -30,8 +33,6 @@ ROOT: Final = Path(__file__).resolve().parents[2]
 SYNTH: Final = ROOT / "eval" / "synthpapers" / "out"
 CACHE: Final = ROOT / "library" / "cache"  # git-ignored: arXiv PDFs are not committed
 ARXIV_CASES: Final = {"cc3_adam": "1412.6980"}
-# A fixed id, so the same answer is recorded however often this script runs.
-PAPER_ID: Final = "00000000-0000-0000-0000-00000000cafe"
 
 
 def say(text: str) -> None:
@@ -80,13 +81,27 @@ def summarise(case: str, checked: CheckedExtraction) -> None:
         say(f"answer key hidden: {key['hidden']}; stated: {key['stated']}")
 
 
-async def run(case: str, settings: Settings, engine: AsyncEngine) -> None:
+async def _paper_row(sessions: async_sessionmaker[AsyncSession], case: str, pdf: bytes) -> UUID:
+    """The cost ledger links to a paper, so a recording needs a real row."""
+    digest = hashlib.sha256(pdf).hexdigest()
+    async with sessions.begin() as session:
+        paper = await session.scalar(select(Paper).where(Paper.sha256 == digest))
+        if paper is None:
+            paper = Paper(filename=f"{case}.pdf", object_key=f"recording/{digest}", sha256=digest)
+            session.add(paper)
+            await session.flush()
+        return paper.id
+
+
+async def run(case: str, retries: int, settings: Settings, engine: AsyncEngine) -> None:
     log = SpendLog(settings.llm_spend_log)
     before: Decimal = log.cumulative()
     pdf = await load_pdf(case, settings)
     paper = await parse_pdf_isolated(pdf, ParserLimits(max_pages=settings.pdf_max_pages))
-    gateway = build_gateway(settings, create_session_factory(engine))
-    checked, result = await extract(gateway, pdf, paper, paper_id=UUID(PAPER_ID))
+    sessions = create_session_factory(engine)
+    gateway = build_gateway(settings, sessions)
+    paper_id = await _paper_row(sessions, case, pdf)
+    checked, result = await extract(gateway, pdf, paper, paper_id=paper_id, max_retries=retries)
     say(f"case: {case}, pages: {paper.page_count}, model: {result.model}, reused: {result.reused}")
     say(f"last call usage: {result.usage}")
     summarise(case, checked)
@@ -98,13 +113,14 @@ async def run(case: str, settings: Settings, engine: AsyncEngine) -> None:
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("case")
-    case = parser.parse_args().case
+    parser.add_argument("--retries", type=int, default=0, help="each retry is another paid call")
+    arguments = parser.parse_args()
     settings = get_settings()
     if settings.llm_mode is not LlmModeName.LIVE or settings.anthropic_api_key is None:
         raise SystemExit("needs LLM_MODE=live and ANTHROPIC_API_KEY")
     engine = create_engine(settings)
     try:
-        await run(case, settings, engine)
+        await run(arguments.case, arguments.retries, settings, engine)
     finally:
         await engine.dispose()
 

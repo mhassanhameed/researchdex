@@ -279,6 +279,18 @@ class LlmGateway:
             cost=response.usage.cost_usd,
         )
         failure = _failure_of(response)
+        if failure is None:
+            # Before the database write: an answer that was paid for must survive its failure.
+            self._recordings.save(
+                Recording(
+                    request_hash=key,
+                    purpose=request.purpose,
+                    model=request.model,
+                    recorded_at=now.isoformat(),
+                    usage=response.usage,
+                    output=response.output,
+                )
+            )
         async with self._sessions.begin() as session:
             session.add(
                 _call_row(
@@ -294,16 +306,6 @@ class LlmGateway:
         if failure is not None:
             raise failure
         output = _validated(request.schema, response.output)
-        self._recordings.save(
-            Recording(
-                request_hash=key,
-                purpose=request.purpose,
-                model=request.model,
-                recorded_at=now.isoformat(),
-                usage=response.usage,
-                output=response.output,
-            )
-        )
         return LlmResult(output, response.usage, request.model, key, False, now)
 
 
