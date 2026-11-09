@@ -10,11 +10,11 @@ Hassan is the only developer: one branch per stage, Hassan merges after green CI
 **State inspected:** `stage/1-foundation` at `6330f62` (= `main`), clean tree.
 
 ## Goal and DoD (from `docs/STAGES.md`, blueprint §25)
-- [ ] `make check` + `make web-check` green (lint, types, unit, integration, migration round-trip)
-- [ ] Playwright on Chromium + WebKit iPhone viewport: log in → upload PDF → fake loop reaches "classified" live
-- [ ] Worker killed mid-study and restarted → study completes
-- [ ] Migration round-trip passes
-- [ ] Committed; stage report written
+- [x] `make check` + `make web-check` green (lint, types, unit, integration, migration round-trip)
+- [x] Playwright on Chromium + WebKit iPhone viewport: log in → upload PDF → fake loop reaches "classified" live
+- [x] Worker killed mid-study and restarted → study completes
+- [x] Migration round-trip passes
+- [x] Committed; stage report written (`stage-1-report.md`)
 
 ## Gates before any code
 1. **Blueprint v2.1** is produced in Slice 0 from v2.0 using Hassan's exact edits; no file is copied in.
