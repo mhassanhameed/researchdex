@@ -79,7 +79,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
   a worker crash. Tests: hostile, oversized and malformed PDFs fail cleanly; the child cannot see the
   parent's secrets. Hypothesis tests on the parser. ADR 0010 notes the runner moves into the
   network-less sandbox in Stage 3.
-- [ ] **3. Quote verification** `app/ingest/verify.py`: normalise ligatures, hyphenation, whitespace;
+- [x] **3. Quote verification** `app/ingest/verify.py`: normalise ligatures, hyphenation, whitespace;
   `rapidfuzz` alignment on the cited page only; threshold plus an **exact digit guard** (0.001 must
   never match 0.01); bbox from the span map. Property tests.
 - [ ] **4. LLM gateway** `app/core/llm/`: routing, `messages.parse`, PDF `cache_control`, request-hash
