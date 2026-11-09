@@ -1,0 +1,47 @@
+{
+  "$id": "https://researchdex.dev/contracts/0.5.0/revision_created_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "fake": {
+      "title": "Fake",
+      "type": "boolean"
+    },
+    "number": {
+      "minimum": 1,
+      "title": "Number",
+      "type": "integer"
+    },
+    "parent_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Id"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "revision_id": {
+      "format": "uuid",
+      "title": "Revision Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "revision_id",
+    "number",
+    "reason",
+    "fake"
+  ],
+  "title": "RevisionCreatedPayload",
+  "type": "object",
+  "x-schema-version": "0.5.0"
+}

@@ -28,6 +28,8 @@ pytestmark = pytest.mark.integration
 EXPECTED_TABLES = {
     "users", "sessions", "invites", "audit_log", "papers", "evidence", "method_specs",
     "studies", "revisions", "runs", "events", "event_streams", "model_calls",
+    "procrastinate_jobs", "procrastinate_workers", "procrastinate_events",
+    "procrastinate_periodic_defers",
 }  # fmt: skip
 
 
@@ -57,8 +59,14 @@ def _tables(conn: Connection) -> set[str]:
     return set(inspect(conn).get_table_names())
 
 
+def _include_name(name: str | None, type_: str, _parents: Any) -> bool:
+    return not (type_ == "table" and name is not None and name.startswith("procrastinate_"))
+
+
 def _model_vs_db_diff(conn: Connection) -> list[Any]:
-    context = MigrationContext.configure(conn, opts={"compare_type": True})
+    # The same filter as migrations/env.py: Procrastinate's tables are not in our models.
+    opts = {"compare_type": True, "include_name": _include_name}
+    context = MigrationContext.configure(conn, opts=opts)
     return list(compare_metadata(context, Base.metadata))
 
 

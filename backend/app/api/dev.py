@@ -1,5 +1,5 @@
 """Developer-only endpoints. Mounted only when `settings.dev_endpoints_enabled`
-(every environment except production), so they can never reach the demo build.
+(local, test and CI only), so they can never reach the demo or production builds.
 
     POST /api/v1/dev/fake-runs   {"speed": 1.0}   → 202 {run_id, paper_id, events_path, steps}
 

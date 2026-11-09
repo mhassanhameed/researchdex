@@ -19,6 +19,7 @@ After COMMIT the event is published to Redis (best effort, see bus.py).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Final
 from uuid import UUID
 
@@ -71,13 +72,26 @@ class EventStore:
     async def append(self, event: EventIn) -> Event:
         """Store one event (assigning its seq), then announce it on the bus."""
         async with self._session_factory.begin() as session:
-            seq = await self._next_seq(session, event.run_id)
-            stored = Event.from_input(event, seq=seq)
-            session.add(_to_record(stored))
+            stored = await self.append_in_session(session, event)
         # Committed: the event is durable. Only now tell listeners about it.
-        EVENTS_APPENDED_TOTAL.labels(stored.type.value).inc()
-        await self._bus.publish(stored)
+        await self.publish_committed([stored])
         return stored
+
+    async def append_in_session(self, session: AsyncSession, event: EventIn) -> Event:
+        """Store one event in the caller's transaction, so it commits with a state change.
+
+        The caller must call `publish_committed` after its commit, and never before.
+        """
+        seq = await self._next_seq(session, event.run_id)
+        stored = Event.from_input(event, seq=seq)
+        session.add(_to_record(stored))
+        return stored
+
+    async def publish_committed(self, events: Sequence[Event]) -> None:
+        """Announce events that are already committed. Lost publishes are healed on read."""
+        for stored in events:
+            EVENTS_APPENDED_TOTAL.labels(stored.type.value).inc()
+            await self._bus.publish(stored)
 
     async def read(self, run_id: UUID, *, after_seq: int = 0, limit: int = 500) -> list[Event]:
         """Events of one run with seq > after_seq, oldest first, at most `limit`."""

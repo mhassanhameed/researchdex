@@ -7,7 +7,7 @@ import io
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Final
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -297,3 +297,26 @@ async def test_arxiv_import_needs_csrf(
 ) -> None:
     response = await integration_client.post(ARXIV, json={"arxiv_id": "1412.6980"})
     assert response.status_code == 403
+
+
+async def test_upload_starts_the_simulated_pipeline_only_when_enabled(
+    integration_app: FastAPI,
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    sessions: async_sessionmaker[AsyncSession],
+    store: InMemoryArtifactStore,
+    integration_settings: Settings,
+) -> None:
+    off = (await _upload(integration_client, csrf, filename="off.pdf")).json()
+    assert off["is_fake"] is False
+
+    integration_app.state.settings = integration_settings.model_copy(
+        update={"fake_pipeline_enabled": True}
+    )
+    on = (await _upload(integration_client, csrf, filename="on.pdf")).json()
+    assert on["is_fake"] is True
+    async with sessions() as session:
+        study = await session.get(Study, UUID(on["id"]))
+    assert study is not None
+    assert study.max_revisions == 2
+    assert study.next_step_at is not None

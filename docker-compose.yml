@@ -134,6 +134,19 @@ services:
       redis:
         condition: service_healthy
 
+  worker:
+    <<: *backend
+    # Runs the reconciler tick. Restarted after a crash; state lives in Postgres.
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
 volumes:
   postgres-data:
   redis-data:

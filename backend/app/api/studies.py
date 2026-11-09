@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Annotated, Any, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Depends, Query, Request, WebSocket, status
 from starlette.datastructures import FormData, UploadFile
 from starlette.types import Message
 
 from app.api.deps import (
+    SESSION_COOKIE,
     AppSettings,
     Arxiv,
     CsrfProtectedUser,
@@ -17,8 +18,12 @@ from app.api.deps import (
     DbSession,
     Store,
 )
+from app.api.event_stream import serve_event_stream
+from app.auth import service as auth_service
+from app.contracts.stream import EventPage
 from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut
-from app.core.errors import AppError, PayloadTooLargeError
+from app.core.errors import AppError, NotFoundError, PayloadTooLargeError
+from app.core.events import EventStore, get_event_store
 from app.db.models import Study
 from app.studies import service
 from app.studies.service import PdfSource
@@ -109,6 +114,7 @@ async def upload_study(
             source=PdfSource(filename=upload.filename or "paper.pdf"),
             title=title if isinstance(title, str) else None,
             max_bytes=max_bytes,
+            fake_pipeline=settings.fake_pipeline_enabled,
         )
     finally:
         await form.close()
@@ -138,6 +144,7 @@ async def import_arxiv(
             ),
             title=body.title or f"arXiv:{body.arxiv_id}",
             max_bytes=max_bytes,
+            fake_pipeline=settings.fake_pipeline_enabled,
         )
     return _out(study)
 
@@ -151,3 +158,47 @@ async def list_studies(principal: CurrentUser, session: DbSession) -> StudyList:
 @router.get("/{study_id}", response_model=StudyOut)
 async def get_study(study_id: UUID, principal: CurrentUser, session: DbSession) -> StudyOut:
     return _out(await service.get_study(session, owner_id=principal.user_id, study_id=study_id))
+
+
+AfterSeq = Annotated[int, Query(ge=0, description="Return events with seq greater than this.")]
+
+
+@router.get("/{study_id}/events", response_model=EventPage)
+async def list_study_events(
+    study_id: UUID,
+    principal: CurrentUser,
+    session: DbSession,
+    events: Annotated[EventStore, Depends(get_event_store)],
+    after_seq: AfterSeq = 0,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 500,
+) -> EventPage:
+    await service.get_study(session, owner_id=principal.user_id, study_id=study_id)
+    # One extra row: if it exists, there is another page.
+    found = await events.read(study_id, after_seq=after_seq, limit=limit + 1)
+    page = found[:limit]
+    return EventPage(
+        events=page,
+        last_seq=page[-1].seq if page else after_seq,
+        has_more=len(found) > limit,
+    )
+
+
+@router.websocket("/{study_id}/events")
+async def stream_study_events(
+    websocket: WebSocket, study_id: UUID, after_seq: AfterSeq = 0
+) -> None:
+    async def is_owner() -> bool:
+        token = websocket.cookies.get(SESSION_COOKIE)
+        if not token:
+            return False
+        async with websocket.app.state.session_factory() as session:
+            principal = await auth_service.resolve_session(session, token)
+            if principal is None:
+                return False
+            try:
+                await service.get_study(session, owner_id=principal.user_id, study_id=study_id)
+            except NotFoundError:
+                return False
+        return True
+
+    await serve_event_stream(websocket, study_id, after_seq=after_seq, authorize=is_owner)

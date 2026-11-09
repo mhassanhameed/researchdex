@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import unicodedata
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import BinaryIO, Final
 from uuid import UUID
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.artifacts import ArtifactStore
 from app.core.errors import NotFoundError, PayloadTooLargeError, UnsupportedMediaError
 from app.db.models import AuditLog, Paper, Study
+from app.studies.fake_steps import FAKE_MAX_REVISIONS
 
 PDF_MAGIC: Final = b"%PDF-"
 MAX_TITLE_LENGTH: Final = 300
@@ -89,6 +91,7 @@ async def create_study(
     source: PdfSource,
     title: str | None,
     max_bytes: int,
+    fake_pipeline: bool = False,
 ) -> Study:
     sha256 = await asyncio.to_thread(_inspect, file, max_bytes=max_bytes)
     # The object goes first, so a Paper row never points at a missing object. Keys are
@@ -104,6 +107,10 @@ async def create_study(
         paper_id=paper_id,
         title=clean_text(title or "", limit=MAX_TITLE_LENGTH) or fallback or "Untitled study",
     )
+    if fake_pipeline:
+        study.is_fake = True
+        study.max_revisions = FAKE_MAX_REVISIONS
+        study.next_step_at = datetime.now(UTC)
     session.add(study)
     await session.flush()
     session.add(

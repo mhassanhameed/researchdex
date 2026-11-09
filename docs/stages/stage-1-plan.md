@@ -126,13 +126,13 @@ Each: tests first → implement → narrow tests → `make test-unit` (+ integra
 ## Checkpoints
 After Slices 2, 4 and 6: update this plan's checklist with status and next steps, commit, and tell Hassan so he can `/clear` before continuing. Then wait for him to resume.
 
-- [x] Slice 0 (`683ed57`) · [x] 1 (`b2678c1`) · [x] 2 (checkpoint) · [x] 3 · [ ] 4 (checkpoint) · [ ] 5 (Node gate) · [ ] 6 (checkpoint) · [ ] 7 · [ ] 8 · [ ] 9
+- [x] Slice 0 (`683ed57`) · [x] 1 (`b2678c1`) · [x] 2 (checkpoint) · [x] 3 · [x] 4 · [ ] 5 (Node gate) · [ ] 6 (checkpoint) · [ ] 7 · [ ] 8 · [ ] 9
 
 ### Status at checkpoint 1 (after Slice 2, 9 Nov)
 - Baseline before any change: `make check` green, 80 passed, 0 skipped, with integration tests required.
 - Added on request: test database URL derived from app settings, `make test`/`make check` fail if services are down (`6e8441e`).
 - Now: `make check` green, **110 passed, 0 skipped**, 94% coverage. `make migrations-check` clean. Real flow run: invite → register 201 → me 200 → logout without CSRF 403 → logout 204 → me 401.
-- Changes from the plan: `SCHEMA_VERSION` went to 0.3.0 in Slice 2 for the auth contracts, so Slice 4 bumps to 0.4.0. `papers.content_hash`/`file_path` renamed to `sha256`/`object_key` rather than adding columns.
+- Changes from the plan: `SCHEMA_VERSION` went to 0.3.0 in Slice 2 for the auth contracts, so Slice 4 bumped to 0.5.0 after Slice 3 took 0.4.0. `papers.content_hash`/`file_path` renamed to `sha256`/`object_key` rather than adding columns.
 
 Slices 3 onward run without stopping at checkpoints, on Hassan's instruction of 9 Nov.
 

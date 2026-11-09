@@ -14,13 +14,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api import auth, events, health, studies
+from app.api import auth, health, studies
 
 API_V1_PREFIX = "/api/v1"
 
 api_v1 = APIRouter(prefix=API_V1_PREFIX)
 api_v1.include_router(auth.router)
-api_v1.include_router(events.router)
 api_v1.include_router(studies.router)
 
 root_router = APIRouter()

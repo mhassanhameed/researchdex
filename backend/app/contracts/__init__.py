@@ -20,12 +20,20 @@ from app.contracts.stream import (
     StreamEvent,
     StreamMessage,
 )
+from app.contracts.studies import (
+    RevisionCreatedPayload,
+    StudyClassifiedPayload,
+    StudyTransitionPayload,
+)
 
 CONTRACT_MODELS: Final[dict[str, type[BaseModel]]] = {
     "event": Event,
     "event_in": EventIn,
     "event_page": EventPage,
     "stream_message": StreamMessage,
+    "revision_created_payload": RevisionCreatedPayload,
+    "study_classified_payload": StudyClassifiedPayload,
+    "study_transition_payload": StudyTransitionPayload,
 }
 
 __all__ = [
@@ -39,6 +47,9 @@ __all__ = [
     "EventType",
     "Heartbeat",
     "ReplayComplete",
+    "RevisionCreatedPayload",
     "StreamEvent",
     "StreamMessage",
+    "StudyClassifiedPayload",
+    "StudyTransitionPayload",
 ]

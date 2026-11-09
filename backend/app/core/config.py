@@ -11,7 +11,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     # ---- arXiv import
     arxiv_timeout_s: float = Field(default=60.0, gt=0, le=300)
 
+    # ---- fake pipeline and reconciler (Stage 1). Production refuses the fake pipeline.
+    fake_pipeline_enabled: bool = False
+    fake_step_seconds: float = Field(default=2.0, gt=0, le=3600)
+    reconciler_tick_seconds: int = Field(default=2, ge=1, le=59)
+
     # ---- sessions
     session_ttl_hours: int = Field(default=168, ge=1, le=2160)
     cookie_secure: bool = False  # off for plain HTTP on a LAN; production always forces it on
@@ -117,8 +122,14 @@ class Settings(BaseSettings):
 
     @property
     def dev_endpoints_enabled(self) -> bool:
-        """Developer-only routes (e.g. the fake run) exist everywhere except production."""
-        return not self.is_production
+        """Developer-only routes (e.g. the fake run) exist only on developer machines and CI."""
+        return self.app_env in {Environment.LOCAL, Environment.TEST, Environment.CI}
+
+    @model_validator(mode="after")
+    def _no_fake_pipeline_in_production(self) -> Settings:
+        if self.is_production and self.fake_pipeline_enabled:
+            raise ValueError("FAKE_PIPELINE_ENABLED must be false in production")
+        return self
 
 
 @lru_cache(maxsize=1)

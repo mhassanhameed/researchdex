@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import dev
+from app.api import dev, events
 from app.api.router import API_V1_PREFIX, root_router
 from app.core.artifacts import S3ArtifactStore
 from app.core.config import Settings, get_settings
@@ -102,4 +102,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(root_router)
     if settings.dev_endpoints_enabled:
         app.include_router(dev.router, prefix=API_V1_PREFIX)
+        app.include_router(events.router, prefix=API_V1_PREFIX)
     return app

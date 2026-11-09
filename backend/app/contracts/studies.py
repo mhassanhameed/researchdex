@@ -45,3 +45,27 @@ class StudyOut(Contract):
 
 class StudyList(Contract):
     studies: list[StudyOut]
+
+
+class StudyTransitionPayload(Contract):
+    """One change of a Study's state."""
+
+    from_status: str
+    to_status: str
+    revision_number: int | None = None
+    fake: bool
+
+
+class RevisionCreatedPayload(Contract):
+    revision_id: UUID
+    number: int = Field(ge=1)
+    parent_id: UUID | None = None
+    reason: str
+    fake: bool
+
+
+class StudyClassifiedPayload(Contract):
+    classification: str
+    reasons: list[str]
+    revision_number: int = Field(ge=1)
+    fake: bool
