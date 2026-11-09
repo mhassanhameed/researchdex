@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -59,3 +59,34 @@ class ParsedPaper(Contract):
     parse_version: str
     page_count: int = Field(ge=1)
     pages: list[ParsedPage] = Field(min_length=1)
+
+
+class AxisCalibration(Contract):
+    """How page coordinates map to data, as checked against the tick labels."""
+
+    scale: Literal["linear", "log"]
+    ticks: int = Field(ge=2)
+    residual: float = Field(ge=0, description="RMS misfit of the ticks, in axis units.")
+
+
+class DigitisedSeries(Contract):
+    label: str | None = Field(description="Read from the legend; a person must confirm it.")
+    xs: list[float]
+    ys: list[float]
+    sigma: list[float] = Field(description="Per-point y uncertainty from axis calibration.")
+    method: Literal["vector_paths"] = "vector_paths"
+
+
+class DigitisedFigure(Contract):
+    page: int = Field(ge=1)
+    bbox: BBox
+    reference: str | None = Field(description="For example Figure 2, from the caption below.")
+    x_axis: AxisCalibration
+    y_axis: AxisCalibration
+    series: list[DigitisedSeries] = Field(min_length=1)
+
+
+class TableNumber(Contract):
+    row: str
+    column: str
+    value: float

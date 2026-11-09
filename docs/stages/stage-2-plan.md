@@ -90,7 +90,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
   CC1, CC2, CC5 (fabricated result; structural mismatch), grounding variant (one stated value
   edited). Exact `answer_key.json`; hidden values appear only there, and a test asserts that.
   **Early risk check:** `get_drawings` must see vector paths through embedded XObjects.
-- [ ] **6. Digitiser + tables** `app/ingest/figures.py`: paths → series by colour and style, axis
+- [x] **6. Digitiser + tables** `app/ingest/figures.py`: paths → series by colour and style, axis
   calibration from tick labels (linear, log, including `10^k` superscript spans), residual
   uncertainty. Test: < 0.5% of axis against the answer key. Table numbers become evidence.
 - [ ] **7. Extractor** `app/spec/`: proposal → verify → check. The LLM may only propose STATED, DEFAULTED,
