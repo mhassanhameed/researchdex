@@ -7,7 +7,15 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.contracts.parsed import ParsedPage, ParsedSpan
-from app.ingest.verify import build_page_index, normalise, value_in_quote, verify_quote
+from app.ingest.verify import (
+    PageIndex,
+    build_page_index,
+    normalise,
+    number_is_about,
+    printed_uncertainty,
+    value_in_quote,
+    verify_quote,
+)
 
 
 def _span(text: str, x: float, y: float, width: float = 100.0) -> ParsedSpan:
@@ -171,3 +179,108 @@ def test_value_must_appear_in_its_quote(
     value: str | float | bool | None, quote: str, expected: bool
 ) -> None:
     assert value_in_quote(value, quote) is expected
+
+
+# ---------------------------------------------------------------- re-audit probes
+def _one_line(text: str) -> PageIndex:
+    return build_page_index(_page(_span(text, 72, 100, 500)))
+
+
+@pytest.mark.parametrize(
+    ("page_text", "quote"),
+    [
+        (
+            "method a significantly outperforms method b on every benchmark we tried",
+            "method b significantly outperforms method a on every benchmark we tried",
+        ),
+        (
+            "the results were significantly better across all runs",
+            "the results were insignificantly better across all runs",
+        ),
+        (
+            "the difference was non-significant across all seeds",
+            "the difference was significant across all seeds",
+        ),
+        (
+            "training remained stable for every configuration",
+            "training remained unstable for every configuration",
+        ),
+        (
+            "we use a step size of 0.1 - the default - in all our runs",
+            "we use a step size of 0.1 - the best - in all our runs",
+        ),
+        ("the error was -0.5 for all experiments", "the error was 0.5 for all experiments"),
+        (
+            "a learning rate of 10^-3 was used throughout",
+            "a learning rate of 10-3 was used throughout",
+        ),
+    ],
+)
+def test_reordered_negated_or_resigned_quotes_are_rejected(page_text: str, quote: str) -> None:
+    assert not verify_quote(quote, _one_line(page_text)).verified
+
+
+def test_a_negation_in_the_previous_sentence_does_not_count() -> None:
+    page = _one_line("both with and without dropout noise. adam converges as fast as adagrad.")
+    assert verify_quote("adam converges as fast as adagrad.", page).verified
+
+
+def test_a_negation_just_before_the_quote_is_seen() -> None:
+    page = _one_line("we did not use a learning rate of 0.1 in our final runs")
+    match = verify_quote("use a learning rate of 0.1 in our final runs", page)
+    assert not match.verified
+    assert match.reason == "the page negates the quoted words"
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "expected"),
+    [
+        (0.001, "a learning rate of 10^-3", True),
+        (10, "a learning rate of 10^-3", False),
+        (-3, "a learning rate of 10^-3", False),
+        (0.001, "a learning rate of 1 x 10^-3", True),
+        (0.001, "a learning rate of 1e-3", True),
+        (985, "accuracy of 98,5 %", False),
+        (1000, "a population of 1,000 people", True),
+        (0.985, "98.5 percentage points", False),
+        (0.985, "98.5 per cent", True),
+        (0.5, "between 5-10 runs and 0.5 dropout", True),
+    ],
+)
+def test_numbers_keep_their_power_sign_and_scale(value: float, text: str, expected: bool) -> None:
+    assert value_in_quote(value, text) is expected
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "terms", "expected"),
+    [
+        (64, "we optimise with adam using a batch size of 64 for 40 epochs", ["epochs"], False),
+        (40, "we optimise with adam using a batch size of 64 for 40 epochs", ["epochs"], True),
+        (64, "using a batch size of 64", ["epochs"], False),
+        (10, "we trained with batch 100 and 10 epochs", ["batch", "size"], False),
+        (0.001, "learning rate: 0.001 batch size: 64", ["batch", "size"], False),
+        (50, "5 seeds and 50 epochs", ["seed"], False),
+        (1437, "there are 1437 training samples", ["train", "size"], True),
+    ],
+)
+def test_a_number_belongs_to_the_nearest_name(
+    value: float, text: str, terms: list[str], expected: bool
+) -> None:
+    assert number_is_about(value, text, terms) is expected
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "expected"),
+    [
+        (0.913, "the test accuracy was 91.3% (std 0.4) averaged over 5 seeds", 0.004),
+        (91.3, "the test accuracy was 91.3 ± 0.4 over 5 seeds", 0.4),
+        (0.913, "the test accuracy was 91.3% averaged over 5 seeds", None),
+        (0.25, "loss reached 0.25 after 5 epochs", None),
+        (99.0, "reaches a test accuracy of 99.00 percent, and 32 units reach 98.91", None),
+    ],
+)
+def test_an_uncertainty_must_be_printed_next_to_its_value(
+    value: float, text: str, expected: float | None
+) -> None:
+    found = printed_uncertainty(value, text)
+    assert found == (pytest.approx(expected) if expected is not None else None)

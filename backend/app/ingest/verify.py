@@ -20,11 +20,22 @@ from app.contracts.parsed import ParsedPage, ParsedSpan
 
 MATCH_THRESHOLD: Final = 90.0
 MIN_QUOTE_CHARS: Final = 10
-_TOKEN_SIMILARITY: Final = 80
+_TOKEN_SIMILARITY: Final = 85
 _NAME_WINDOW: Final = 3
+_BINDERS: Final = frozenset({"of", "=", "is", "was", "were", ":"})
+_NEGATION_LOOKBEHIND: Final = 3
 _PUNCTUATION: Final = ".,:;()[]\"'"
-_NEGATIONS: Final = ("not", "no", "never", "without", "non")
-_NUMBER: Final = re.compile(r"\d+(?:[.,]\d+)*(?:e[-+]?\d+)?")
+_NEGATIONS: Final = frozenset({"not", "no", "never", "without", "non", "cannot", "neither", "nor"})
+_NEGATING_PREFIXES: Final = ("non-", "non", "un", "in", "ir", "il", "im", "dis")
+# One number: optional sign, digits with thousands commas or a decimal point, then an optional
+# power written as e-3, ^-3 (a raised exponent, see _joiner) or x 10^-3. The sign counts only
+# when nothing alphanumeric touches it, so "5-10" is two numbers and "-0.5" is negative.
+_NUMBER: Final = re.compile(
+    r"(?<![\w.^])(?P<sign>-(?=\d))?(?P<digits>\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)?)"
+    r"(?:e(?P<e>[-+]?\d+)|\^(?P<caret>[-+]?\d+)|\s*[x\u00d7]\s*10\^(?P<times>[-+]?\d+))?"
+    r"(?![\w^])"
+)
+_PERCENT: Final = re.compile(r"\s*(%|per ?cent\b)(?!age)")
 _DASHES: Final = dict.fromkeys((0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212), "-")
 _LINE_TOLERANCE: Final = 0.5  # of the font size
 
@@ -109,8 +120,45 @@ class QuoteMatch:
         return min(x0), min(y0), max(x1), max(y1)
 
 
+@dataclass(frozen=True)
+class Number:
+    """A number as printed, with its value and position in the text it came from."""
+
+    value: float
+    token: str
+    start: int
+    end: int
+    percent: bool
+    decimals: int
+    power: int
+
+
+def numbers_in(text: str) -> list[Number]:
+    """Every number in comparison-form text. 10^-3 is one number, 0.001, never 10 and -3."""
+    found = []
+    for match in _NUMBER.finditer(text):
+        digits = match.group("digits").replace(",", "")
+        power_text = match.group("e") or match.group("caret") or match.group("times")
+        power = int(power_text) if power_text else 0
+        if match.group("caret") is not None:
+            # A bare base with a raised exponent: 10^-3 means ten to the power -3.
+            value = float(digits) ** power
+            decimals, power = 0, 0
+        else:
+            value = float(digits) * 10.0**power
+            decimals = len(digits.partition(".")[2])
+        if match.group("sign"):
+            value = -value
+        percent = _PERCENT.match(text, match.end()) is not None
+        found.append(
+            Number(value, match.group(), match.start(), match.end(), percent, decimals, power)
+        )
+    return found
+
+
 def _numbers(text: str) -> list[str]:
-    return _NUMBER.findall(text)
+    """The printed numbers, sign included, for comparing a quote with its page."""
+    return [number.token for number in numbers_in(text)]
 
 
 def _widen(text: str, start: int, end: int) -> tuple[int, int]:
@@ -152,39 +200,63 @@ def verify_quote(quote: str, page: PageIndex) -> QuoteMatch:
         return QuoteMatch(False, score, reason="a number in the quote differs from the page")
     if not _words_agree(wanted, matched):
         return QuoteMatch(False, score, reason="the wording differs from the page")
+    if _negated_before(page.text, start):
+        return QuoteMatch(False, score, reason="the page negates the quoted words")
     return QuoteMatch(True, score, rects=_rects(page, start, end), text=matched)
 
 
+def _negated_before(text: str, start: int) -> bool:
+    """ "we did not use x" must not verify the quote "use x"."""
+    sentence = re.split(r"[.!?;:]\s", text[:start])[-1]  # a negation never crosses a sentence
+    before = sentence.split()[-_NEGATION_LOOKBEHIND:]
+    return any(_bare(word) in _NEGATIONS or _bare(word).endswith("n't") for word in before)
+
+
+def _bare(word: str) -> str:
+    return word.strip(_PUNCTUATION)
+
+
 def _trimmed(matched: str, wanted: str) -> str:
-    """Remove whole tokens at the ends that widening added and the quote does not contain."""
+    """Remove tokens at the ends that widening added and that do not continue the quote."""
     tokens = matched.split(" ")
     edge = wanted.split(" ")
-    known = set(edge)
-    while len(tokens) > 1 and tokens[0] not in known and not _overlaps(tokens[0], edge[0]):
+    while len(tokens) > 1 and not _overlaps(tokens[0], edge[0]):
         tokens.pop(0)
-    while len(tokens) > 1 and tokens[-1] not in known and not _overlaps(tokens[-1], edge[-1]):
+    while len(tokens) > 1 and not _overlaps(tokens[-1], edge[-1]):
         tokens.pop()
     return " ".join(tokens)
 
 
+def _negates(left: str, right: str) -> bool:
+    """ "unstable" against "stable", "non-significant" against "significant"."""
+    for a, b in ((left, right), (right, left)):
+        for prefix in _NEGATING_PREFIXES:
+            if a.startswith(prefix) and a[len(prefix) :] == b and len(b) > 2:
+                return True
+    return False
+
+
 def _overlaps(left: str, right: str) -> bool:
-    a, b = left.strip(_PUNCTUATION), right.strip(_PUNCTUATION)
+    a, b = _bare(left), _bare(right)
+    if a == b:
+        return True
+    if _negates(a, b):
+        return False
     # A quote can stop at a line-end hyphen that the page index has rejoined ("func-").
-    if left.endswith("-") and b.startswith(a[:-1]):
+    if len(a) > 3 and a.endswith("-") and b.startswith(a[:-1]):
         return True
-    if right.endswith("-") and a.startswith(b[:-1]):
+    if len(b) > 3 and b.endswith("-") and a.startswith(b[:-1]):
         return True
-    return a == b or fuzz.ratio(a, b) >= _TOKEN_SIMILARITY
+    return fuzz.ratio(a, b) >= _TOKEN_SIMILARITY
 
 
 def _words_agree(wanted: str, matched: str) -> bool:
-    """A close overall match must not hide a changed word or a dropped negation."""
-    quote_words = wanted.split(" ")
-    page_words = matched.split(" ")
-    for words, others in ((quote_words, page_words), (page_words, quote_words)):
-        if not all(any(_overlaps(word, other) for other in others) for word in words):
-            return False
-    return all(quote_words.count(word) == page_words.count(word) for word in _NEGATIONS)
+    """Word by word, in order: only small spelling noise may differ, never a word or its sense."""
+    quote_words = [word for word in wanted.split(" ") if _bare(word)]
+    page_words = [word for word in matched.split(" ") if _bare(word)]
+    if len(quote_words) != len(page_words):
+        return False
+    return all(_overlaps(a, b) for a, b in zip(quote_words, page_words, strict=True))
 
 
 @dataclass(frozen=True)
@@ -193,38 +265,27 @@ class NumberMatch:
 
     token: str
     percent: bool
+    number: Number
 
 
-def _signed_matches(value: float, text: str) -> Iterable[NumberMatch]:
-    for found in _NUMBER.finditer(text):
-        token = found.group()
-        try:
-            number = float(token.replace(",", ""))
-        except ValueError:
-            continue
-        before = text[found.start() - 1] if found.start() else " "
-        previous = text[found.start() - 2] if found.start() > 1 else " "
-        negative = before == "-" and not previous.isalnum()
-        if negative != (value < 0):
-            continue
-        after = text[found.end() :].lstrip()
-        if math.isclose(number, abs(value), rel_tol=1e-9):
-            yield NumberMatch(token, False)
-        elif after.startswith(("%", "percent")) and math.isclose(
-            number, abs(value) * 100, rel_tol=1e-9
-        ):
-            yield NumberMatch(token, True)
+def _matches(value: float, text: str) -> list[NumberMatch]:
+    found = []
+    for number in numbers_in(text):
+        if math.isclose(number.value, value, rel_tol=1e-9, abs_tol=1e-15):
+            found.append(NumberMatch(number.token, False, number))
+        elif number.percent and math.isclose(number.value, value * 100, rel_tol=1e-9):
+            found.append(NumberMatch(number.token, True, number))
+    return found
 
 
 def find_number(value: float, text: str) -> NumberMatch | None:
-    return next(iter(_signed_matches(value, normalise(text))), None)
+    found = _matches(value, normalise(text))
+    return found[0] if found else None
 
 
 def printed_half_unit(match: NumberMatch) -> float:
     """Half the last printed digit, on the same scale as the value."""
-    mantissa, _, exponent = match.token.partition("e")
-    decimals = len(mantissa.partition(".")[2])
-    half = 0.5 * 10.0 ** (int(exponent or 0) - decimals)
+    half = 0.5 * 10.0 ** (match.number.power - match.number.decimals)
     return half / 100 if match.percent else half
 
 
@@ -238,16 +299,71 @@ def value_in_quote(value: str | float | bool | None, quote: str) -> bool:
     return find_number(value, quote) is not None
 
 
-def number_is_about(value: float, text: str, name: str) -> bool:
-    """With several numbers present, the value must sit near a word from the parameter's name."""
+def _word_positions(text: str) -> list[tuple[int, str]]:
+    return [(match.start(), _bare(match.group())) for match in re.finditer(r"\S+", text)]
+
+
+def number_is_about(
+    value: float, text: str, terms: Iterable[str], *, window: int = _NAME_WINDOW
+) -> bool:
+    """The value is the number nearest a word from `terms`, within `window` words of it."""
     cleaned = normalise(text)
-    if len(_numbers(cleaned)) <= 1:
-        return True
-    match = find_number(value, cleaned)
-    if match is None:
-        return False
-    tokens = cleaned.split(" ")
-    positions = [i for i, token in enumerate(tokens) if match.token in token]
-    terms = {part.rstrip("s") for part in name.lower().split("_") if len(part) > 1}
-    near = [i for i, t in enumerate(tokens) if t.strip(".,:;()").rstrip("s") in terms]
-    return any(abs(a - b) <= _NAME_WINDOW for a in positions for b in near)
+    wanted = {term.lower().rstrip("s") for term in terms if len(term) > 1}
+    words = _word_positions(cleaned)
+    starts = [start for start, _ in words]
+
+    def word_index(offset: int) -> int:
+        return max(i for i, start in enumerate(starts) if start <= offset)
+
+    numbers = [(word_index(n.start), n) for n in numbers_in(cleaned)]
+    matched = {m.number.start for m in _matches(value, cleaned)}
+    hits = [i for i, n in numbers if n.start in matched]
+
+    def is_term(word: str) -> bool:
+        stem = word.rstrip("s")
+        # "training" names train_size; short terms must match whole ("lr" is not "lrn").
+        return any(stem == term or (len(term) > 3 and stem.startswith(term)) for term in wanted)
+
+    raw = cleaned.split()
+    for term_index, (_, word) in enumerate(words):
+        if not is_term(word):
+            continue
+        if term_index + 1 < len(words) and is_term(words[term_index + 1][1]):
+            continue  # a name like "batch size" binds at its last word
+        # "size: 64", "size of 64", "rate = 0.1": the number comes after the name.
+        after_only = raw[term_index].endswith(":") or (
+            term_index + 1 < len(raw) and raw[term_index + 1] in _BINDERS
+        )
+        candidates = [pair for pair in numbers if not after_only or pair[0] > term_index]
+        nearest = min(candidates, key=lambda pair: abs(pair[0] - term_index), default=None)
+        if nearest is None or nearest[0] not in hits:
+            continue
+        if abs(nearest[0] - term_index) <= window:
+            return True
+    return False
+
+
+def name_terms(path: str) -> list[str]:
+    return [part for part in path.rsplit(".", 1)[-1].lower().split("_") if len(part) > 1]
+
+
+_UNCERTAINTY_MARK: Final = re.compile(
+    r"\s*(?:\(\s*)?(?:\u00b1|\+/-|\+-|std\.?|s\.d\.|sd|se|s\.e\.|standard deviation|"
+    r"standard error)\s*(?:of\s*|=\s*|:\s*)?"
+)
+
+
+def printed_uncertainty(value: float, quote: str) -> float | None:
+    """The +/- or std printed right after the value, on the value's scale; None if absent."""
+    cleaned = normalise(quote)
+    for match in _matches(value, cleaned):
+        rest = cleaned[match.number.end :]
+        rest = _PERCENT.sub("", rest, count=1) if rest.lstrip().startswith(("%", "per")) else rest
+        mark = _UNCERTAINTY_MARK.match(rest)
+        if mark is None:
+            continue
+        following = numbers_in(rest[mark.end() :])
+        if following and following[0].start == 0:
+            spread = abs(following[0].value)
+            return spread / 100 if match.percent else spread
+    return None

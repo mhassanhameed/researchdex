@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Final
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pymupdf
 import pytest
@@ -34,7 +34,7 @@ from app.db.models import (
     Target,
     User,
 )
-from app.studies.pipeline import Pipeline, due_real_studies
+from app.studies.pipeline import Pipeline, _LeaseLostError, due_real_studies
 
 pytestmark = pytest.mark.integration
 
@@ -126,8 +126,7 @@ async def test_a_real_study_reaches_target_confirmation(pipeline: Pipeline) -> N
     assert study.status == "AWAITING_INPUT"
     assert study.lease_expires_at is None
     assert study.profile is not None
-    # The recording says ml_training and the answer key classical_ml: reported in Stage 2's report.
-    assert study.profile["profile"]["paper_class"] in {"classical_ml", "ml_training"}
+    assert study.profile["profile"]["paper_class"] == "ml_training"
     assert study.profile["extraction"]["reused"] is True
     assert study.profile["extraction"]["model"] == "claude-sonnet-5-5"
     assert await _count(pipeline, MethodSpecRecord) == 1
@@ -269,6 +268,23 @@ async def test_a_stale_worker_cannot_overwrite_or_fail_the_new_owner(pipeline: P
     study = await _get(pipeline, study_id)
     assert study.status == "INGESTING"
     assert study.failure_reason is None
+
+
+async def test_a_stale_extraction_writes_nothing(pipeline: Pipeline) -> None:
+    study_id = await _study(pipeline, CC1.read_bytes(), sha="a" * 64)
+    claim = await pipeline._claim(study_id)
+    assert claim is not None
+    await pipeline._ingest(study_id, claim[1])
+    async with pipeline.sessions.begin() as session:
+        study = await session.get(Study, study_id, with_for_update=True)
+        assert study is not None
+        study.lease_token = uuid4()  # another worker took the step over
+
+    with pytest.raises(_LeaseLostError):
+        await pipeline._extract(study_id, claim[1])
+
+    assert await _count(pipeline, MethodSpecRecord) == 0
+    assert (await _get(pipeline, study_id)).status == "EXTRACTING"
 
 
 async def test_the_lease_is_renewed_while_a_step_runs(pipeline: Pipeline) -> None:

@@ -110,7 +110,7 @@ async def store_extraction(
                 split=target.split,
                 observed=observed,
                 sigma=target.sigma,
-                primary=target.primary and linked,
+                primary=target.primary,
                 testable=linked,
             )
         )

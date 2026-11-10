@@ -13,7 +13,7 @@ from app.contracts.extraction import (
     ExtractionProposal,
     ProvenanceLabel,
 )
-from app.contracts.parsed import ParsedPage, ParsedSpan
+from app.contracts.parsed import ParsedPage, ParsedSpan, ParsedTable
 from app.ingest.verify import build_page_index
 from app.spec.checks import check_proposal, parse_value
 
@@ -23,14 +23,14 @@ LINES = [
     "There are 1437 training samples in the digits dataset used here.",
     "The network reaches a test accuracy of 97.50 percent on held out data.",
     "A step size of 0.001 is a good default for most machine learning problems.",
-    "The accuracy was 88.25 with a deviation of 0.2 across the three seeds.",
+    "The accuracy was 88.25 \u00b1 0.2 across the three seeds, with dropout of 0.5.",
 ]
 QUOTE_BATCH = {"quote": "using a batch size of 64", "page": 1}
 QUOTE_EPOCHS = {"quote": "of 64 for 40 epochs in total", "page": 1}
 QUOTE_TRAIN = {"quote": "There are 1437 training samples", "page": 1}
 QUOTE_ACCURACY = {"quote": "a test accuracy of 97.50 percent", "page": 1}
 QUOTE_ADVICE = {"quote": "A step size of 0.001 is a good default", "page": 1}
-QUOTE_SPREAD = {"quote": "accuracy was 88.25 with a deviation of 0.2", "page": 1}
+QUOTE_SPREAD = {"quote": "accuracy was 88.25 \u00b1 0.2 across the three seeds", "page": 1}
 QUOTE_FAKE = {"quote": "a learning rate of 0.0032 was used", "page": 1}
 
 
@@ -74,6 +74,38 @@ def _target(**changes: Any) -> dict[str, Any]:
     } | changes  # fmt: skip
 
 
+def _proposal_body(
+    parameters: list[Any] | None = None,
+    targets: list[Any] | None = None,
+    profile: dict[str, Any] | None = None,
+    datasets: list[Any] | None = None,
+) -> dict[str, Any]:
+    return {
+        "profile": {
+            "paper_class": "classical_ml",
+            "compute_class": "C0",
+            "data_availability": "public_auto",
+            "code_availability": "",
+            "framework": "sklearn",
+            "evidence": [],
+        }
+        | (profile or {}),
+        "method_spec": {
+            "objective": _item(),
+            "datasets": datasets or [_item()],
+            "model": _item(),
+            "objective_fn": _item(),
+            "optimization": _item(),
+            "initialization": _empty(),
+            "evaluation": _item(),
+            "experiments": [],
+            "environment": _empty(),
+        },
+        "parameters": parameters or [],
+        "targets": targets or [],
+    }
+
+
 def _check(
     parameters: list[Any] | None = None,
     targets: list[Any] | None = None,
@@ -81,30 +113,7 @@ def _check(
     datasets: list[Any] | None = None,
 ) -> CheckedExtraction:
     proposal = ExtractionProposal.model_validate(
-        {
-            "profile": {
-                "paper_class": "classical_ml",
-                "compute_class": "C0",
-                "data_availability": "public_auto",
-                "code_availability": "",
-                "framework": "sklearn",
-                "evidence": [],
-            }
-            | (profile or {}),
-            "method_spec": {
-                "objective": _item(),
-                "datasets": datasets or [_item()],
-                "model": _item(),
-                "objective_fn": _item(),
-                "optimization": _item(),
-                "initialization": _empty(),
-                "evaluation": _item(),
-                "experiments": [],
-                "environment": _empty(),
-            },
-            "parameters": parameters or [],
-            "targets": targets or [],
-        }
+        _proposal_body(parameters, targets, profile, datasets)
     )
     return check_proposal(proposal, _pages(), paper_id=PAPER_ID)
 
@@ -240,7 +249,7 @@ def test_a_reported_uncertainty_is_kept() -> None:
 def test_a_reported_uncertainty_no_quote_prints_is_not_believed() -> None:
     checked = _check(targets=[_target(uncertainty="5.0")])
     assert checked.targets[0].sigma == {"kind": "rounding", "value": pytest.approx(0.005)}
-    assert "not in a verified quote" in checked.warnings[-1]
+    assert any("not printed next to the value" in w for w in checked.warnings)
 
 
 def test_rounding_uncertainty_uses_the_scale_of_the_value() -> None:
@@ -282,10 +291,10 @@ def test_the_model_cannot_remove_a_target_from_testing() -> None:
     checked = _check(targets=[_target(testable=False)])
     assert checked.targets[0].testable
     assert checked.targets[0].primary
-    assert "doubted" in checked.warnings[-1]
+    assert any("doubted" in w for w in checked.warnings)
 
 
-def test_a_stated_total_is_kept_and_a_difference_is_a_conflict() -> None:
+def test_a_stated_total_that_disagrees_is_a_conflict_and_not_stated() -> None:
     total = {"quote": "of 64 for 40 epochs in total", "page": 1}
     checked = _check(
         [
@@ -295,7 +304,9 @@ def test_a_stated_total_is_kept_and_a_difference_is_a_conflict() -> None:
             _parameter("dataset.train_size", 1437, "STATED", QUOTE_TRAIN),
         ]
     )
-    assert _entry(checked, "optimization.total_steps").label is ProvenanceLabel.STATED
+    entry = _entry(checked, "optimization.total_steps")
+    assert entry.label is ProvenanceLabel.ASSUMED
+    assert "920.0" in entry.alternatives
     assert "computed" in checked.conflicts[0]
 
 
@@ -322,10 +333,17 @@ def test_an_empty_duplicate_is_not_a_conflict() -> None:
     assert _entry(checked, "a.batch_size").label is ProvenanceLabel.STATED
 
 
-def test_a_qualitative_target_is_never_testable_or_primary() -> None:
+def test_a_qualitative_target_is_not_testable_but_stays_primary() -> None:
     target = _check(targets=[_target(kind="qualitative", value="")]).targets[0]
     assert not target.testable
-    assert not target.primary
+    assert target.primary  # so classification reports it as "Not testable", never drops it
+
+
+def test_a_qualitative_label_cannot_hide_a_numeric_claim() -> None:
+    checked = _check(targets=[_target(kind="qualitative")])
+    assert checked.targets[0].kind.value == "scalar"
+    assert checked.targets[0].testable
+    assert any("treated as scalar" in w for w in checked.warnings)
 
 
 def test_an_absent_optional_section_stays_absent() -> None:
@@ -359,3 +377,65 @@ def test_a_quote_gets_the_same_id_every_time() -> None:
     first = _check([_parameter("a.b", 64, "STATED", QUOTE_BATCH)])
     second = _check([_parameter("c.d", 64, "STATED", QUOTE_BATCH)])
     assert first.evidence[0].id == second.evidence[0].id
+
+
+# ---------------------------------------------------------------- re-audit probes
+@pytest.mark.parametrize(
+    "line",
+    [
+        "We tried learning rates between 0.001 and 0.1 and report the best.",
+        "A learning rate that works well in practice, e.g. 0.01 for larger models.",
+        "Typically a learning rate of 0.9 is used, as is common for SGD.",
+    ],
+)
+def test_ranges_and_advice_never_become_stated(line: str) -> None:
+    value = next(token for token in ("0.001", "0.01", "0.9") if token in line)
+    span = ParsedSpan(text=line, bbox=[72, 100, 540, 112], size=10, font="F")
+    page = ParsedPage(
+        number=1, width=612, height=792, rotation=0, text=line, spans=[span],
+        tables=[], images=[], drawings=[],
+    )  # fmt: skip
+    proposal = ExtractionProposal.model_validate(
+        _proposal_body([_parameter("o.learning_rate", value, "STATED", {"quote": line, "page": 1})])
+    )
+    checked = check_proposal(proposal, {1: build_page_index(page)}, paper_id=PAPER_ID)
+    assert checked.ledger[0].label is ProvenanceLabel.ASSUMED
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["the original manuscript, Table 3", "Appendix B of this study", "common practice", "here"],
+)
+def test_a_default_needs_a_framework_or_a_cited_paper(source: str) -> None:
+    proposed = _parameter("o.momentum", 0.9, "DEFAULTED", default_source=source)
+    assert _entry(_check([proposed]), "o.momentum").label is ProvenanceLabel.ASSUMED
+
+
+@pytest.mark.parametrize(
+    "source", ["PyTorch SGD default", "Kingma et al. (2015)", "scikit-learn 1.5"]
+)
+def test_framework_and_cited_defaults_are_kept(source: str) -> None:
+    proposed = _parameter("o.momentum", 0.9, "DEFAULTED", default_source=source)
+    assert _entry(_check([proposed]), "o.momentum").label is ProvenanceLabel.DEFAULTED
+
+
+def test_a_number_from_another_parameter_is_not_stated() -> None:
+    entry = _entry(
+        _check([_parameter("optimization.epochs", 64, "STATED", QUOTE_BATCH)]),
+        "optimization.epochs",
+    )
+    assert entry.label is ProvenanceLabel.ASSUMED
+
+
+def test_a_std_column_in_the_values_table_row_is_used() -> None:
+    table = ParsedTable(
+        bbox=[0, 0, 1, 1],
+        rows=[
+            ["Hidden units", "Accuracy", "Std"],
+            ["64", "97.50", "0.79"],
+            ["32", "97.41", "0.35"],
+        ],
+    )
+    proposal = ExtractionProposal.model_validate(_proposal_body(targets=[_target()]))
+    checked = check_proposal(proposal, _pages(), paper_id=PAPER_ID, tables={1: [table]})
+    assert checked.targets[0].sigma == {"kind": "reported", "value": 0.79, "source": "table"}

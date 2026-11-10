@@ -134,7 +134,13 @@ async def extract(
             pdf, paper, study_id=study_id, paper_id=paper_id, feedback=feedback
         )
         result = await gateway.call(request)
-        checked = await asyncio.to_thread(check_proposal, result.output, pages, paper_id=paper_id)
+        checked = await asyncio.to_thread(
+            check_proposal,
+            result.output,
+            pages,
+            paper_id=paper_id,
+            tables={page.number: page.tables for page in paper.pages},
+        )
         if attempt >= max_retries or not _needs_retry(result.output, checked):
             logger.info(
                 "extraction_checked",

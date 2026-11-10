@@ -93,6 +93,16 @@ async def test_every_stated_entry_has_a_verified_quote(
     assert checked.rejected_quotes == ()
 
 
+@pytest.mark.parametrize(
+    "case", ["cc1_mlp", "cc2_sir", "cc5_fabricated", "cc5_structural", "grounding_edited"]
+)
+async def test_the_paper_class_matches_the_answer_key(
+    case: str, db_engine: AsyncEngine, tmp_path: Path
+) -> None:
+    checked = await _extract(SYNTH / f"{case}.pdf", db_engine, tmp_path)
+    assert checked.profile.paper_class.value == _key(case)["paper_class"]
+
+
 @pytest.mark.parametrize("case", ["cc1_mlp", "cc5_fabricated", "grounding_edited"])
 async def test_the_hidden_learning_rate_is_never_stated_or_invented(
     case: str, db_engine: AsyncEngine, tmp_path: Path
@@ -146,6 +156,15 @@ async def test_reported_results_match_the_answer_key(
     checked = await _extract(SYNTH / "cc1_mlp.pdf", db_engine, tmp_path)
     values = {t.observed["value"] for t in checked.targets if "value" in t.observed}
     assert set(_key("cc1_mlp")["reported_accuracy"].values()) <= values
+
+
+async def test_the_printed_std_is_the_reported_uncertainty(
+    db_engine: AsyncEngine, tmp_path: Path
+) -> None:
+    checked = await _extract(SYNTH / "cc1_mlp.pdf", db_engine, tmp_path)
+    sigmas = {t.observed["value"]: t.sigma for t in checked.targets if t.kind.value == "scalar"}
+    assert sigmas[97.5] == {"kind": "reported", "value": 0.79, "source": "table"}
+    assert sigmas[97.41] == {"kind": "reported", "value": 0.35, "source": "table"}
 
 
 async def test_the_fabricated_results_stay_primary_and_testable(

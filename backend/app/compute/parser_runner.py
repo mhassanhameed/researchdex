@@ -179,10 +179,12 @@ async def _reap(
         while await stream.read(_READ_CHUNK):
             pass
 
-    with contextlib.suppress(TimeoutError):
+    try:
         async with asyncio.timeout(_REAP_SECONDS):
             await asyncio.gather(discard(stdout), discard(stderr))
             await process.wait()
+    except TimeoutError:
+        logger.warning("pdf_parser_not_reaped", pid=process.pid)
 
 
 def _failure_from_exit(code: int, stdout: bytes, stderr: bytes) -> PdfParseError:

@@ -19,7 +19,6 @@ from typing import Any, Final
 from uuid import UUID, uuid4
 
 from sqlalchemy import or_, select, update
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
@@ -153,7 +152,7 @@ class Pipeline:
                             .where(Study.id == study_id, Study.lease_token == token)
                             .values(lease_expires_at=datetime.now(UTC) + self.lease)
                         )
-                except SQLAlchemyError:
+                except Exception:  # a failed renewal must never end the step itself
                     logger.warning("lease_renewal_failed", study_id=str(study_id))
 
         task = asyncio.create_task(renew())
@@ -161,8 +160,7 @@ class Pipeline:
             yield
         finally:
             task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            await asyncio.gather(task, return_exceptions=True)
 
     async def advance(self, study_id: UUID) -> None:
         """Run whatever is left of this Study's steps. Any failure ends in FAILED, with a reason."""

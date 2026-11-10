@@ -82,12 +82,13 @@ def summarise(case: str, checked: CheckedExtraction) -> None:
 
 
 async def _paper_row(sessions: async_sessionmaker[AsyncSession], case: str, pdf: bytes) -> UUID:
-    """The cost ledger links to a paper, so a recording needs a real row."""
+    """The cost ledger links to a paper, so a recording needs a real row. Its key is the one
+    an upload of the same bytes uses, so a later upload finds the PDF."""
     digest = hashlib.sha256(pdf).hexdigest()
     async with sessions.begin() as session:
         paper = await session.scalar(select(Paper).where(Paper.sha256 == digest))
         if paper is None:
-            paper = Paper(filename=f"{case}.pdf", object_key=f"recording/{digest}", sha256=digest)
+            paper = Paper(filename=f"{case}.pdf", object_key=f"papers/{digest}.pdf", sha256=digest)
             session.add(paper)
             await session.flush()
         return paper.id

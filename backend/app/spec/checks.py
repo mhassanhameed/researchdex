@@ -33,11 +33,15 @@ from app.contracts.extraction import (
     TargetKind,
     VerifiedQuote,
 )
+from app.contracts.parsed import ParsedTable
 from app.ingest.verify import (
     PageIndex,
     find_number,
+    name_terms,
+    normalise,
     number_is_about,
     printed_half_unit,
+    printed_uncertainty,
     value_in_quote,
     verify_quote,
 )
@@ -45,10 +49,24 @@ from app.ingest.verify import (
 # Datasets our experiment images can fetch without a human (Stage 3 extends this).
 PUBLIC_DATASETS: Final = ("digits", "mnist", "cifar-10", "cifar10", "cifar-100", "cifar100", "imdb")
 _DOWNGRADED: Final = "Downgraded from STATED by code:"
+# Wording that offers a value as advice, a range or a search, not as the value a run used.
 _ADVISORY: Final = re.compile(
-    r"\b(good default|default setting|recommend|we suggest|grid|searched)"
+    r"\b(good defaults?|default settings?|recommend\w*|we suggest|grid|search\w*|tried|"
+    r"explored|between|range|ranging|e\.g\.|typical\w*|common\w*|works? well|in practice|"
+    r"values? of|chosen from|tuned|sweep\w*)\b|\{"
 )
-_SELF_SOURCE: Final = re.compile(r"\b(paper|authors?|this work|algorithm \d|section \d)", re.I)
+# DEFAULTED needs a source outside the paper: a framework default, or another cited paper.
+_FRAMEWORKS: Final = re.compile(
+    r"\b(pytorch|torch|tensorflow|keras|jax|flax|optax|scikit-learn|sklearn|numpy|scipy|"
+    r"hugging ?face|transformers|xgboost|lightgbm)\b",
+    re.IGNORECASE,
+)
+_CITATION: Final = re.compile(r"\bet al\.?|\b(19|20)\d{2}\b|\[\d+\]")
+_SELF_SOURCE: Final = re.compile(
+    r"\b(this|the) (paper|work|study|manuscript)|\b(appendix|algorithm|section|table|figure|"
+    r"eq\.?|equation) \w+|\bhere\b|\bpaper'?s\b",
+    re.IGNORECASE,
+)
 
 
 def parse_value(text: str) -> ParameterValue:
@@ -65,8 +83,21 @@ def parse_value(text: str) -> ParameterValue:
     return number if math.isfinite(number) else cleaned
 
 
-def _is_about(value: ParameterValue, quote: str, name: str) -> bool:
-    return not isinstance(value, float) or number_is_about(value, quote, name)
+_TARGET_WINDOW: Final = 6
+_STD_HEADER: Final = re.compile(r"\b(std|s\.d\.|sd|stdev|standard deviation|se|sem)\b|\u00b1")
+_STOPWORDS: Final = frozenset(
+    {"the", "of", "a", "an", "and", "on", "in", "with", "for", "at", "to"}
+)
+
+
+def _target_terms(item: ProposedTarget) -> list[str]:
+    words = re.findall(r"[a-z]+", f"{item.metric} {item.description}".lower())
+    return [word for word in words if word not in _STOPWORDS and len(word) > 2]
+
+
+def _is_about(value: ParameterValue, quote: str, path: str) -> bool:
+    """A number must be the one nearest a word from its parameter's name."""
+    return not isinstance(value, float) or number_is_about(value, quote, name_terms(path))
 
 
 def _parse_number(text: str) -> float | None:
@@ -79,6 +110,7 @@ class _Checker:
     paper_id: UUID
     pages: dict[int, PageIndex]
     evidence: dict[UUID, VerifiedQuote] = field(default_factory=dict)
+    tables: dict[int, list[ParsedTable]] = field(default_factory=dict)
     rejected: list[RejectedQuote] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -132,9 +164,8 @@ class _Checker:
                 value = None
 
         if label is ProvenanceLabel.STATED:
-            name = item.path.rsplit(".", 1)[-1]
             containing = [q for q in quotes if value_in_quote(value, q.quote)]
-            supporting = [q for q in containing if _is_about(value, q.quote, name)]
+            supporting = [q for q in containing if _is_about(value, q.quote, item.path)]
             firm = [q for q in supporting if not _ADVISORY.search(q.quote)]
             if firm:
                 evidence = firm
@@ -158,6 +189,11 @@ class _Checker:
                     "Downgraded from DEFAULTED by code: its source is the paper itself.",
                     clear_value=True,
                 )
+            elif not (_FRAMEWORKS.search(source) or _CITATION.search(source)):
+                assumed(
+                    "Downgraded from DEFAULTED by code: the source is neither a framework "
+                    "default nor a cited paper."
+                )
         return LedgerEntry(
             path=item.path,
             value=value,
@@ -176,31 +212,46 @@ class _Checker:
         quotes = self.verify_all(item.evidence, f"target: {item.description}")
         if not quotes:
             return f"{item.description}: no quote could be verified"
+        reported = _parse_number(item.value)
+        kind = item.kind
+        if kind is TargetKind.QUALITATIVE and reported is not None:
+            self.warnings.append(
+                f"{item.description}: proposed as qualitative but has a value; treated as scalar"
+            )
+            kind = TargetKind.SCALAR
         # Code decides this (blueprint 4.4): a model's doubt must not remove a claim from testing.
-        testable = item.kind is not TargetKind.QUALITATIVE
+        testable = kind is not TargetKind.QUALITATIVE
         if testable and not item.testable:
             self.warnings.append(f"{item.description}: the model doubted this target is testable")
         observed: dict[str, object] = {}
         sigma: dict[str, object] | None = None
         evidence = quotes[0]
-        if item.kind is TargetKind.SCALAR:
-            reported = _parse_number(item.value)
+        if kind is TargetKind.SCALAR:
             supporting = [q for q in quotes if value_in_quote(reported, q.quote)]
             if reported is None or not supporting:
                 return f"{item.description}: the reported value is not in its verified quote"
             evidence = supporting[0]
+            terms = _target_terms(item)
+            tied = any(
+                number_is_about(reported, q.quote, terms, window=_TARGET_WINDOW) for q in supporting
+            )
+            if not tied:
+                self.warnings.append(
+                    f"{item.description}: nothing in the quote ties {item.value} to this result"
+                )
             observed = {"value": reported}
-            sigma = self._uncertainty(item, reported, quotes, evidence)
-        elif item.kind is TargetKind.CURVE:
+            sigma = self._uncertainty(item, reported, supporting, evidence)
+        elif kind is TargetKind.CURVE:
             observed = {"figure_ref": item.figure_ref or None}
         return ExtractedTarget(
-            kind=item.kind,
+            kind=kind,
             description=item.description,
             metric=item.metric or None,
             split=item.split or None,
             observed=observed,  # type: ignore[arg-type]
             sigma=sigma,  # type: ignore[arg-type]
-            primary=item.primary and testable,
+            # Kept even when not testable, so classification can report it as "Not testable".
+            primary=item.primary,
             testable=testable,
             evidence_id=evidence.id,
         )
@@ -212,16 +263,40 @@ class _Checker:
         quotes: list[VerifiedQuote],
         evidence: VerifiedQuote,
     ) -> dict[str, object] | None:
-        """A +/- counts only if a verified quote prints it. Otherwise, half the last digit."""
-        reported = _parse_number(item.uncertainty)
-        if reported is not None:
-            if any(value_in_quote(abs(reported), q.quote) for q in quotes):
-                return {"kind": "reported", "value": abs(reported)}
+        """A +/- or std printed next to the value, else the std column of the value's table
+        row, else half the last printed digit. Another number in the quote never counts."""
+        for quote in quotes:
+            spread = printed_uncertainty(value, quote.quote)
+            if spread is not None:
+                return {"kind": "reported", "value": spread}
+        spread = self._table_std(value)
+        if spread is not None:
+            return {"kind": "reported", "value": spread, "source": "table"}
+        if _parse_number(item.uncertainty) is not None:
             self.warnings.append(
-                f"{item.description}: the reported uncertainty is not in a verified quote"
+                f"{item.description}: the reported uncertainty is not printed next to the value"
             )
         match = find_number(value, evidence.quote)
         return None if match is None else {"kind": "rounding", "value": printed_half_unit(match)}
+
+    def _table_std(self, value: float) -> float | None:
+        """The std column of the one table row that prints this value."""
+        found = []
+        for tables in self.tables.values():
+            for table in tables:
+                if len(table.rows) < 2:
+                    continue
+                header = [normalise(cell or "") for cell in table.rows[0]]
+                spread_columns = [i for i, name in enumerate(header) if _STD_HEADER.search(name)]
+                for row in table.rows[1:]:
+                    cells = [cell or "" for cell in row]
+                    if not any(find_number(value, cell) for cell in cells):
+                        continue
+                    for column in spread_columns:
+                        number = _parse_number(cells[column]) if column < len(cells) else None
+                        if number is not None:
+                            found.append(abs(number))
+        return found[0] if len(found) == 1 else None
 
 
 def _deduplicated(
@@ -284,10 +359,19 @@ def _derive_total_steps(entries: list[LedgerEntry], conflicts: list[str]) -> lis
         impact=None,
         rationale="Computed by code: epochs x ceil(train_size / batch_size).",
     )
-    for entry in entries:
+    for index, entry in enumerate(entries):
         if entry.path == derived.path and entry.label is ProvenanceLabel.STATED:
             if entry.value != steps:
                 conflicts.append(f"{entry.path}: stated {entry.value!r}, computed {steps!r}")
+                entries[index] = entry.model_copy(
+                    update={
+                        "label": ProvenanceLabel.ASSUMED,
+                        "evidence_ids": entry.evidence_ids,
+                        "alternatives": (*entry.alternatives, str(steps)),
+                        "rationale": "Stated and computed totals disagree, so code cannot treat "
+                        f"it as stated. {entry.rationale or ''}".strip(),
+                    }
+                )
             return entries
     return [entry for entry in entries if entry.path != derived.path] + [derived]
 
@@ -298,9 +382,13 @@ def _dataset_is_known(spec: MethodSpec) -> bool:
 
 
 def check_proposal(
-    proposal: ExtractionProposal, pages: dict[int, PageIndex], *, paper_id: UUID
+    proposal: ExtractionProposal,
+    pages: dict[int, PageIndex],
+    *,
+    paper_id: UUID,
+    tables: dict[int, list[ParsedTable]] | None = None,
 ) -> CheckedExtraction:
-    checker = _Checker(paper_id, pages)
+    checker = _Checker(paper_id, pages, tables=tables or {})
     proposed = proposal.method_spec
     spec = MethodSpec(
         objective=checker.spec_item(proposed.objective, "spec.objective"),
