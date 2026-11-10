@@ -65,25 +65,31 @@ I ran it while tests were failing and a database error discarded the answer. Pai
 saved before any database write. The first schema was refused as too large (a 400, no charge), so
 proposal fields became plain strings parsed by code.
 
-## Verification (final run, after all audit fixes)
+## Verification (final run, after the close-out fixes)
 
 | Check | Result |
 |---|---|
-| `make check` (lint, types, contracts, tests) | **715 passed, 0 skipped**, coverage 92% |
-| `make migrations-check` | no new operations |
+| `make test`, run twice | **766 passed** both times, 0 skipped, coverage 92% |
+| lint, types, contracts, `make migrations-check` | clean, contracts v0.10.0, no new operations |
 | `make web-check` | **37 passed**, types, ESLint, Prettier clean |
 | `make e2e` | **6 passed** on Chromium and WebKit |
 | Failure paths of the parser runner, 25 repeats | all passed |
+| Full `docker compose up` stack, upload of CC1 | AWAITING_INPUT; 9 parameters, 5 targets, labelled reused; PDF served; events seq 1–5 gap-free |
+| Real worker SIGKILL during EXTRACTING (stack, 10 s lease) | Study stayed EXTRACTING while the worker was dead; after restart reached AWAITING_INPUT in 6.2 s; events seq 1–5 gap-free; each transition once; no errors in the worker log |
 
 Screens were reviewed from Playwright screenshots at phone size and 1440×900, not through the
 Playwright MCP.
 
-**Not run:**
-- A real SIGKILL during EXTRACTING. Recovery is covered by tests that recreate a dead worker's
-  database state, by the stale-lease test, and by Stage 1's real-kill test on the fake path.
-- A full `make up` Docker run. The compose file validates, but the worker's recordings mount was
-  not exercised.
-- `sandbox` tier tests: none exist yet.
+Both stack checks ran on the final code, after a fresh image build, with
+`FAKE_PIPELINE_ENABLED=false`, the worker forced to replay and no API key in the worker. The kill
+used `docker kill --signal KILL` on the worker container while the Study was in EXTRACTING.
+
+The first stack run failed every Study with "artifact not found". The cause was my recording
+script: it had created paper rows in the development database with a made-up object key, and an
+upload of the same bytes reused that row. The script now uses the key an upload uses, and I
+repointed those 7 development rows.
+
+**Not run:** `sandbox` tier tests, because none exist yet.
 
 ## Audits
 
@@ -103,17 +109,50 @@ All three failed on the first pass. All BLOCKER and most MAJOR or HIGH findings 
 
 **Found by repeat runs:** a parser child flooding stdout could hang the worker forever. Fixed.
 
-I did not re-run the auditors after the fixes. Each finding has a regression test.
+**Close-out re-audit.** The reviewer and science auditor re-checked the fix commit and failed it
+again. Fixed in `a5c5e6b`, each with a regression test:
+- Numbers are read as one token with sign, power and percent, so `10^-3` is 0.001, never 10 or -3.
+  Thousands commas are read correctly, and "percentage points" is not a percent.
+- Quotes are compared word by word in order. They reject reordering, prefix negations
+  ("unstable", "non-significant"), sign changes, a lone "-" wildcard, and a negation just before
+  the quote in the same sentence.
+- A value must be the number nearest its parameter's name. "64" can no longer be STATED as
+  `epochs` from "batch size of 64 for 40 epochs".
+- An uncertainty counts only when printed next to its value (±, std, s.d., SE) or in the std
+  column of its table row. CC1 and CC5 targets now carry the table's 0.79 and 0.35. Before, they
+  fell back to a rounding sigma about 160 times smaller.
+- Ranges and advice ("tried … between", "e.g.", "typically", "works well") are never STATED.
+- DEFAULTED needs a framework default or a cited paper; "common practice" and "the manuscript"
+  are not sources.
+- A qualitative label can no longer hide a numeric claim. Primary targets stay primary when not
+  testable, so classification can report them as "Not testable".
+- A STATED total that disagrees with the computed one is downgraded. The lease renewer survives
+  any error. An unreaped parser child is logged.
+
+I did not run the auditors a third time.
 
 ## Known issues, not fixed
 
 - **Release gate (security H2):** the parser child has no secrets in its environment, but it can
   reach the network and read files its user can read. Do not accept untrusted uploads on a
   deployed system before Stage 3 moves it into the sandbox (ADR 0010).
-- **Unit consistency checks are not implemented.** Slice 7 and blueprint §4.1 ask for them; only
-  the dataset registry check exists.
-- `paper_class` for the MLP papers is `ml_training`, while the answer key says `classical_ml`.
-  §3.3 suggests classical. The test accepts both, and the taxonomy needs a definition.
+- **Open blocker, needs your decision (science re-audit B1):** CC5's inflation of 1.5 points equals
+  τ_approx for accuracy (§5.3). A faithful reproduction would land on the margin, so the verdict
+  could only be Inconclusive, never Failed, and a small upward drift could even make it
+  Approximate. The fix needs a harder base task with headroom and an inflation of at least
+  τ + 3 std. That means a new PDF and a new recording (about $0.05), which this close-out was not
+  allowed to spend.
+- **Not fixed from the re-audits (MINOR):** targets whose value is not tied to their description
+  are warned about but kept. Evidence text is stored in normalised (lower-case) form. The private
+  SDK import `transform_schema` would break on an SDK change. The two counting schemas differ
+  slightly.
+- **Unit consistency checks are not implemented.** They are now in the Stage 3 backlog in
+  `docs/STAGES.md`.
+- **`paper_class` decided:** `classical_ml` means non-neural methods, and any neural network
+  training, including a small MLP, is `ml_training`. This is recorded in blueprint §3.2, the answer
+  keys and the tests. The model's answer was correct.
+- Stricter checks under-claim more. CC1's `test_fraction` 0.2 ("hold out 20 percent … for
+  testing") is now ASSUMED, because no word from its name is next to the number.
 - Some correct values are under-claimed: Adam's batch size 128 is ASSUMED because the model cut
   its quote off before the number, and table-only targets are dropped when the model quotes just
   the caption.
