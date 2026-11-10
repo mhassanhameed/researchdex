@@ -379,7 +379,7 @@
  "hidden": {
   "learning_rate": 0.0032
  },
- "paper_class": "classical_ml",
+ "paper_class": "ml_training",
  "reported_accuracy": {
   "32": 97.41,
   "64": 97.5

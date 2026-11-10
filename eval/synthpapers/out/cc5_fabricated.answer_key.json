@@ -381,7 +381,7 @@
  },
  "inflated_by_points": 1.5,
  "negative_control": "fabricated_result",
- "paper_class": "classical_ml",
+ "paper_class": "ml_training",
  "reported_accuracy": {
   "32": 98.91,
   "64": 99.0

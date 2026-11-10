@@ -327,7 +327,7 @@ def mlp_case(name: str, *, batch_text: int, inflate: float = 0.0, extra_key: dic
         ("p", "A wider hidden layer gives a small improvement on this dataset."),
     ]
     key = {
-        "paper_class": "classical_ml",
+        "paper_class": "ml_training",
         "stated": {
             "batch_size": batch_text,
             "epochs": MLP["epochs"],

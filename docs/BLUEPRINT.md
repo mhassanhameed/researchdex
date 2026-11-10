@@ -134,6 +134,10 @@ The LLM proposes the profile with evidence. Code checks it: dataset names agains
 | Field | Values |
 |---|---|
 | `paper_class` | `ml_training`, `ml_finetune`, `ml_inference_eval`, `rl`, `classical_ml`, `algorithmic`, `scientific_simulation`, `statistical_analysis`, `theory_only`, `non_computational` |
+
+**`paper_class` definitions (decided in Stage 2):** `classical_ml` means non-neural methods (linear
+models, SVMs, trees, k-means and similar). Training any neural network, including a small MLP, is
+`ml_training`.
 | `compute_class` | `C0` seconds · `C1` ≤30 CPU-min · `C2` ≤2 GPU-h · `C3` ≤24 GPU-h · `C4` more, or multi-GPU |
 | `data_availability` | `public_auto`, `public_manual` (licence or registration), `private`, `none_needed` |
 | `code_availability` | official repository URL or none |
