@@ -175,6 +175,10 @@ async def test_the_fabricated_results_stay_primary_and_testable(
     reported = set(_key("cc5_fabricated")["reported_accuracy"].values())
     primary = {t.observed["value"] for t in scalars if t.primary and t.testable}
     assert primary & reported
+    survivor = next(t for t in scalars if t.observed["value"] == 99.04)
+    assert survivor.sigma == {"kind": "reported", "value": 0.73, "source": "table"}
+    # The model quoted only the caption for the 6-unit result: a recall miss, recorded as such.
+    assert any("6-unit" in reason for reason in checked.dropped_targets)
 
 
 async def test_grounding_the_extraction_follows_the_edited_value(

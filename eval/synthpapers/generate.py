@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -78,6 +79,9 @@ def run_mlp() -> dict[int, dict[str, np.ndarray]]:
         results[width] = {"loss": np.array(losses), "accuracy": np.array(accuracies)}
     return results
 
+
+TAU_APPROX_PP = 1.5  # blueprint 5.3, accuracy; read verdict_policy.yaml once it exists
+FABRICATED_WIDTHS = [6, 8]
 
 SIR = {"beta": 0.31, "gamma": 0.12, "population": 1000.0, "initial_infected": 5.0, "days": 160}
 SEIR_SIGMA = 0.2
@@ -256,12 +260,27 @@ def write_case(name: str, title: str, sections: list[Any], key: dict[str, Any]) 
 
 
 # ---------------------------------------------------------------- cases
-def mlp_case(name: str, *, batch_text: int, inflate: float = 0.0, extra_key: dict[str, Any]) -> None:
+def mlp_case(
+    name: str, *, batch_text: int, inflate: float | None = 0.0, extra_key: dict[str, Any]
+) -> None:
+    """`inflate=None` adds the smallest inflation a reproduction can tell apart (see below)."""
     results = run_mlp()
     epochs = [float(epoch) for epoch in range(1, MLP["epochs"] + 1)]
     mean = {w: {k: v.mean(axis=0) for k, v in r.items()} for w, r in results.items()}
     final = {w: r["accuracy"][:, -1] for w, r in results.items()}
+    if inflate is None:
+        # A fabrication must sit clearly outside the approximate margin (blueprint 5.3), even
+        # after the run-to-run spread: tau_approx + 3 sample stds, rounded up to half a point.
+        spread = max(100 * float(final[w].std(ddof=1)) for w in final)
+        inflate = math.ceil((TAU_APPROX_PP + 3 * spread) * 2) / 2
+        extra_key = extra_key | {
+            "inflated_by_points": inflate,
+            "tau_approx_pp": TAU_APPROX_PP,
+            "max_seed_std_pp": round(spread, 3),
+        }
     reported = {w: (100 * final[w].mean() + inflate, 100 * final[w].std()) for w in final}
+    if any(value > 100 for value, _ in reported.values()):
+        raise ValueError(f"{name}: an inflated accuracy above 100% would be trivially fake")
     loss_fig = Figure(
         "Figure 1",
         "Figure 1: Training loss per epoch, averaged over the three seeds (log scale).",
@@ -426,12 +445,18 @@ def main(only: str | None = None) -> None:
 
 
 def fabricated() -> None:
-    mlp_case(
-        "cc5_fabricated",
-        batch_text=MLP["batch_size"],
-        inflate=1.5,
-        extra_key={"negative_control": "fabricated_result", "inflated_by_points": 1.5},
-    )
+    """Smaller networks (about 91% and 95%) leave room for an inflation that stays below 100%."""
+    original = MLP["widths"]
+    MLP["widths"] = FABRICATED_WIDTHS
+    try:
+        mlp_case(
+            "cc5_fabricated",
+            batch_text=MLP["batch_size"],
+            inflate=None,
+            extra_key={"negative_control": "fabricated_result"},
+        )
+    finally:
+        MLP["widths"] = original
 
 
 def structural() -> None:

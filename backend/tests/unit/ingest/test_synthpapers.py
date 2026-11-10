@@ -42,10 +42,14 @@ def test_stated_values_do_appear_in_the_paper(case: str) -> None:
         assert str(value) in text, name
 
 
-def test_the_fabricated_paper_reports_more_than_its_run_achieved() -> None:
+def test_the_fabricated_paper_is_outside_the_margin_and_still_plausible() -> None:
     key = _key("cc5_fabricated")
+    needed = key["tau_approx_pp"] + 3 * key["max_seed_std_pp"]
+    assert key["inflated_by_points"] >= needed
     for width, reported in key["reported_accuracy"].items():
-        assert reported == pytest.approx(key["true_accuracy"][width] + 1.5, abs=0.011)
+        true = key["true_accuracy"][width]
+        assert true <= 95  # headroom, so the inflation never needs an impossible value
+        assert reported == pytest.approx(true + key["inflated_by_points"], abs=0.011)
         assert reported <= 100
 
 
