@@ -1,0 +1,385 @@
+{
+  "$defs": {
+    "ComputeClass": {
+      "enum": [
+        "C0",
+        "C1",
+        "C2",
+        "C3",
+        "C4"
+      ],
+      "title": "ComputeClass",
+      "type": "string"
+    },
+    "DataAvailability": {
+      "enum": [
+        "public_auto",
+        "public_manual",
+        "private",
+        "none_needed"
+      ],
+      "title": "DataAvailability",
+      "type": "string"
+    },
+    "Framework": {
+      "enum": [
+        "pytorch",
+        "jax",
+        "tensorflow",
+        "numpy_scipy",
+        "sklearn",
+        "other"
+      ],
+      "title": "Framework",
+      "type": "string"
+    },
+    "Impact": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "type": "string"
+    },
+    "PaperClass": {
+      "enum": [
+        "ml_training",
+        "ml_finetune",
+        "ml_inference_eval",
+        "rl",
+        "classical_ml",
+        "algorithmic",
+        "scientific_simulation",
+        "statistical_analysis",
+        "theory_only",
+        "non_computational"
+      ],
+      "title": "PaperClass",
+      "type": "string"
+    },
+    "ProposedEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "description": "1-based PDF page the quote is on.",
+          "title": "Page",
+          "type": "integer"
+        },
+        "quote": {
+          "description": "Copied word for word from the paper, one passage.",
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote",
+        "page"
+      ],
+      "title": "ProposedEvidence",
+      "type": "object"
+    },
+    "ProposedLabel": {
+      "enum": [
+        "STATED",
+        "DEFAULTED",
+        "ASSUMED"
+      ],
+      "type": "string"
+    },
+    "ProposedMethodSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "datasets": {
+          "items": {
+            "$ref": "#/$defs/ProposedSpecItem"
+          },
+          "title": "Datasets",
+          "type": "array"
+        },
+        "environment": {
+          "$ref": "#/$defs/ProposedSpecItem",
+          "description": "Empty text if the paper is silent."
+        },
+        "evaluation": {
+          "$ref": "#/$defs/ProposedSpecItem"
+        },
+        "experiments": {
+          "items": {
+            "$ref": "#/$defs/ProposedSpecItem"
+          },
+          "title": "Experiments",
+          "type": "array"
+        },
+        "initialization": {
+          "$ref": "#/$defs/ProposedSpecItem",
+          "description": "Empty text if the paper is silent."
+        },
+        "model": {
+          "$ref": "#/$defs/ProposedSpecItem"
+        },
+        "objective": {
+          "$ref": "#/$defs/ProposedSpecItem"
+        },
+        "objective_fn": {
+          "$ref": "#/$defs/ProposedSpecItem"
+        },
+        "optimization": {
+          "$ref": "#/$defs/ProposedSpecItem"
+        }
+      },
+      "required": [
+        "objective",
+        "datasets",
+        "model",
+        "objective_fn",
+        "optimization",
+        "initialization",
+        "evaluation",
+        "experiments",
+        "environment"
+      ],
+      "title": "ProposedMethodSpec",
+      "type": "object"
+    },
+    "ProposedParameter": {
+      "additionalProperties": false,
+      "properties": {
+        "alternatives": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "confidence": {
+          "description": "From 0 to 1.",
+          "title": "Confidence",
+          "type": "number"
+        },
+        "default_source": {
+          "description": "The framework or paper, for DEFAULTED; else empty.",
+          "title": "Default Source",
+          "type": "string"
+        },
+        "evidence": {
+          "description": "Required for STATED.",
+          "items": {
+            "$ref": "#/$defs/ProposedEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "impact": {
+          "$ref": "#/$defs/Impact"
+        },
+        "inferable": {
+          "description": "Could a run constrain this value if it is unknown?",
+          "title": "Inferable",
+          "type": "boolean"
+        },
+        "label": {
+          "$ref": "#/$defs/ProposedLabel"
+        },
+        "path": {
+          "description": "Dotted name, for example optimization.learning_rate.",
+          "title": "Path",
+          "type": "string"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        },
+        "value": {
+          "description": "The value as written, or empty if the paper gives none.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "value",
+        "label",
+        "evidence",
+        "default_source",
+        "confidence",
+        "inferable",
+        "alternatives",
+        "impact",
+        "rationale"
+      ],
+      "title": "ProposedParameter",
+      "type": "object"
+    },
+    "ProposedProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "code_availability": {
+          "description": "Official repository URL, or empty if none.",
+          "title": "Code Availability",
+          "type": "string"
+        },
+        "compute_class": {
+          "$ref": "#/$defs/ComputeClass"
+        },
+        "data_availability": {
+          "$ref": "#/$defs/DataAvailability"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/ProposedEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "framework": {
+          "$ref": "#/$defs/Framework"
+        },
+        "paper_class": {
+          "$ref": "#/$defs/PaperClass"
+        }
+      },
+      "required": [
+        "paper_class",
+        "compute_class",
+        "data_availability",
+        "code_availability",
+        "framework",
+        "evidence"
+      ],
+      "title": "ProposedProfile",
+      "type": "object"
+    },
+    "ProposedSpecItem": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/ProposedEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "evidence"
+      ],
+      "title": "ProposedSpecItem",
+      "type": "object"
+    },
+    "ProposedTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/ProposedEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "figure_ref": {
+          "description": "For example Figure 2, for a curve; else empty.",
+          "title": "Figure Ref",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/TargetKind"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "primary": {
+          "description": "Is this one of the paper's headline claims?",
+          "title": "Primary",
+          "type": "boolean"
+        },
+        "split": {
+          "title": "Split",
+          "type": "string"
+        },
+        "testable": {
+          "title": "Testable",
+          "type": "boolean"
+        },
+        "uncertainty": {
+          "description": "The reported +/- value; empty if none.",
+          "title": "Uncertainty",
+          "type": "string"
+        },
+        "value": {
+          "description": "The reported number, for a scalar; else empty.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "description",
+        "metric",
+        "split",
+        "value",
+        "uncertainty",
+        "figure_ref",
+        "primary",
+        "testable",
+        "evidence"
+      ],
+      "title": "ProposedTarget",
+      "type": "object"
+    },
+    "TargetKind": {
+      "enum": [
+        "scalar",
+        "curve",
+        "ordering",
+        "trend",
+        "qualitative"
+      ],
+      "title": "TargetKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.10.0/extraction_proposal.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "method_spec": {
+      "$ref": "#/$defs/ProposedMethodSpec"
+    },
+    "parameters": {
+      "items": {
+        "$ref": "#/$defs/ProposedParameter"
+      },
+      "title": "Parameters",
+      "type": "array"
+    },
+    "profile": {
+      "$ref": "#/$defs/ProposedProfile"
+    },
+    "targets": {
+      "items": {
+        "$ref": "#/$defs/ProposedTarget"
+      },
+      "title": "Targets",
+      "type": "array"
+    }
+  },
+  "required": [
+    "profile",
+    "method_spec",
+    "parameters",
+    "targets"
+  ],
+  "title": "ExtractionProposal",
+  "type": "object",
+  "x-schema-version": "0.10.0"
+}

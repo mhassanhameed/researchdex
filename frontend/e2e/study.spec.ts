@@ -37,6 +37,11 @@ test("log in, upload a PDF, and watch the study finish live", async ({ page }, i
 
   await page.getByLabel("Invite code").fill(newInvite());
   await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("too short");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Must be at least 12 characters.", { exact: true })).toBeVisible();
+  await capture(page, `${project}-register-invalid-password`);
+
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
 

@@ -16,7 +16,7 @@ from app.auth import service as auth_service
 from app.core.artifacts import ArtifactStore
 from app.core.audit import record_audit
 from app.core.errors import NotFoundError, PayloadTooLargeError, UnsupportedMediaError
-from app.db.models import Study
+from app.db.models import Paper, Study
 from app.ingest.arxiv import ArxivFetcher
 from app.ingest.service import PdfSource, clean_text, register_paper, safe_filename
 from app.studies.fake_steps import FAKE_MAX_REVISIONS
@@ -143,3 +143,13 @@ async def get_study(session: AsyncSession, *, owner_id: UUID, study_id: UUID) ->
     if study is None:
         raise NotFoundError("study not found")
     return study
+
+
+async def get_study_pdf(
+    session: AsyncSession, store: ArtifactStore, *, owner_id: UUID, study_id: UUID
+) -> bytes:
+    study = await get_study(session, owner_id=owner_id, study_id=study_id)
+    paper = await session.get(Paper, study.paper_id)
+    if paper is None:
+        raise NotFoundError("study not found")
+    return await store.get_bytes(paper.object_key)

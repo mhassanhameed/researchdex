@@ -1,0 +1,310 @@
+"""The real path of a Study: INGESTING, EXTRACTING, then waiting for target confirmation.
+
+A step takes minutes, so it does not hold the Study's row lock (ADR 0010). One transaction claims
+it with a lease, the work runs unlocked, and another transaction commits results, status and
+events together. If a worker dies, the lease expires and the step runs again. The gateway keeps
+paid answers, so a repeat costs nothing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import io
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Final
+from uuid import UUID, uuid4
+
+from sqlalchemy import or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
+from app.contracts.events import AgentName, Event, EventIn, EventType
+from app.contracts.parsed import DigitisedFigure, ParsedPaper
+from app.contracts.studies import StudyTransitionPayload
+from app.core.artifacts import ArtifactStore
+from app.core.config import LlmModeName, Settings
+from app.core.errors import AppError
+from app.core.events import EventStore
+from app.core.llm import LlmGateway, SpendCapExceededError
+from app.core.logging import get_logger
+from app.db.models import Paper, Study
+from app.ingest.figures import digitise_page
+from app.ingest.store import store_paper_structure
+from app.spec.extractor import MAX_RETRIES, extract
+from app.spec.store import store_extraction
+from app.studies.states import StudyStatus, assert_transition
+
+logger = get_logger(__name__)
+
+PARSED_FORMAT: Final = "1"
+_STEPS: Final = (StudyStatus.CREATED, StudyStatus.INGESTING, StudyStatus.EXTRACTING)
+_GENERIC_FAILURE: Final = "an internal error stopped this step"
+_SPEND_FAILURE: Final = "the model spending limit has been reached"
+_NO_TARGETS: Final = "no target in this paper could be verified and tested"
+
+
+class _LeaseLostError(Exception):
+    """Another worker took over this step. Its work counts; ours must stop quietly."""
+
+
+DUE_LIMIT: Final = 20
+
+
+def _parsed_key(paper: Paper) -> str:
+    return f"parsed/{paper.sha256}.v{PARSED_FORMAT}.json"
+
+
+async def due_real_studies(
+    sessions: async_sessionmaker[AsyncSession], *, limit: int = DUE_LIMIT
+) -> list[UUID]:
+    """Real Studies with a step to run: not fake, and no live lease on them."""
+    async with sessions() as session:
+        rows = await session.scalars(
+            select(Study.id)
+            .where(
+                Study.is_fake.is_(False),
+                Study.status.in_([status.value for status in _STEPS]),
+                or_(
+                    Study.lease_expires_at.is_(None),
+                    Study.lease_expires_at <= datetime.now(UTC),
+                ),
+            )
+            .order_by(Study.created_at)
+            .limit(limit)
+        )
+        return list(rows.all())
+
+
+def _event(study: Study, kind: EventType, payload: dict[str, Any]) -> EventIn:
+    return EventIn(
+        run_id=study.id,
+        paper_id=study.paper_id,
+        agent=AgentName.EXTRACTOR,
+        type=kind,
+        payload=payload,
+    )
+
+
+def _transition(study: Study, target: StudyStatus, *, reason: str | None = None) -> EventIn:
+    current = StudyStatus(study.status)
+    assert_transition(current, target)
+    study.status = target.value
+    return _event(
+        study,
+        EventType.STUDY_TRANSITIONED,
+        StudyTransitionPayload(
+            from_status=current.value, to_status=target.value, fake=False, reason=reason
+        ).model_dump(mode="json"),
+    )
+
+
+@dataclass(frozen=True)
+class Pipeline:
+    sessions: async_sessionmaker[AsyncSession]
+    events: EventStore
+    artifacts: ArtifactStore
+    gateway: LlmGateway
+    limits: ParserLimits
+    lease: timedelta
+    max_llm_retries: int
+
+    async def _commit_events(self, session: AsyncSession, items: list[EventIn]) -> list[Event]:
+        return [await self.events.append_in_session(session, item) for item in items]
+
+    def _renew(self, study: Study) -> None:
+        study.lease_expires_at = datetime.now(UTC) + self.lease
+
+    async def _claim(self, study_id: UUID) -> tuple[StudyStatus, UUID] | None:
+        """Take the lease, and leave CREATED if needed. None means there is nothing to do."""
+        token = uuid4()
+        async with self.sessions.begin() as session:
+            study = await session.get(Study, study_id, with_for_update=True)
+            if study is None or study.is_fake or StudyStatus(study.status) not in _STEPS:
+                return None
+            lease = study.lease_expires_at
+            if lease is not None and lease > datetime.now(UTC):
+                return None
+            items = []
+            if study.status == StudyStatus.CREATED:
+                items.append(_transition(study, StudyStatus.INGESTING))
+            self._renew(study)
+            study.lease_token = token
+            status = StudyStatus(study.status)
+            events = await self._commit_events(session, items)
+        await self.events.publish_committed(events)
+        return status, token
+
+    @asynccontextmanager
+    async def _keeping_lease(self, study_id: UUID, token: UUID) -> AsyncIterator[None]:
+        """Renew the lease while a step runs, so only a dead worker's step can be retaken."""
+
+        async def renew() -> None:
+            while True:
+                await asyncio.sleep(self.lease.total_seconds() / 3)
+                try:
+                    async with self.sessions.begin() as session:
+                        await session.execute(
+                            update(Study)
+                            .where(Study.id == study_id, Study.lease_token == token)
+                            .values(lease_expires_at=datetime.now(UTC) + self.lease)
+                        )
+                except Exception:  # a failed renewal must never end the step itself
+                    logger.warning("lease_renewal_failed", study_id=str(study_id))
+
+        task = asyncio.create_task(renew())
+        try:
+            yield
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def advance(self, study_id: UUID) -> None:
+        """Run whatever is left of this Study's steps. Any failure ends in FAILED, with a reason."""
+        claim = await self._claim(study_id)
+        if claim is None:
+            return
+        status, token = claim
+        try:
+            async with self._keeping_lease(study_id, token):
+                if status is StudyStatus.INGESTING:
+                    await self._ingest(study_id, token)
+                await self._extract(study_id, token)
+        except _LeaseLostError:
+            logger.warning("study_step_lease_lost", study_id=str(study_id))
+        except SpendCapExceededError:
+            await self._fail(study_id, token, _SPEND_FAILURE)
+        except AppError as exc:
+            logger.info("study_step_failed", study_id=str(study_id), code=exc.code)
+            await self._fail(study_id, token, exc.message)
+        except Exception:
+            logger.exception("study_step_crashed", study_id=str(study_id))
+            await self._fail(study_id, token, _GENERIC_FAILURE)
+
+    @staticmethod
+    async def _owned(session: AsyncSession, study_id: UUID, token: UUID) -> Study:
+        study = await session.get(Study, study_id, with_for_update=True)
+        if study is None or study.lease_token != token:
+            raise _LeaseLostError
+        return study
+
+    async def _fail(self, study_id: UUID, token: UUID, reason: str) -> None:
+        with contextlib.suppress(_LeaseLostError):
+            async with self.sessions.begin() as session:
+                study = await self._owned(session, study_id, token)
+                if StudyStatus(study.status) not in _STEPS:
+                    return
+                event = _transition(study, StudyStatus.FAILED, reason=reason)
+                self._release(study, reason)
+                events = await self._commit_events(session, [event])
+            await self.events.publish_committed(events)
+
+    @staticmethod
+    def _release(study: Study, reason: str | None) -> None:
+        study.failure_reason = reason
+        study.lease_expires_at = None
+        study.lease_token = None
+
+    async def _load_context(self, study_id: UUID) -> tuple[Paper, bytes]:
+        async with self.sessions() as session:
+            study = await session.get(Study, study_id)
+            paper = await session.get(Paper, study.paper_id) if study else None
+        if paper is None:
+            raise AppError("the Study's paper no longer exists")
+        return paper, await self.artifacts.get_bytes(paper.object_key)
+
+    async def _ingest(self, study_id: UUID, token: UUID) -> None:
+        paper, pdf = await self._load_context(study_id)
+        parsed = await parse_pdf_isolated(pdf, self.limits)
+        body = (await asyncio.to_thread(parsed.model_dump_json)).encode()
+        await self.artifacts.put_file(
+            _parsed_key(paper), io.BytesIO(body), content_type="application/json"
+        )
+        figures = await asyncio.to_thread(_digitise, parsed)
+        async with self.sessions.begin() as session:
+            locked = await session.get(Paper, paper.id, with_for_update=True)
+            if locked is None:
+                raise AppError("the Study's paper no longer exists")
+            if locked.parse_version is None:  # the first Study of this paper stores its figures
+                await store_paper_structure(session, locked, parsed, figures)
+                locked.parse_version = parsed.parse_version
+                locked.page_count = parsed.page_count
+                locked.status = "ready"
+            study = await self._owned(session, study_id, token)
+            event = _transition(study, StudyStatus.EXTRACTING)
+            self._renew(study)
+            events = await self._commit_events(session, [event])
+        await self.events.publish_committed(events)
+
+    async def _extract(self, study_id: UUID, token: UUID) -> None:
+        paper, pdf = await self._load_context(study_id)
+        stored = await self.artifacts.get_bytes(_parsed_key(paper))
+        parsed = await asyncio.to_thread(ParsedPaper.model_validate_json, stored)
+        checked, result = await extract(
+            self.gateway,
+            pdf,
+            parsed,
+            paper_id=paper.id,
+            study_id=study_id,
+            max_retries=self.max_llm_retries,
+        )
+        async with self.sessions.begin() as session:
+            study = await self._owned(session, study_id, token)
+            testable = await store_extraction(session, study, checked, result)
+            target = StudyStatus.AWAITING_INPUT if testable else StudyStatus.BLOCKED
+            reason = None if testable else _NO_TARGETS
+            items = [
+                _event(
+                    study,
+                    EventType.SPEC_EXTRACTED,
+                    {"verified_quotes": len(checked.evidence), "reused": result.reused},
+                ),
+                _event(
+                    study,
+                    EventType.LEDGER_UPDATED,
+                    {"parameters": len(checked.ledger), "targets": len(checked.targets)},
+                ),
+                _transition(study, target, reason=reason),
+            ]
+            self._release(study, reason)
+            events = await self._commit_events(session, items)
+        await self.events.publish_committed(events)
+
+
+def _digitise(paper: ParsedPaper) -> list[DigitisedFigure]:
+    """One unreadable figure must not cost the whole paper."""
+    figures = []
+    for page in paper.pages:
+        try:
+            figures.extend(digitise_page(page))
+        except (ArithmeticError, ValueError):
+            logger.warning("figure_digitising_failed", page=page.number)
+    return figures
+
+
+def build_pipeline(
+    settings: Settings,
+    sessions: async_sessionmaker[AsyncSession],
+    events: EventStore,
+    artifacts: ArtifactStore,
+    gateway: LlmGateway,
+) -> Pipeline:
+    return Pipeline(
+        sessions=sessions,
+        events=events,
+        artifacts=artifacts,
+        gateway=gateway,
+        limits=ParserLimits(
+            max_pages=settings.pdf_max_pages,
+            max_bytes=settings.upload_max_mb * 1024**2,
+            wall_seconds=settings.pdf_parse_timeout_s,
+            cpu_seconds=settings.pdf_parse_cpu_s,
+            memory_bytes=settings.pdf_parse_memory_mb * 1024**2,
+        ),
+        lease=timedelta(seconds=settings.pipeline_lease_seconds),
+        # A replay holds only the first answer, so asking again could only miss.
+        max_llm_retries=MAX_RETRIES if settings.llm_mode is LlmModeName.LIVE else 0,
+    )

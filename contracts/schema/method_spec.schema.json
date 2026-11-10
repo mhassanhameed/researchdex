@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "SpecItem": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "verified": {
+          "description": "At least one quote was found on its cited page.",
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "evidence_ids",
+        "verified"
+      ],
+      "title": "SpecItem",
+      "type": "object"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.10.0/method_spec.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "datasets": {
+      "items": {
+        "$ref": "#/$defs/SpecItem"
+      },
+      "title": "Datasets",
+      "type": "array"
+    },
+    "environment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpecItem"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evaluation": {
+      "$ref": "#/$defs/SpecItem"
+    },
+    "experiments": {
+      "items": {
+        "$ref": "#/$defs/SpecItem"
+      },
+      "title": "Experiments",
+      "type": "array"
+    },
+    "initialization": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpecItem"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "model": {
+      "$ref": "#/$defs/SpecItem"
+    },
+    "objective": {
+      "$ref": "#/$defs/SpecItem"
+    },
+    "objective_fn": {
+      "$ref": "#/$defs/SpecItem"
+    },
+    "optimization": {
+      "$ref": "#/$defs/SpecItem"
+    }
+  },
+  "required": [
+    "objective",
+    "datasets",
+    "model",
+    "objective_fn",
+    "optimization",
+    "initialization",
+    "evaluation",
+    "experiments",
+    "environment"
+  ],
+  "title": "MethodSpec",
+  "type": "object",
+  "x-schema-version": "0.10.0"
+}

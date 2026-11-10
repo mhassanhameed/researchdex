@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState, type FormEvent } from "react";
-import { api, studiesQuery, type Study } from "@/api/client";
+import { api, ApiError, fieldError, formError, studiesQuery, type Study } from "@/api/client";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -15,8 +15,12 @@ function useStudyCreated() {
   };
 }
 
+/** Upload is parsed by hand, so its refusals are about the file and carry no field details. */
+const FILE_REFUSED = new Set([400, 413, 415]);
+
 function UploadForm() {
   const fileInput = useId();
+  const fileErrorId = `${fileInput}-error`;
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const onSuccess = useStudyCreated();
@@ -24,6 +28,12 @@ function UploadForm() {
     mutationFn: (pdf: File) => api.uploadStudy(pdf, title),
     onSuccess,
   });
+
+  const fileProblem =
+    upload.error instanceof ApiError && FILE_REFUSED.has(upload.error.status)
+      ? upload.error.message
+      : null;
+  const uploadProblem = fileProblem ? null : formError(upload.error, ["title"]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -41,12 +51,26 @@ function UploadForm() {
           type="file"
           accept="application/pdf,.pdf"
           required
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          aria-describedby={fileProblem ? fileErrorId : undefined}
+          aria-invalid={fileProblem ? true : undefined}
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            if (upload.isError) upload.reset();
+          }}
           className="min-h-11 w-full rounded-md border border-line bg-surface p-2 text-sm"
         />
+        {fileProblem ? <ErrorNote id={fileErrorId} message={fileProblem} /> : null}
       </div>
-      <Field label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
-      {upload.error ? <ErrorNote message={upload.error.message} /> : null}
+      <Field
+        label="Title (optional)"
+        value={title}
+        error={fieldError(upload.error, "title")}
+        onChange={(e) => {
+          setTitle(e.target.value);
+          if (upload.isError) upload.reset();
+        }}
+      />
+      {uploadProblem ? <ErrorNote message={uploadProblem} /> : null}
       <Button type="submit" disabled={upload.isPending || !file}>
         {upload.isPending ? "Uploading…" : "Upload PDF"}
       </Button>
@@ -62,6 +86,8 @@ function ArxivForm() {
     onSuccess,
   });
 
+  const importProblem = formError(importing.error, ["arxiv_id"]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     importing.mutate();
@@ -75,9 +101,13 @@ function ArxivForm() {
         hint="The identifier only, not a link."
         required
         value={arxivId}
-        onChange={(e) => setArxivId(e.target.value)}
+        error={fieldError(importing.error, "arxiv_id")}
+        onChange={(e) => {
+          setArxivId(e.target.value);
+          if (importing.isError) importing.reset();
+        }}
       />
-      {importing.error ? <ErrorNote message={importing.error.message} /> : null}
+      {importProblem ? <ErrorNote message={importProblem} /> : null}
       <Button type="submit" variant="quiet" disabled={importing.isPending}>
         {importing.isPending ? "Importing…" : "Import from arXiv"}
       </Button>

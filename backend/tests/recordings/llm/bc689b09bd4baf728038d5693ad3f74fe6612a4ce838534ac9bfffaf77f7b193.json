@@ -1,0 +1,424 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "The logistic regression classi\ufb01es the class label directly on the 784"
+            }
+          ],
+          "text": "MNIST (784-dim image vectors) for logistic regression and MLP"
+        },
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "bag-of-words (BoW) feature vectors including the \ufb01rst 10,000 most"
+            }
+          ],
+          "text": "IMDB movie reviews as 10,000-dim bag-of-words features"
+        },
+        {
+          "evidence": [
+            {
+              "page": 6,
+              "quote": "The input image are pre-processed by whitening, and"
+            }
+          ],
+          "text": "CIFAR-10 for CNN, whitened"
+        }
+      ],
+      "environment": {
+        "evidence": [],
+        "text": "Not specified beyond SFO implementation use."
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "Figure 1: Logistic regression training negative log likelihood on MNIST images and IMDB movie"
+          }
+        ],
+        "text": "Training cost vs iterations over entire dataset (epochs); VAE loss after 10 and 100 epochs."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "50% dropout noise can be applied to the BoW features during"
+            }
+          ],
+          "text": "Logistic regression on MNIST and IMDB BoW with 50% dropout noise"
+        },
+        {
+          "evidence": [
+            {
+              "page": 6,
+              "quote": "We used their implementation and compared with Adam to train such models."
+            }
+          ],
+          "text": "MLP on MNIST with and without dropout, vs SFO"
+        },
+        {
+          "evidence": [
+            {
+              "page": 7,
+              "quote": "dropout noise is applied to the input layer and fully connected layer."
+            }
+          ],
+          "text": "CNN on CIFAR-10 with and without dropout"
+        },
+        {
+          "evidence": [
+            {
+              "page": 8,
+              "quote": "We vary the \u03b21 and \u03b22 when training a variational auto-"
+            }
+          ],
+          "text": "VAE bias-correction sweep over beta1, beta2, alpha"
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "We use the same parameter initialization when comparing different optimization algorithms."
+          }
+        ],
+        "text": "Same parameter initialization across optimizers; details not given."
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "a neural network model with two fully connected"
+          },
+          {
+            "page": 7,
+            "quote": "CIFAR-10 with c64-c64-c128-1000 architecture."
+          }
+        ],
+        "text": "L2-regularized logistic regression; MLP with two hidden layers of 1000 ReLU units; CNN c64-c64-c128-1000; VAE with 500 softplus hidden units and 50-dim latent."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "To empirically evaluate the proposed method, we investigated different popular machine learning"
+          }
+        ],
+        "text": "Compare Adam against other stochastic optimizers on training cost for logistic regression, MLPs, CNNs, and a VAE bias-correction study."
+      },
+      "objective_fn": {
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "standard deterministic cross-entropy objective func-"
+          }
+        ],
+        "text": "Negative log likelihood / cross-entropy with L2 weight decay; dropout for stochastic variants; VAE loss."
+      },
+      "optimization": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "are searched over a dense grid and the"
+          }
+        ],
+        "text": "Adam (Algorithm 1) vs SGD Nesterov, AdaGrad, RMSProp, AdaDelta, SFO; minibatch 128; hyperparameters grid-searched, best reported."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [
+          "grid searched"
+        ],
+        "confidence": 0.4,
+        "default_source": "Paper's stated good default for Adam (Algorithm 1); not confirmed as the value used in experiments",
+        "evidence": [],
+        "impact": "high",
+        "inferable": true,
+        "label": "DEFAULTED",
+        "path": "optimization.learning_rate",
+        "rationale": "Paper says hyperparameters were searched over a dense grid; best value not reported.",
+        "value": "0.001"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.5,
+        "default_source": "Adam paper Algorithm 1 default",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "DEFAULTED",
+        "path": "optimization.beta1",
+        "rationale": "Default; used values not reported.",
+        "value": "0.9"
+      },
+      {
+        "alternatives": [
+          "0.99",
+          "0.9999"
+        ],
+        "confidence": 0.5,
+        "default_source": "Adam paper Algorithm 1 default",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "DEFAULTED",
+        "path": "optimization.beta2",
+        "rationale": "Default; used values not reported.",
+        "value": "0.999"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.5,
+        "default_source": "Adam paper Algorithm 1 default",
+        "evidence": [],
+        "impact": "low",
+        "inferable": false,
+        "label": "DEFAULTED",
+        "path": "optimization.epsilon",
+        "rationale": "Default.",
+        "value": "1e-8"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "The minibatch size is also set"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.batch_size",
+        "rationale": "Stated for logistic regression, MLP and CNN experiments; VAE batch size not given.",
+        "value": "128"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.8,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "The stepsize \u03b1 in our logistic"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.lr_decay",
+        "rationale": "Stated for logistic regression only.",
+        "value": "alpha_t = alpha/sqrt(t)"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.8,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "50% dropout noise can be applied to the BoW features during"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "regularization.dropout_bow",
+        "rationale": "Dropout rate for IMDB.",
+        "value": "0.5"
+      },
+      {
+        "alternatives": [
+          "45",
+          "200",
+          "160"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "low",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.epochs",
+        "rationale": "Only visible from figure axes (45 MNIST LR, 160 IMDB, 200 MLP, 45 CNN).",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.2,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "regularization.l2_weight_decay",
+        "rationale": "L2 strength not given.",
+        "value": ""
+      },
+      {
+        "alternatives": [
+          "0.5"
+        ],
+        "confidence": 0.2,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "regularization.dropout_other",
+        "rationale": "Dropout rate for MLP/CNN not given.",
+        "value": ""
+      },
+      {
+        "alternatives": [
+          "0.9"
+        ],
+        "confidence": 0.2,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.nesterov_momentum",
+        "rationale": "Searched; value not given.",
+        "value": ""
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C2",
+      "data_availability": "public_auto",
+      "evidence": [
+        {
+          "page": 5,
+          "quote": "we investigated different popular machine learning models, including logistic regression, multilayer fully connected neural networks and deep convolutional neural networks."
+        }
+      ],
+      "framework": "other",
+      "paper_class": "ml_training"
+    },
+    "targets": [
+      {
+        "description": "MNIST logistic regression: Adam converges similarly to SGD with Nesterov momentum, both faster than Adagrad.",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "we found that the Adam yields similar"
+          }
+        ],
+        "figure_ref": "Figure 1",
+        "kind": "ordering",
+        "metric": "training cost",
+        "primary": true,
+        "split": "train",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "IMDB BoW logistic regression with dropout: Adam converges as fast as Adagrad, both far better than SGD Nesterov.",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "Adam converges as fast as Adagrad."
+          }
+        ],
+        "figure_ref": "Figure 1",
+        "kind": "ordering",
+        "metric": "training cost",
+        "primary": true,
+        "split": "train",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "MLP on MNIST: Adam shows better convergence than other methods (with dropout) and faster than SFO per iteration and wall-clock.",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "Adam shows better convergence than other methods."
+          }
+        ],
+        "figure_ref": "Figure 2",
+        "kind": "ordering",
+        "metric": "training cost",
+        "primary": true,
+        "split": "train",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "SFO is 5-10x slower per iteration than Adam.",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "SFO is 5-10x slower per iteration com-"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "slowdown per iteration",
+        "primary": false,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "5-10x"
+      },
+      {
+        "description": "CNN CIFAR-10: Adam and SGD Nesterov converge considerably faster than Adagrad; Adam marginally better than SGD momentum.",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "Adam and SGD eventually converge considerably"
+          }
+        ],
+        "figure_ref": "Figure 3",
+        "kind": "ordering",
+        "metric": "training cost",
+        "primary": true,
+        "split": "train",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "VAE: large beta2 without bias correction causes instabilities; best results with small (1-beta2) and bias correction; Adam equal or better than RMSProp.",
+        "evidence": [
+          {
+            "page": 8,
+            "quote": "Adam\nperformed equal or better than RMSProp, regardless of hyper-parameter setting."
+          }
+        ],
+        "figure_ref": "Figure 4",
+        "kind": "qualitative",
+        "metric": "VAE loss",
+        "primary": true,
+        "split": "train",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-09T19:11:36.003235+00:00",
+  "request_hash": "bc689b09bd4baf728038d5693ad3f74fe6612a4ce838534ac9bfffaf77f7b193",
+  "usage": {
+    "cache_creation_input_tokens": 66641,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 3365
+  }
+}

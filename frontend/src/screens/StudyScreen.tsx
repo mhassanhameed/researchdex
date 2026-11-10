@@ -7,6 +7,7 @@ import { Timeline } from "@/components/Timeline";
 import { useLiveState } from "@/live/liveStore";
 import { latestStatus } from "@/live/timeline";
 import { useStudyStream } from "@/live/useStudyStream";
+import { StudyUnderstanding } from "@/understanding/StudyUnderstanding";
 
 export function StudyScreen() {
   const { studyId } = useParams({ from: "/app/studies/$studyId" });
@@ -37,6 +38,13 @@ export function StudyScreen() {
       {refused ? (
         <ErrorNote message="Live updates were refused. Log in again, then reload this page." />
       ) : null}
+      {study.is_fake ? null : (
+        <StudyUnderstanding
+          studyId={studyId}
+          status={status}
+          failureReason={study.failure_reason}
+        />
+      )}
       <div className="grid gap-3">
         <h2 className="text-sm font-semibold">Timeline</h2>
         <Timeline events={live.events} />

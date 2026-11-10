@@ -3,6 +3,40 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.10.0 (2026-11-10)
+
+Additions only, so a minor bump.
+
+- `LedgerEntry` and `ParameterOut` gain `default_source`. A STATED `LedgerEntry` must have evidence.
+
+## 0.9.0 (2026-11-10)
+
+Additions only, so a minor bump.
+
+- `FigureOut` gains `y_scale`, so a chart uses the scale the paper's figure uses.
+
+## 0.8.0 (2026-11-10)
+
+Additions only, so a minor bump.
+
+- Added the Study understanding API bodies: `StudyUnderstanding` and its parts, and
+  `ConfirmTargetsRequest`.
+- `StudyOut` gains `failure_reason`.
+
+## 0.7.0 (2026-11-10)
+
+Additions only, so a minor bump.
+
+- `StudyTransitionPayload` gains `reason`, set when a Study fails.
+- Added `CheckedExtraction`.
+
+## 0.6.0 (2026-11-09)
+
+Additions only, so a minor bump.
+
+- Added the Extractor contracts: `ExtractionProposal`, `MethodSpec`, `LedgerEntry`,
+  `ReproducibilityProfile`, and the `ProvenanceLabel` enum with the seven labels.
+
 ## 0.5.0 (2026-11-09)
 
 Additions only, so a minor bump.

@@ -1,5 +1,5 @@
 {
-  "$id": "https://researchdex.dev/contracts/0.5.0/study_transition_payload.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.10.0/study_transition_payload.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One change of a Study's state.",
@@ -11,6 +11,18 @@
     "from_status": {
       "title": "From Status",
       "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
     },
     "revision_number": {
       "anyOf": [
@@ -33,9 +45,10 @@
     "from_status",
     "to_status",
     "revision_number",
-    "fake"
+    "fake",
+    "reason"
   ],
   "title": "StudyTransitionPayload",
   "type": "object",
-  "x-schema-version": "0.5.0"
+  "x-schema-version": "0.10.0"
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NewStudyScreen } from "./NewStudyScreen";
@@ -39,5 +39,55 @@ describe("NewStudyScreen", () => {
     await userEvent.type(screen.getByLabelText("arXiv ID"), "nonsense");
     await userEvent.click(screen.getByRole("button", { name: "Import from arXiv" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("not a valid arXiv identifier");
+  });
+
+  it("marks the arXiv field when the server rejects it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: {
+                message: "Request failed validation.",
+                details: [
+                  {
+                    loc: ["body", "arxiv_id"],
+                    type: "value_error",
+                    msg: "Value error, not a valid arXiv identifier",
+                  },
+                ],
+              },
+            }),
+            { status: 422 },
+          ),
+        ),
+      ),
+    );
+    show();
+    await userEvent.type(screen.getByLabelText("arXiv ID"), "nonsense");
+    await userEvent.click(screen.getByRole("button", { name: "Import from arXiv" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not a valid arXiv identifier.");
+    expect(screen.getByLabelText("arXiv ID")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("shows an upload refusal under the file field", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: { message: "the file is not a PDF" } }), {
+            status: 415,
+          }),
+        ),
+      ),
+    );
+    show();
+    const input = screen.getByLabelText("PDF file");
+    await userEvent.upload(input, new File(["x"], "paper.pdf", { type: "application/pdf" }));
+    // jsdom's `required` check does not see files set by user-event, so a click would not submit.
+    fireEvent.submit(screen.getByRole("form", { name: "Upload a PDF" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("the file is not a PDF");
+    expect(input).toHaveAttribute("aria-invalid", "true");
   });
 });

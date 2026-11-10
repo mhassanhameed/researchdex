@@ -39,6 +39,7 @@ class StudyOut(Contract):
     title: str
     status: str
     is_fake: bool
+    failure_reason: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -54,6 +55,7 @@ class StudyTransitionPayload(Contract):
     to_status: str
     revision_number: int | None = None
     fake: bool
+    reason: str | None = None
 
 
 class RevisionCreatedPayload(Contract):

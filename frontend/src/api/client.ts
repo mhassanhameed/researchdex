@@ -1,19 +1,40 @@
 import { queryOptions } from "@tanstack/react-query";
+import { fieldErrorsFrom, type FieldErrors } from "./fieldErrors";
 import type { components } from "./schema";
 
 export type AuthState = components["schemas"]["AuthState"];
 export type Study = components["schemas"]["StudyOut"];
 export type StudyList = components["schemas"]["StudyList"];
+export type Understanding = components["schemas"]["StudyUnderstanding"];
+export type Parameter = components["schemas"]["ParameterOut"];
+export type Target = components["schemas"]["TargetOut"];
+export type Evidence = components["schemas"]["EvidenceOut"];
+export type DigitisedFigure = components["schemas"]["FigureOut"];
+export type SpecItem = components["schemas"]["SpecItem"];
 
 const BASE = "/api/v1";
+
+/** Checked against `backend/app/contracts/auth.py` by fieldErrors.test.ts. */
+export const MIN_PASSWORD_LENGTH = 12;
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly fields: FieldErrors = {},
   ) {
     super(message);
   }
+}
+
+export function fieldError(error: unknown, field: string): string | undefined {
+  return error instanceof ApiError ? error.fields[field] : undefined;
+}
+
+/** The message for the whole form, or null when every problem is shown under a field. */
+export function formError(error: unknown, formFields: readonly string[]): string | null {
+  if (!(error instanceof Error)) return null;
+  return formFields.some((field) => fieldError(error, field)) ? null : error.message;
 }
 
 let csrfToken: string | null = null;
@@ -22,12 +43,17 @@ export function rememberCsrf(token: string | null): void {
   csrfToken = token;
 }
 
-async function errorMessage(response: Response): Promise<string> {
+async function errorFrom(response: Response): Promise<ApiError> {
+  const fallback = `Request failed (${response.status})`;
   try {
-    const body = (await response.json()) as { error?: { message?: string } };
-    return body.error?.message ?? `Request failed (${response.status})`;
+    const body = (await response.json()) as { error?: { message?: string; details?: unknown } };
+    return new ApiError(
+      response.status,
+      body.error?.message ?? fallback,
+      fieldErrorsFrom(body.error?.details),
+    );
   } catch {
-    return `Request failed (${response.status})`;
+    return new ApiError(response.status, fallback);
   }
 }
 
@@ -35,7 +61,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.method && init.method !== "GET" && csrfToken) headers.set("X-CSRF-Token", csrfToken);
   const response = await fetch(`${BASE}${path}`, { ...init, headers, credentials: "same-origin" });
-  if (!response.ok) throw new ApiError(response.status, await errorMessage(response));
+  if (!response.ok) throw await errorFrom(response);
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
@@ -65,6 +91,12 @@ export const api = {
   },
   studies: () => request<StudyList>("/studies"),
   study: (id: string) => request<Study>(`/studies/${encodeURIComponent(id)}`),
+  understanding: (id: string) =>
+    request<Understanding>(`/studies/${encodeURIComponent(id)}/understanding`),
+  confirmTargets: (id: string, targetIds: string[]) =>
+    postJson<Study>(`/studies/${encodeURIComponent(id)}/targets/confirm`, {
+      target_ids: targetIds,
+    }),
   uploadStudy: (file: File, title: string) => {
     const form = new FormData();
     form.append("file", file);
@@ -79,3 +111,9 @@ export const meQuery = queryOptions({ queryKey: ["me"], queryFn: api.me, retry: 
 export const studiesQuery = queryOptions({ queryKey: ["studies"], queryFn: api.studies });
 export const studyQuery = (id: string) =>
   queryOptions({ queryKey: ["study", id], queryFn: () => api.study(id) });
+export const understandingQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["study", id, "understanding"],
+    queryFn: () => api.understanding(id),
+  });
+export const studyPdfUrl = (id: string) => `${BASE}/studies/${encodeURIComponent(id)}/pdf`;

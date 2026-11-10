@@ -8,6 +8,7 @@ import {
   Outlet,
   redirect,
 } from "@tanstack/react-router";
+import { EvidenceScreen } from "@/understanding/EvidenceScreen";
 import { ApiError, meQuery, studiesQuery, studyQuery } from "@/api/client";
 import { LoginScreen, RegisterScreen } from "@/screens/AuthScreens";
 import { NewStudyScreen } from "@/screens/NewStudyScreen";
@@ -96,7 +97,17 @@ const study = createRoute({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(studyQuery(params.studyId)),
 });
 
-const routeTree = root.addChildren([login, register, app.addChildren([studies, newStudy, study])]);
+const evidence = createRoute({
+  getParentRoute: () => app,
+  path: "/studies/$studyId/evidence/$evidenceId",
+  component: EvidenceScreen,
+});
+
+const routeTree = root.addChildren([
+  login,
+  register,
+  app.addChildren([studies, newStudy, study, evidence]),
+]);
 
 export const router = createRouter({
   routeTree,

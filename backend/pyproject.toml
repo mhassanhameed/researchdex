@@ -21,6 +21,9 @@ dependencies = [
     "httpx>=0.28",
     "procrastinate==3.10.0",
     "psycopg[binary]>=3.3.8",
+    "pymupdf>=1.26,<2",
+    "anthropic>=0.75",
+    "rapidfuzz>=3.10,<4",
 ]
 
 [dependency-groups]
@@ -36,6 +39,12 @@ dev = [
     "pytest-timeout>=2.3",
     "httpx2>=2.14.0",
     "types-aioboto3>=15.5.0",
+]
+eval = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.4",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
 ]
 
 [build-system]
@@ -121,6 +130,11 @@ files = ["app", "scripts", "tests", "migrations"]
 [[tool.mypy.overrides]]
 module = ["prometheus_client.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["pymupdf.*"]  # ships no usable type information
+ignore_missing_imports = true
+follow_imports = "skip"
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

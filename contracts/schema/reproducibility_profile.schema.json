@@ -1,0 +1,100 @@
+{
+  "$defs": {
+    "ComputeClass": {
+      "enum": [
+        "C0",
+        "C1",
+        "C2",
+        "C3",
+        "C4"
+      ],
+      "title": "ComputeClass",
+      "type": "string"
+    },
+    "DataAvailability": {
+      "enum": [
+        "public_auto",
+        "public_manual",
+        "private",
+        "none_needed"
+      ],
+      "title": "DataAvailability",
+      "type": "string"
+    },
+    "Framework": {
+      "enum": [
+        "pytorch",
+        "jax",
+        "tensorflow",
+        "numpy_scipy",
+        "sklearn",
+        "other"
+      ],
+      "title": "Framework",
+      "type": "string"
+    },
+    "PaperClass": {
+      "enum": [
+        "ml_training",
+        "ml_finetune",
+        "ml_inference_eval",
+        "rl",
+        "classical_ml",
+        "algorithmic",
+        "scientific_simulation",
+        "statistical_analysis",
+        "theory_only",
+        "non_computational"
+      ],
+      "title": "PaperClass",
+      "type": "string"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.10.0/reproducibility_profile.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "code_availability": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Code Availability"
+    },
+    "compute_class": {
+      "$ref": "#/$defs/ComputeClass"
+    },
+    "data_availability": {
+      "$ref": "#/$defs/DataAvailability"
+    },
+    "evidence_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "framework": {
+      "$ref": "#/$defs/Framework"
+    },
+    "paper_class": {
+      "$ref": "#/$defs/PaperClass"
+    }
+  },
+  "required": [
+    "paper_class",
+    "compute_class",
+    "data_availability",
+    "code_availability",
+    "framework",
+    "evidence_ids"
+  ],
+  "title": "ReproducibilityProfile",
+  "type": "object",
+  "x-schema-version": "0.10.0"
+}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, WebSocket, status
+from fastapi import APIRouter, Depends, Query, Request, Response, WebSocket, status
 from starlette.datastructures import FormData, UploadFile
 from starlette.types import Message
 
@@ -21,11 +21,12 @@ from app.api.deps import (
 from app.api.event_stream import serve_event_stream
 from app.contracts.stream import EventPage
 from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut
+from app.contracts.understanding import ConfirmTargetsRequest, StudyUnderstanding
 from app.core.errors import AppError, PayloadTooLargeError
 from app.core.events import EventStore, get_event_store
 from app.db.models import Study
 from app.ingest.service import PdfSource
-from app.studies import service
+from app.studies import service, understanding
 
 router = APIRouter(prefix="/studies", tags=["studies"])
 
@@ -48,6 +49,9 @@ _UPLOAD_BODY: Final[dict[str, Any]] = {
         },
     }
 }
+_PDF_RESPONSE: Final[dict[int | str, dict[str, Any]]] = {
+    200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}
+}
 
 
 def _out(study: Study) -> StudyOut:
@@ -56,6 +60,7 @@ def _out(study: Study) -> StudyOut:
         title=study.title,
         status=study.status,
         is_fake=study.is_fake,
+        failure_reason=study.failure_reason,
         created_at=study.created_at,
         updated_at=study.updated_at,
     )
@@ -151,6 +156,47 @@ async def list_studies(principal: CurrentUser, session: DbSession) -> StudyList:
 @router.get("/{study_id}", response_model=StudyOut)
 async def get_study(study_id: UUID, principal: CurrentUser, session: DbSession) -> StudyOut:
     return _out(await service.get_study(session, owner_id=principal.user_id, study_id=study_id))
+
+
+@router.get("/{study_id}/understanding", response_model=StudyUnderstanding)
+async def get_understanding(
+    study_id: UUID, principal: CurrentUser, session: DbSession
+) -> StudyUnderstanding:
+    return await understanding.load_understanding(
+        session, owner_id=principal.user_id, study_id=study_id
+    )
+
+
+@router.get("/{study_id}/pdf", response_class=Response, responses=_PDF_RESPONSE)
+async def get_study_pdf(
+    study_id: UUID, principal: CurrentUser, session: DbSession, store: Store
+) -> Response:
+    """The paper itself, same-origin, so the object store never faces the browser."""
+    pdf = await service.get_study_pdf(session, store, owner_id=principal.user_id, study_id=study_id)
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": 'inline; filename="paper.pdf"',
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.post("/{study_id}/targets/confirm", response_model=StudyOut)
+async def confirm_study_targets(
+    study_id: UUID,
+    body: ConfirmTargetsRequest,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    events: Annotated[EventStore, Depends(get_event_store)],
+) -> StudyOut:
+    study = await understanding.confirm_targets(
+        session, events, owner_id=principal.user_id, study_id=study_id, target_ids=body.target_ids
+    )
+    return _out(study)
 
 
 AfterSeq = Annotated[int, Query(ge=0, description="Return events with seq greater than this.")]

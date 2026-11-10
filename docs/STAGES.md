@@ -74,6 +74,9 @@ cost; a cache hit is labelled "reused from run …".
 **Human checks:** watch a live curve on your phone; open run detail → hardware/packages/seed
 present; check the Modal dashboard shows the sandbox and the cost matches the ledger;
 try to approve/deny a run above the approval threshold.
+**Backlog from Stage 2:** the Extractor's unit-consistency checks (blueprint §4.1 step 4, Stage 2
+Slice 7), which Stage 2 did not build: units of stated values agree with their parameter, and
+conflicting units between quotes are flagged.
 
 ## Stage 4 — Comparison, classification, diagnosis v1, report
 **Blueprint:** §5, §8 (Verdict engine, Diagnoser), §13.
