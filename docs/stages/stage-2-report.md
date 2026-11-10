@@ -46,7 +46,7 @@ highlighted location in the PDF.
 
 ## Spend
 
-**$0.4917 of the $2.00 cap**, 8 calls, all `claude-sonnet-5-5`, logged in
+**$0.5387 of the $2.00 cap**, 9 calls, all `claude-sonnet-5-5`, logged in
 `backend/tests/recordings/spend.jsonl`.
 
 | Call | Cost |
@@ -59,6 +59,7 @@ highlighted location in the PDF.
 | Grounding | $0.0463 |
 | CC3 Adam | $0.2004 |
 | CC5 fabricated, re-recorded after the audit | $0.0463 |
+| CC5 fabricated, rebuilt with headroom (close-out) | $0.0471 |
 
 CC1 was far below the 2× stop line ($0.24). The first CC1 response was paid for and lost, because
 I ran it while tests were failing and a database error discarded the answer. Paid answers are now
@@ -136,12 +137,25 @@ I did not run the auditors a third time.
 - **Release gate (security H2):** the parser child has no secrets in its environment, but it can
   reach the network and read files its user can read. Do not accept untrusted uploads on a
   deployed system before Stage 3 moves it into the sandbox (ADR 0010).
-- **Open blocker, needs your decision (science re-audit B1):** CC5's inflation of 1.5 points equals
-  τ_approx for accuracy (§5.3). A faithful reproduction would land on the margin, so the verdict
-  could only be Inconclusive, never Failed, and a small upward drift could even make it
-  Approximate. The fix needs a harder base task with headroom and an inflation of at least
-  τ + 3 std. That means a new PDF and a new recording (about $0.05), which this close-out was not
-  allowed to spend.
+- **CC5 fabricated, rebuilt (close-out).** The old inflation of 1.5 points equalled τ_approx, so
+  Failed was unreachable.
+  - The control now uses 6- and 8-unit networks: true accuracy 91.48% and 94.54%, reported 95.98%
+    and 99.04%.
+  - The inflation is 4.5 points. The generator computes it as τ_approx + 3 sample stds (0.893),
+    rounded up to half a point, and refuses anything above 100%.
+  - In replay, the 8-unit target is primary and testable with σ 0.73 from the table. The 6-unit
+    target is dropped because the model quoted only the caption, which is a recall miss.
+  - A science audit of this change passed, with no blockers.
+- **Two questions for Stage 4, before it can claim "CC5 → Failed":**
+  1. Does the §5.2 90% interval use z or t? With 3 seeds, a faithful run is "not equivalent" under
+     z with about 1.5 points of slack. Under t(df=2) the slack is about 0.4 points, so roughly a
+     quarter of new-seed runs would be Undetermined.
+  2. How does §5.4 rank Partial against Failed, and does a figure/table conflict count as
+     "conflicting evidence"? A faithful run confirms the primary ordering (8 > 6) while the scalar
+     fails. Figure 2 shows the true curve while Table 1 is inflated.
+
+  Settle both in the blueprint or an ADR. Then add the expected verdicts to the CC5 answer key, and
+  derive the inflation from the actual test: τ_approx + q · √(s²/n + σ_p²).
 - **Not fixed from the re-audits (MINOR):** targets whose value is not tied to their description
   are warned about but kept. Evidence text is stored in normalised (lower-case) form. The private
   SDK import `transform_schema` would break on an SDK change. The two counting schemas differ
