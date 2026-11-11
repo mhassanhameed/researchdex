@@ -11,6 +11,14 @@ export type Target = components["schemas"]["TargetOut"];
 export type Evidence = components["schemas"]["EvidenceOut"];
 export type DigitisedFigure = components["schemas"]["FigureOut"];
 export type SpecItem = components["schemas"]["SpecItem"];
+export type Execution = components["schemas"]["ExecutionOut"];
+export type Plan = components["schemas"]["PlanOut"];
+export type PlanEntry = components["schemas"]["PlanEntry"];
+export type Run = components["schemas"]["RunOut"];
+export type RunDetail = components["schemas"]["RunDetailOut"];
+export type MetricSeries = components["schemas"]["MetricSeriesOut"];
+export type ImplementationChoice = components["schemas"]["ImplementationChoiceOut"];
+export type Override = string | number | boolean;
 
 const BASE = "/api/v1";
 
@@ -103,6 +111,14 @@ export const api = {
     if (title) form.append("title", title);
     return request<Study>("/studies/upload", { method: "POST", body: form });
   },
+  execution: (id: string) => request<Execution>(`/studies/${encodeURIComponent(id)}/execution`),
+  approvePlan: (id: string, overrides: Record<string, Override>) =>
+    postJson<Plan>(`/studies/${encodeURIComponent(id)}/plan/approve`, { overrides }),
+  denyPlan: (id: string) => postJson<Plan>(`/studies/${encodeURIComponent(id)}/plan/deny`, {}),
+  run: (id: string, runId: string) =>
+    request<RunDetail>(`/studies/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}`),
+  rerun: (id: string, runId: string) =>
+    postJson<Run>(`/studies/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/rerun`, {}),
   importArxiv: (arxivId: string, title: string) =>
     postJson<Study>("/studies/arxiv", { arxiv_id: arxivId, title: title || null }),
 };
@@ -117,3 +133,7 @@ export const understandingQuery = (id: string) =>
     queryFn: () => api.understanding(id),
   });
 export const studyPdfUrl = (id: string) => `${BASE}/studies/${encodeURIComponent(id)}/pdf`;
+export const executionQuery = (id: string) =>
+  queryOptions({ queryKey: ["study", id, "execution"], queryFn: () => api.execution(id) });
+export const runQuery = (id: string, runId: string) =>
+  queryOptions({ queryKey: ["study", id, "run", runId], queryFn: () => api.run(id, runId) });

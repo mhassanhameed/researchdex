@@ -10,12 +10,12 @@
               "quote": "We hold\nout 20 percent of the images for testing and standardise each feature using the training set statistics."
             }
           ],
-          "text": "scikit-learn digits dataset, 1797 8x8 images, 20 percent held out for testing, features standardised with training set statistics."
+          "text": "scikit-learn digits dataset, 1797 8x8 images, 20 percent held out for testing, features standardised with training statistics."
         }
       ],
       "environment": {
         "evidence": [],
-        "text": "scikit-learn dataset; framework for training not stated."
+        "text": "Not specified; scikit-learn data used."
       },
       "evaluation": {
         "evidence": [
@@ -24,7 +24,7 @@
             "quote": "Table 1: Final test accuracy (percent), mean and standard deviation over seeds."
           }
         ],
-        "text": "Test accuracy on held-out 20 percent, mean and std over 3 seeds; training loss and test accuracy per epoch."
+        "text": "Test accuracy per epoch and final test accuracy, mean and std over 3 seeds."
       },
       "experiments": [
         {
@@ -34,7 +34,7 @@
               "quote": "Each configuration is repeated with 3 random seeds."
             }
           ],
-          "text": "Compare 6 vs 8 hidden units, each repeated with 3 random seeds."
+          "text": "Compare 6 versus 8 hidden units, each repeated with 3 random seeds."
         }
       ],
       "initialization": {
@@ -57,7 +57,7 @@
             "quote": "We study how the width of a single hidden layer affects the classification of handwritten digits with a small"
           }
         ],
-        "text": "Study how the width of a single hidden layer (6 vs 8 units) affects handwritten digit classification with a small MLP."
+        "text": "Study how the width of a single hidden layer affects digit classification with a small MLP."
       },
       "objective_fn": {
         "evidence": [
@@ -66,7 +66,7 @@
             "quote": "trained on the cross-entropy loss."
           }
         ],
-        "text": "Cross-entropy loss with L2 penalty of 0.0001."
+        "text": "Cross-entropy loss with L2 penalty 0.0001."
       },
       "optimization": {
         "evidence": [
@@ -75,7 +75,7 @@
             "quote": "We optimise with Adam using a batch size of 64 for 40 epochs, with an"
           }
         ],
-        "text": "Adam, batch size 64, 40 epochs, L2 penalty 0.0001; step size chosen by hand but not given."
+        "text": "Adam, batch size 64, 40 epochs, L2 penalty 0.0001; step size chosen by hand but not reported."
       }
     },
     "parameters": [
@@ -93,7 +93,7 @@
         "inferable": false,
         "label": "STATED",
         "path": "model.hidden_units",
-        "rationale": "Two configurations compared.",
+        "rationale": "Two configurations are compared.",
         "value": "6, 8"
       },
       {
@@ -103,7 +103,7 @@
         "evidence": [
           {
             "page": 1,
-            "quote": "rectified linear activations"
+            "quote": "rectified linear activations,"
           }
         ],
         "impact": "medium",
@@ -120,7 +120,7 @@
         "evidence": [
           {
             "page": 1,
-            "quote": "We optimise with Adam using a batch size of 64"
+            "quote": "We optimise with Adam using a batch size of 64 for 40 epochs"
           }
         ],
         "impact": "medium",
@@ -137,7 +137,7 @@
         "evidence": [
           {
             "page": 1,
-            "quote": "We optimise with Adam using a batch size of 64"
+            "quote": "We optimise with Adam using a batch size of 64 for 40 epochs"
           }
         ],
         "impact": "medium",
@@ -154,7 +154,7 @@
         "evidence": [
           {
             "page": 1,
-            "quote": "batch size of 64 for 40 epochs"
+            "quote": "We optimise with Adam using a batch size of 64 for 40 epochs"
           }
         ],
         "impact": "medium",
@@ -166,19 +166,19 @@
       },
       {
         "alternatives": [],
-        "confidence": 0.95,
+        "confidence": 0.9,
         "default_source": "",
         "evidence": [
           {
             "page": 1,
-            "quote": "L2 penalty of 0.0001"
+            "quote": "with an\nL2 penalty of 0.0001."
           }
         ],
         "impact": "low",
         "inferable": false,
         "label": "STATED",
-        "path": "optimization.l2_penalty",
-        "rationale": "Stated.",
+        "path": "optimization.weight_decay",
+        "rationale": "Stated L2 penalty.",
         "value": "0.0001"
       },
       {
@@ -193,7 +193,7 @@
         "inferable": true,
         "label": "ASSUMED",
         "path": "optimization.learning_rate",
-        "rationale": "Paper says step size chosen by hand but gives no value.",
+        "rationale": "Paper says the step size was chosen by hand but gives no value.",
         "value": ""
       },
       {
@@ -206,11 +206,11 @@
             "quote": "Each configuration is repeated with 3 random seeds."
           }
         ],
-        "impact": "medium",
+        "impact": "low",
         "inferable": false,
         "label": "STATED",
         "path": "evaluation.seeds",
-        "rationale": "Stated.",
+        "rationale": "Stated count; seed values not given.",
         "value": "3"
       },
       {
@@ -227,20 +227,8 @@
         "inferable": false,
         "label": "STATED",
         "path": "dataset.test_fraction",
-        "rationale": "20 percent.",
+        "rationale": "Split seed not given.",
         "value": "0.2"
-      },
-      {
-        "alternatives": [],
-        "confidence": 0.3,
-        "default_source": "",
-        "evidence": [],
-        "impact": "low",
-        "inferable": true,
-        "label": "ASSUMED",
-        "path": "dataset.split_seed",
-        "rationale": "Split seed and stratification not given.",
-        "value": ""
       },
       {
         "alternatives": [
@@ -250,10 +238,10 @@
         "default_source": "",
         "evidence": [],
         "impact": "medium",
-        "inferable": true,
+        "inferable": false,
         "label": "ASSUMED",
         "path": "initialization.scheme",
-        "rationale": "Not stated.",
+        "rationale": "Not given in the paper.",
         "value": ""
       }
     ],
@@ -272,11 +260,11 @@
     },
     "targets": [
       {
-        "description": "Final test accuracy of 8-unit network",
+        "description": "Final test accuracy with 8 hidden units",
         "evidence": [
           {
             "page": 2,
-            "quote": "The network with 8 units reaches a test accuracy of 99.04 percent, and the network with 6 units reaches"
+            "quote": "The network with 8 units reaches a test accuracy of 99.54 percent, and the network with 6 units reaches"
           }
         ],
         "figure_ref": "",
@@ -285,15 +273,15 @@
         "primary": true,
         "split": "test",
         "testable": true,
-        "uncertainty": "0.73",
-        "value": "99.04"
+        "uncertainty": "0.89",
+        "value": "99.54"
       },
       {
-        "description": "Final test accuracy of 6-unit network",
+        "description": "Final test accuracy with 6 hidden units",
         "evidence": [
           {
             "page": 2,
-            "quote": "Table 1: Final test accuracy (percent), mean and standard deviation over seeds."
+            "quote": "The network with 8 units reaches a test accuracy of 99.54 percent, and the network with 6 units reaches"
           }
         ],
         "figure_ref": "",
@@ -302,18 +290,18 @@
         "primary": true,
         "split": "test",
         "testable": true,
-        "uncertainty": "0.69",
-        "value": "95.98"
+        "uncertainty": "0.85",
+        "value": "96.48"
       },
       {
-        "description": "8 hidden units gives higher test accuracy than 6 hidden units",
+        "description": "8 hidden units more accurate than 6 hidden units",
         "evidence": [
           {
             "page": 2,
-            "quote": "A wider hidden layer gives a small improvement on this dataset."
+            "quote": "The network with 8 hidden units is more accurate than the network with 6 hidden units."
           }
         ],
-        "figure_ref": "Table 1",
+        "figure_ref": "",
         "kind": "ordering",
         "metric": "test accuracy",
         "primary": true,
@@ -323,7 +311,7 @@
         "value": ""
       },
       {
-        "description": "Training loss per epoch decreases, lower for 8 units than 6 units",
+        "description": "Training loss per epoch, 8 units lower than 6 units",
         "evidence": [
           {
             "page": 1,
@@ -340,7 +328,7 @@
         "value": ""
       },
       {
-        "description": "Test accuracy per epoch rises and plateaus, higher for 8 units",
+        "description": "Test accuracy per epoch for both widths",
         "evidence": [
           {
             "page": 2,
@@ -359,12 +347,12 @@
     ]
   },
   "purpose": "extraction",
-  "recorded_at": "2026-11-10T05:15:57.123158+00:00",
-  "request_hash": "f09244b68615b994ba473e9bc415a3be72757f764ddd4ae1f835316f0d4425d8",
+  "recorded_at": "2026-11-11T06:19:48.969806+00:00",
+  "request_hash": "249d658e562ff8999d145d95ad2a0c2c009226187b36f0186ad3c5afe78d4eb2",
   "usage": {
-    "cache_creation_input_tokens": 8268,
+    "cache_creation_input_tokens": 8324,
     "cache_read_input_tokens": 0,
     "input_tokens": 61,
-    "output_tokens": 2628
+    "output_tokens": 2551
   }
 }

@@ -24,6 +24,11 @@ dependencies = [
     "pymupdf>=1.26,<2",
     "anthropic>=0.75",
     "rapidfuzz>=3.10,<4",
+    "numpy>=2.5.4",
+    "scipy>=1.18.1",
+    "docker>=7.1",
+    "packaging>=24",
+    "modal>=1.0",
 ]
 
 [dependency-groups]
@@ -39,12 +44,12 @@ dev = [
     "pytest-timeout>=2.3",
     "httpx2>=2.14.0",
     "types-aioboto3>=15.5.0",
+    "scipy-stubs>=1.18.1.1",
+    "types-docker>=7.2.0.20261102",
 ]
 eval = [
     "matplotlib>=3.11.2",
-    "numpy>=2.5.4",
     "scikit-learn>=1.9.1",
-    "scipy>=1.18.1",
 ]
 
 [build-system]
@@ -56,6 +61,7 @@ packages = ["app"]
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
+extend-exclude = ["tests/recordings"]  # recorded, generated bundles are data, not our code
 line-length = 100
 target-version = "py312"
 src = ["."]
@@ -86,6 +92,7 @@ known-first-party = ["app", "scripts", "tests"]
 "pty".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
 "multiprocessing".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
 "docker".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
+"modal".msg = "Only app/compute may start sandboxes (CONTRIBUTING.md, rule 5)."
 "os.system".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
 "os.popen".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
 "os.fork".msg = "Only app/compute may start processes or containers (CONTRIBUTING.md, rule 5)."
@@ -115,6 +122,7 @@ known-first-party = ["app", "scripts", "tests"]
 "tests/**" = ["S101", "S105", "S106"]  # asserts and fake secrets are fine in tests
 "app/compute/**" = ["TID251"]  # the one place allowed to start processes
 "tests/test_reconciler.py" = ["S101", "S105", "S106", "TID251"]  # kills a real worker
+"tests/unit/compute/test_local_docker_flags.py" = ["S101", "S108", "TID251"]  # runs ruff itself
 
 [tool.ruff.format]
 quote-style = "double"
@@ -126,6 +134,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
 files = ["app", "scripts", "tests", "migrations"]
+exclude = ["^tests/recordings/"]  # recorded, generated bundles are data, not our code
 
 [[tool.mypy.overrides]]
 module = ["prometheus_client.*"]
@@ -150,6 +159,8 @@ addopts = "-ra --strict-markers --strict-config"
 timeout = 60  # a hung test (e.g. a stuck WebSocket) fails instead of freezing CI
 markers = [
     "integration: needs live Postgres + Redis (`make up-deps`); skipped if unreachable",
+    "sandbox: runs real containers through LocalDockerBackend; only with RDX_SANDBOX=1 (`make test-sandbox`)",
+    "slow: real Modal or other paid calls; only with RDX_SLOW=1, budget-capped",
 ]
 
 [tool.coverage.run]

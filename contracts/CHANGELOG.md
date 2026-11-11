@@ -3,6 +3,24 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.12.0 (2026-11-11)
+
+Additions only, so a minor bump.
+
+- `ConfigDiff` gains `run_label` (the label of the value a run uses) and `inferable`.
+- `PlanOut` gains `needed_values`: inferable values nobody stated, settable at the gate.
+
+## 0.11.0 (2026-11-11)
+
+Additions only, so a minor bump.
+
+- New execution contracts (Stage 3): `TelemetryLine` (the strict `@@rdx` record union: start,
+  metric, health, artifact, checkpoint, end, error), `PlanEntry` and `ExperimentPlanEntries` (with
+  `ConfigDiff` and `NotRun`), and the payloads `PlanCreatedPayload`, `ImplementationPayload`,
+  `RunStartedPayload`, `RunMetricsPayload` and `RunFinishedPayload`.
+- New event types: `plan.approval_requested`, `plan.decided`, `implementation.generated`,
+  `implementation.repair_round`. `run.metric` now carries a batch of points (`RunMetricsPayload`).
+
 ## 0.10.0 (2026-11-10)
 
 Additions only, so a minor bump.

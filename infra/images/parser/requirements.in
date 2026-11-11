@@ -1,0 +1,2 @@
+# PyMuPDF for the sandboxed parser (ADR 0010). Same version as the backend lock.
+pymupdf==1.28.2

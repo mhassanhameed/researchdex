@@ -13,6 +13,16 @@ from pydantic import BaseModel
 
 from app.contracts.common import SCHEMA_VERSION, Contract
 from app.contracts.events import AgentName, Event, EventIn, EventType
+from app.contracts.execution import (
+    ExperimentPlanEntries,
+    ImplementationPayload,
+    PlanCreatedPayload,
+    PlanEntry,
+    RunFinishedPayload,
+    RunMetricsPayload,
+    RunStartedPayload,
+    TelemetryLine,
+)
 from app.contracts.extraction import (
     CheckedExtraction,
     ExtractionProposal,
@@ -49,6 +59,14 @@ CONTRACT_MODELS: Final[dict[str, type[BaseModel]]] = {
     "study_classified_payload": StudyClassifiedPayload,
     "study_transition_payload": StudyTransitionPayload,
     "study_understanding": StudyUnderstanding,
+    "plan_entry": PlanEntry,
+    "plan_created_payload": PlanCreatedPayload,
+    "implementation_payload": ImplementationPayload,
+    "run_started_payload": RunStartedPayload,
+    "run_metrics_payload": RunMetricsPayload,
+    "run_finished_payload": RunFinishedPayload,
+    "telemetry_line": TelemetryLine,
+    "experiment_plan_entries": ExperimentPlanEntries,
 }
 
 __all__ = [
@@ -63,12 +81,17 @@ __all__ = [
     "EventType",
     "ExtractionProposal",
     "Heartbeat",
+    "ImplementationPayload",
     "LedgerEntry",
     "MethodSpec",
+    "PlanCreatedPayload",
     "ProvenanceLabel",
     "ReplayComplete",
     "ReproducibilityProfile",
     "RevisionCreatedPayload",
+    "RunFinishedPayload",
+    "RunMetricsPayload",
+    "RunStartedPayload",
     "StreamEvent",
     "StreamMessage",
     "StudyClassifiedPayload",

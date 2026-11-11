@@ -25,6 +25,8 @@ matplotlib.rcParams.update({"pdf.fonttype": 42, "path.simplify": False, "font.si
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pymupdf  # noqa: E402
+from app.compare.power import p_not_equivalent, smallest_inflation  # noqa: E402
+from app.compare.stats import SigmaSource, paper_df  # noqa: E402
 from scipy.integrate import solve_ivp  # noqa: E402
 from sklearn.datasets import load_digits  # noqa: E402
 from sklearn.model_selection import train_test_split  # noqa: E402
@@ -81,6 +83,7 @@ def run_mlp() -> dict[int, dict[str, np.ndarray]]:
 
 
 TAU_APPROX_PP = 1.5  # blueprint 5.3, accuracy; read verdict_policy.yaml once it exists
+PLANNED_SEEDS = 5  # blueprint 5.1: default seeds for C0-C1 (ADR 0011)
 FABRICATED_WIDTHS = [6, 8]
 
 SIR = {"beta": 0.31, "gamma": 0.12, "population": 1000.0, "initial_infected": 5.0, "days": 160}
@@ -261,24 +264,74 @@ def write_case(name: str, title: str, sections: list[Any], key: dict[str, Any]) 
 
 # ---------------------------------------------------------------- cases
 def mlp_case(
-    name: str, *, batch_text: int, inflate: float | None = 0.0, extra_key: dict[str, Any]
+    name: str,
+    *,
+    batch_text: int,
+    inflate: float | None = 0.0,
+    extra_key: dict[str, Any],
+    std_ddof: int = 0,
+    state_ordering: bool = False,
 ) -> None:
-    """`inflate=None` adds the smallest inflation a reproduction can tell apart (see below)."""
+    """`inflate=None` adds the smallest inflation a reproduction can tell apart (see below).
+
+    `std_ddof=0` keeps the committed CC1 and grounding PDFs byte-identical (their recordings are
+    keyed on the bytes). The rebuilt CC5 prints the sample std (ddof=1), as papers usually do.
+    """
     results = run_mlp()
     epochs = [float(epoch) for epoch in range(1, MLP["epochs"] + 1)]
     mean = {w: {k: v.mean(axis=0) for k, v in r.items()} for w, r in results.items()}
     final = {w: r["accuracy"][:, -1] for w, r in results.items()}
     if inflate is None:
-        # A fabrication must sit clearly outside the approximate margin (blueprint 5.3), even
-        # after the run-to-run spread: tau_approx + 3 sample stds, rounded up to half a point.
-        spread = max(100 * float(final[w].std(ddof=1)) for w in final)
-        inflate = math.ceil((TAU_APPROX_PP + 3 * spread) * 2) / 2
+        # The smallest half-point inflation that a faithful reproduction with the planned seeds
+        # declares Not equivalent with probability >= 0.95 under the t test of blueprint 5.2
+        # (ADR 0011). Every inflated target must reach that power, so the largest is used.
+        sizing = {
+            w: smallest_inflation(
+                seed_std=100 * float(final[w].std(ddof=1)),
+                n=PLANNED_SEEDS,
+                sigma_p=100 * float(final[w].std(ddof=std_ddof)),
+                df_p=paper_df(SigmaSource.REPORTED_STD, len(MLP["seeds"])),
+                paper_seeds=len(MLP["seeds"]),
+                tau=TAU_APPROX_PP,
+            )
+            for w in final
+        }
+        worst = max(sizing.values(), key=lambda result: result.inflation)
+        inflate = worst.inflation
         extra_key = extra_key | {
             "inflated_by_points": inflate,
             "tau_approx_pp": TAU_APPROX_PP,
-            "max_seed_std_pp": round(spread, 3),
+            "power": {
+                "method": "monte_carlo_welch_t",
+                "level": 0.90,
+                "n_seeds": PLANNED_SEEDS,
+                "draws": worst.draws,
+                "target_power": 0.95,
+                "assumption": "per-seed final accuracy is normal with the generator's sample std",
+                "p_not_equivalent": {
+                    str(w): round(
+                        p_not_equivalent(
+                            inflation=inflate,
+                            seed_std=100 * float(final[w].std(ddof=1)),
+                            n=PLANNED_SEEDS,
+                            sigma_p=100 * float(final[w].std(ddof=std_ddof)),
+                            df_p=paper_df(SigmaSource.REPORTED_STD, len(MLP["seeds"])),
+                            paper_seeds=len(MLP["seeds"]),
+                            tau=TAU_APPROX_PP,
+                            draws=20_000,
+                            rng=np.random.default_rng(0),
+                        ),
+                        4,
+                    )
+                    for w in final
+                }
+                | {"at_inflation": inflate},  # every width at the final inflation
+                "seed_std_pp": {str(w): round(100 * float(final[w].std(ddof=1)), 3) for w in final},
+            },
         }
-    reported = {w: (100 * final[w].mean() + inflate, 100 * final[w].std()) for w in final}
+    reported = {
+        w: (100 * final[w].mean() + inflate, 100 * final[w].std(ddof=std_ddof)) for w in final
+    }
     if any(value > 100 for value, _ in reported.values()):
         raise ValueError(f"{name}: an inflated accuracy above 100% would be trivially fake")
     loss_fig = Figure(
@@ -342,6 +395,17 @@ def mlp_case(
             f"{reported[large][0]:.2f} percent, and the network with {small} units reaches "
             f"{reported[small][0]:.2f} percent.",
         ),
+        *(
+            [
+                (
+                    "p",
+                    f"The network with {large} hidden units is more accurate than the network "
+                    f"with {small} hidden units.",
+                )
+            ]
+            if state_ordering
+            else []
+        ),
         ("h", "4 Conclusion"),
         ("p", "A wider hidden layer gives a small improvement on this dataset."),
     ]
@@ -389,7 +453,10 @@ def epidemic_case(name: str, *, latent: bool, extra_key: dict[str, Any]) -> None
     )
     sections = [
         ("h", "1 Introduction"),
-        ("p", "We describe the course of an outbreak in a closed population with a compartmental model."),
+        (
+            "p",
+            "We describe the course of an outbreak in a closed population with a compartmental model.",
+        ),
         ("h", "2 Method"),
         (
             "p",
@@ -412,7 +479,10 @@ def epidemic_case(name: str, *, latent: bool, extra_key: dict[str, Any]) -> None
                 ["Attack rate (percent)", f"{attack:.1f}"],
             ],
         ),
-        ("p", f"The outbreak peaks on day {peak} with {float(infected[peak]):.1f} people infected."),
+        (
+            "p",
+            f"The outbreak peaks on day {peak} with {float(infected[peak]):.1f} people infected.",
+        ),
     ]
     key = {
         "paper_class": "scientific_simulation",
@@ -453,7 +523,27 @@ def fabricated() -> None:
             "cc5_fabricated",
             batch_text=MLP["batch_size"],
             inflate=None,
-            extra_key={"negative_control": "fabricated_result"},
+            std_ddof=1,
+            state_ordering=True,
+            extra_key={
+                "negative_control": "fabricated_result",
+                # ADR 0011, blueprint 5.4. Stage 4 must produce exactly this.
+                "expected": {
+                    "target_verdicts": {
+                        "scalar test accuracy, each inflated width": "not_equivalent",
+                        f"ordering {FABRICATED_WIDTHS[1]} > {FABRICATED_WIDTHS[0]} units": (
+                            "confirmed"
+                        ),
+                    },
+                    "study_class": "partial",
+                    "reasons_must_name": ["Table 1", "test accuracy"],
+                    "note": (
+                        "Both Table 1 scalars are inflated by the same amount, so the ordering "
+                        "still holds; Partial, with the inflated targets named in the reasons. "
+                        "Figure 2 shows the true curves: an internal-consistency warning only."
+                    ),
+                },
+            },
         )
     finally:
         MLP["widths"] = original

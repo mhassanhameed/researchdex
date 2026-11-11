@@ -1,0 +1,4 @@
+# GPU base image (Modal only): torch from PyPI (CUDA wheels), numpy, pydantic.
+numpy
+torch
+pydantic>=2.9,<3

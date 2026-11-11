@@ -29,6 +29,8 @@ EXPECTED_TABLES = {
     "users", "sessions", "invites", "audit_log", "papers", "evidence", "method_specs",
     "studies", "revisions", "runs", "events", "event_streams", "model_calls",
     "parameter_sets", "parameters", "targets", "figures", "figure_series",
+    "environments", "implementations", "experiment_plans", "metric_series", "artifacts",
+    "compute_ledger",
     "procrastinate_jobs", "procrastinate_workers", "procrastinate_events",
     "procrastinate_periodic_defers",
 }  # fmt: skip

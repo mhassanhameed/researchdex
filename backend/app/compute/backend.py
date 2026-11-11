@@ -1,0 +1,111 @@
+"""The ComputeBackend interface (blueprint §7.1, §9.5).
+
+Runs are submitted and then polled on later reconciler ticks; nothing here waits for a run to
+finish (§9.1). Every backend enforces the execute-phase rules: no network, no secrets, CPU, memory
+and time limits, read-only code and data, and a writable /work only.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from pathlib import Path
+from typing import Any, Protocol
+
+from app.contracts.execution import ComputeBackendName, Hardware
+
+# Must match harness/pyproject.toml (a test checks it); part of every run's cache key.
+HARNESS_VERSION = "0.1.0"
+BUNDLE_SUBDIR = "bundle"
+SANDBOX_CODE = f"/rdx/{BUNDLE_SUBDIR}"
+SANDBOX_DATA = "/data"
+SANDBOX_WORK = "/work"
+RUN_CONFIG_NAME = "run.json"
+
+
+@dataclass(frozen=True)
+class DatasetMount:
+    name: str
+    ref: str  # a backend-specific volume or host path, prepared by trusted code
+    fingerprint: str  # sha256 over the dataset's files
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    """Everything a backend needs to start one untrusted run. Contains no secrets."""
+
+    run_id: str
+    image: str
+    bundle_dir: Path  # local copy of the implementation bundle (read-only in the sandbox)
+    run_config: bytes  # rdx_harness RunConfig JSON, written to /work/run.json by trusted code
+    hardware: Hardware
+    timeout_s: int
+    datasets: tuple[DatasetMount, ...] = ()
+    # None: the rdx-harness entry point. Otherwise a fixed command of ours (the PDF parser); its
+    # stderr is kept apart so stdout carries only the result.
+    command: tuple[str, ...] | None = None
+    # Extra files placed next to the bundle under /rdx/bundle (for example, the PDF to parse).
+
+
+class SandboxState(StrEnum):
+    STARTING = "starting"
+    RUNNING = "running"
+    EXITED = "exited"
+    LOST = "lost"  # the backend no longer knows the sandbox (infra failure)
+
+
+@dataclass(frozen=True)
+class ExitInfo:
+    code: int | None
+    oom_killed: bool = False
+    timed_out: bool = False
+    wall_s: float | None = None
+
+
+@dataclass(frozen=True)
+class PollResult:
+    state: SandboxState
+    output: bytes  # stdout+stderr bytes after the given offset
+    output_end: int  # the offset to pass next time
+    exit: ExitInfo | None = None
+
+
+@dataclass(frozen=True)
+class CollectedFile:
+    name: str
+    data: bytes
+    sha256: str
+
+
+@dataclass(frozen=True)
+class CollectResult:
+    files: tuple[CollectedFile, ...]
+    skipped: tuple[str, ...] = ()  # each "name: reason"
+    truncated: bool = False
+    datasets_unchanged: bool | None = None  # None: not checked by this backend
+
+
+@dataclass(frozen=True)
+class SubmitResult:
+    ref: str
+    hardware: dict[str, Any] = field(default_factory=dict)  # from the trusted side
+    limits: dict[str, Any] = field(default_factory=dict)
+    image_digest: str | None = None
+
+
+class ComputeBackend(Protocol):
+    name: ComputeBackendName
+
+    async def submit(self, spec: RunSpec) -> SubmitResult: ...
+
+    async def poll(self, ref: str, offset: int) -> PollResult: ...
+
+    async def collect(self, ref: str) -> CollectResult: ...
+
+    async def cancel(self, ref: str) -> None: ...
+
+    async def cancel_run(self, run_id: str) -> None:
+        """Stop and remove whatever sandbox exists for this run id (idempotent)."""
+        ...
+
+    async def cleanup(self, ref: str) -> None: ...

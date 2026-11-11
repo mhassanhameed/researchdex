@@ -11,10 +11,12 @@ from decimal import Decimal
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Final
+from typing import Annotated, Final, Literal
 
 from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app.contracts.execution import ComputeBackendName
 
 
 class Environment(StrEnum):
@@ -90,6 +92,31 @@ class Settings(BaseSettings):
     pdf_parse_memory_mb: int = Field(default=2048, ge=256, le=16384)
     pipeline_lease_seconds: int = Field(default=900, ge=1, le=7200)
 
+    # PDF parsing: `sandbox` (the configured compute backend) or `process` (a restricted child;
+    # local, test and ci only). Unset: `process` in test and ci, `sandbox` everywhere else.
+    pdf_parser_backend: Literal["sandbox", "process"] | None = None
+
+    # ---- compute (Stage 3, ADR 0012). Unset means `fake` in test/ci and `docker` locally;
+    # Modal is used only when set explicitly (`make modal-dod`), never by default.
+    compute_backend: ComputeBackendName | None = None
+    # Unset: the workspace's default environment (no "dev" environment exists in it).
+    modal_environment: str | None = None
+    compute_spend_log: Path = _BACKEND_DIR / "tests" / "recordings" / "modal_spend.jsonl"
+    compute_study_budget_usd: Decimal = Field(default=Decimal("2.00"), ge=0)
+    compute_approval_usd: Decimal = Field(default=Decimal("0.50"), ge=0)
+    compute_approval_gpu_min: float = Field(default=30.0, ge=0)
+    # Hard cap on recorded compute spend for this stage (compute_ledger), checked before submit.
+    compute_stage: str = "stage-3"
+    compute_stage_cap_usd: Decimal = Field(default=Decimal("5.00"), ge=0)
+    sandbox_default_cpu: float = Field(default=2.0, gt=0, le=16)
+    sandbox_default_memory_mb: int = Field(default=4096, ge=256, le=65536)
+    sandbox_l0_timeout_s: int = Field(default=300, ge=10, le=3600)
+    sandbox_max_output_mb: int = Field(default=16, ge=1, le=512)
+    sandbox_pids_limit: int = Field(default=256, ge=16, le=4096)
+    sandbox_work_mb: int = Field(default=1024, ge=16, le=65536)
+    artifact_max_files: int = Field(default=64, ge=1, le=10_000)
+    artifact_max_total_mb: int = Field(default=64, ge=1, le=4096)
+
     # ---- arXiv import
     arxiv_timeout_s: float = Field(default=60.0, gt=0, le=300)
 
@@ -116,7 +143,14 @@ class Settings(BaseSettings):
     llm_mode: LlmModeName = LlmModeName.REPLAY
     llm_recordings_dir: Path = _BACKEND_DIR / "tests" / "recordings" / "llm"
     llm_spend_log: Path = _BACKEND_DIR / "tests" / "recordings" / "spend.jsonl"
-    llm_spend_cap_usd: Decimal = Field(default=Decimal("2.00"), ge=0)
+    llm_coder_recordings_dir: Path = _BACKEND_DIR / "tests" / "recordings" / "coder"
+    coder_max_tokens: int = Field(default=16_000, ge=1000, le=64_000)
+    coder_conversation_stop_usd: Decimal = Field(default=Decimal("0.35"), ge=0)
+    # Whole-project cap on recorded spend: Stage 2's $2.00 plus Stage 3's $1.50.
+    llm_spend_cap_usd: Decimal = Field(default=Decimal("3.50"), ge=0)
+    # Each stage has its own approved cap; spend lines are tagged with the stage.
+    llm_stage: str = "stage-3"
+    llm_stage_cap_usd: Decimal = Field(default=Decimal("1.50"), ge=0)
     llm_study_token_budget: int = Field(default=400_000, ge=0)
 
     # ---- offline demo mode (final week): replay stored runs, no network calls
@@ -150,6 +184,40 @@ class Settings(BaseSettings):
     def dev_endpoints_enabled(self) -> bool:
         """Developer-only routes (e.g. the fake run) exist only on developer machines and CI."""
         return self.app_env in DEVELOPER_ENVIRONMENTS
+
+    @property
+    def resolved_compute_backend(self) -> ComputeBackendName | None:
+        """Unset: `fake` in test/ci, `docker` locally, and nothing elsewhere. Never Modal."""
+        if self.compute_backend is not None:
+            return self.compute_backend
+        if self.app_env in {Environment.TEST, Environment.CI}:
+            return ComputeBackendName.FAKE
+        if self.app_env is Environment.LOCAL:
+            return ComputeBackendName.DOCKER
+        return None  # compute refuses to run until COMPUTE_BACKEND=modal is set
+
+    @property
+    def resolved_pdf_parser(self) -> Literal["sandbox", "process"]:
+        if self.pdf_parser_backend is not None:
+            return self.pdf_parser_backend
+        return "process" if self.app_env in {Environment.TEST, Environment.CI} else "sandbox"
+
+    @model_validator(mode="after")
+    def _parser_in_sandbox_outside_development(self) -> Settings:
+        """ADR 0010 release gate: an untrusted PDF is parsed in the sandbox when deployed."""
+        if self.app_env not in DEVELOPER_ENVIRONMENTS and self.resolved_pdf_parser == "process":
+            raise ValueError("PDF_PARSER_BACKEND=process is only allowed in local, test and ci")
+        return self
+
+    @model_validator(mode="after")
+    def _sandbox_backends_by_environment(self) -> Settings:
+        """The local Docker runner needs the Docker socket: development only (ADR 0012)."""
+        if self.app_env not in DEVELOPER_ENVIRONMENTS and self.compute_backend in {
+            ComputeBackendName.DOCKER,
+            ComputeBackendName.FAKE,
+        }:
+            raise ValueError("COMPUTE_BACKEND=docker or fake is only allowed in local, test and ci")
+        return self
 
     @model_validator(mode="after")
     def _fake_pipeline_only_for_developers(self) -> Settings:

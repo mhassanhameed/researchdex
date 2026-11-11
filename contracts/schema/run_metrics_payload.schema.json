@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "MetricPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "nonfinite": {
+          "anyOf": [
+            {
+              "enum": [
+                "nan",
+                "inf",
+                "-inf"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nonfinite"
+        },
+        "split": {
+          "title": "Split",
+          "type": "string"
+        },
+        "step": {
+          "title": "Step",
+          "type": "integer"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "name",
+        "split",
+        "step",
+        "value",
+        "nonfinite"
+      ],
+      "title": "MetricPoint",
+      "type": "object"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.12.0/run_metrics_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "points": {
+      "items": {
+        "$ref": "#/$defs/MetricPoint"
+      },
+      "maxItems": 500,
+      "title": "Points",
+      "type": "array"
+    },
+    "run_id": {
+      "format": "uuid",
+      "title": "Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "points"
+  ],
+  "title": "RunMetricsPayload",
+  "type": "object",
+  "x-schema-version": "0.12.0"
+}

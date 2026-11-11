@@ -1,0 +1,438 @@
+{
+  "$defs": {
+    "ArtifactRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "artifact",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 255,
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "t": {
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "t",
+        "kind",
+        "name",
+        "bytes",
+        "sha256"
+      ],
+      "title": "ArtifactRecord",
+      "type": "object"
+    },
+    "CheckpointRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "checkpoint",
+          "title": "Kind",
+          "type": "string"
+        },
+        "t": {
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "t",
+        "kind",
+        "bytes"
+      ],
+      "title": "CheckpointRecord",
+      "type": "object"
+    },
+    "EndRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "end",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metrics": {
+          "minimum": 0,
+          "title": "Metrics",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "stopped"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "t": {
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "wall_s": {
+          "minimum": 0,
+          "title": "Wall S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "v",
+        "t",
+        "kind",
+        "status",
+        "metrics",
+        "wall_s"
+      ],
+      "title": "EndRecord",
+      "type": "object"
+    },
+    "ErrorRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error",
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 2000,
+          "title": "Message",
+          "type": "string"
+        },
+        "stage": {
+          "enum": [
+            "run_config",
+            "load",
+            "config",
+            "run"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "t": {
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "traceback": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traceback"
+        },
+        "type": {
+          "maxLength": 200,
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "t",
+        "kind",
+        "stage",
+        "type",
+        "message",
+        "traceback"
+      ],
+      "title": "ErrorRecord",
+      "type": "object"
+    },
+    "Fidelity": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "title": "Fidelity",
+      "type": "string"
+    },
+    "HealthRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "issue": {
+          "const": "nonfinite_loss",
+          "title": "Issue",
+          "type": "string"
+        },
+        "kind": {
+          "const": "health",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:/\\-]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "step": {
+          "minimum": 0,
+          "title": "Step",
+          "type": "integer"
+        },
+        "t": {
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "t",
+        "kind",
+        "issue",
+        "name",
+        "step"
+      ],
+      "title": "HealthRecord",
+      "type": "object"
+    },
+    "MetricRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "metric",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:/\\-]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "nonfinite": {
+          "anyOf": [
+            {
+              "enum": [
+                "nan",
+                "inf",
+                "-inf"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nonfinite"
+        },
+        "split": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:/\\-]+$",
+          "title": "Split",
+          "type": "string"
+        },
+        "step": {
+          "maximum": 1000000000000,
+          "minimum": 0,
+          "title": "Step",
+          "type": "integer"
+        },
+        "t": {
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "v",
+        "t",
+        "kind",
+        "name",
+        "value",
+        "nonfinite",
+        "step",
+        "split"
+      ],
+      "title": "MetricRecord",
+      "type": "object"
+    },
+    "StartRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "maxLength": 32,
+          "title": "Device",
+          "type": "string"
+        },
+        "fidelity": {
+          "$ref": "#/$defs/Fidelity"
+        },
+        "harness": {
+          "maxLength": 32,
+          "title": "Harness",
+          "type": "string"
+        },
+        "kind": {
+          "const": "start",
+          "title": "Kind",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "seeded": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Seeded",
+          "type": "array"
+        },
+        "t": {
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "t",
+        "kind",
+        "harness",
+        "seed",
+        "seeded",
+        "fidelity",
+        "device"
+      ],
+      "title": "StartRecord",
+      "type": "object"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.12.0/telemetry_line.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Wrapper used to validate one parsed `@@rdx` line and to export its schema.",
+  "properties": {
+    "record": {
+      "discriminator": {
+        "mapping": {
+          "artifact": "#/$defs/ArtifactRecord",
+          "checkpoint": "#/$defs/CheckpointRecord",
+          "end": "#/$defs/EndRecord",
+          "error": "#/$defs/ErrorRecord",
+          "health": "#/$defs/HealthRecord",
+          "metric": "#/$defs/MetricRecord",
+          "start": "#/$defs/StartRecord"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/StartRecord"
+        },
+        {
+          "$ref": "#/$defs/MetricRecord"
+        },
+        {
+          "$ref": "#/$defs/HealthRecord"
+        },
+        {
+          "$ref": "#/$defs/ArtifactRecord"
+        },
+        {
+          "$ref": "#/$defs/CheckpointRecord"
+        },
+        {
+          "$ref": "#/$defs/EndRecord"
+        },
+        {
+          "$ref": "#/$defs/ErrorRecord"
+        }
+      ],
+      "title": "Record"
+    }
+  },
+  "required": [
+    "record"
+  ],
+  "title": "TelemetryLine",
+  "type": "object",
+  "x-schema-version": "0.12.0"
+}

@@ -34,7 +34,8 @@ from app.db.models import (
     Target,
     User,
 )
-from app.studies.pipeline import Pipeline, _LeaseLostError, due_real_studies
+from app.studies.leases import LeaseLostError
+from app.studies.pipeline import Pipeline, due_real_studies
 
 pytestmark = pytest.mark.integration
 
@@ -280,7 +281,7 @@ async def test_a_stale_extraction_writes_nothing(pipeline: Pipeline) -> None:
         assert study is not None
         study.lease_token = uuid4()  # another worker took the step over
 
-    with pytest.raises(_LeaseLostError):
+    with pytest.raises(LeaseLostError):
         await pipeline._extract(study_id, claim[1])
 
     assert await _count(pipeline, MethodSpecRecord) == 0

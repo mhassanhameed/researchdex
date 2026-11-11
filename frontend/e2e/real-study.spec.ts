@@ -29,9 +29,10 @@ async function capture(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
 }
 
-test("a real paper is understood, opens its evidence, and stops at planning", async ({
+test("a real paper is understood, planned, approved and executed up to Stage 4", async ({
   page,
 }, info) => {
+  test.setTimeout(240_000);
   const project = info.project.name;
 
   await page.goto("/register");
@@ -91,11 +92,33 @@ test("a real paper is understood, opens its evidence, and stops at planning", as
   await expect(confirm).toBeEnabled();
   await confirm.click();
 
-  await expect(page.getByTestId("study-status")).toHaveText("PLANNING");
-  await expect(page.getByText(/next steps arrive in Stage 3/)).toBeVisible();
+  // Stage 3: the recorded Coder writes the experiment, L0 passes, and the plan waits for approval.
+  await expect(page.getByTestId("study-status")).toHaveText("AWAITING_APPROVAL", {
+    timeout: 120_000,
+  });
+  await expect(page.getByTestId("plan-approval")).toHaveText("pending");
+  await expect(page.getByText("Implementation choices not stated in the paper")).toBeVisible();
   await expect(page.getByText(/reproduced/i)).toHaveCount(0);
-  await capture(page, `${project}-planning`);
+  await capture(page, `${project}-plan`);
+  await page.getByRole("button", { name: "Approve plan" }).click();
+
+  await expect(page.getByText(/Comparison with the paper arrives in Stage 4/)).toBeVisible({
+    timeout: 150_000,
+  });
+  await expect(page.getByTestId("study-status")).toHaveText("EXECUTING");
+  await expect(page.getByText(/reproduced/i)).toHaveCount(0);
+  await capture(page, `${project}-executed`);
+
+  await page.getByTestId("run-list").getByRole("link").first().click();
+  await expect(page.getByTestId("run-status")).toHaveText("DONE");
+  await expect(page.getByTestId("run-seed")).not.toBeEmpty();
+  await expect(page.getByTestId("run-fidelity")).toHaveText("L3");
+  await expect(page.getByTestId("run-hardware")).toContainText("backend");
+  await expect(page.getByTestId("run-cost")).toContainText("$");
+  await expect(page.getByTestId("run-packages")).toBeVisible();
+  await expect(page.getByTestId("metric-chart").first()).toBeVisible();
+  await capture(page, `${project}-run`);
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await capture(page, `${project}-planning-desktop`);
+  await capture(page, `${project}-run-desktop`);
 });

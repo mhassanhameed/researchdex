@@ -10,7 +10,9 @@ half of this file: a real, migrated test database and an isolated Redis database
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+import contextlib
+import os
+from collections.abc import AsyncIterator, Iterator
 
 import httpx
 import pytest
@@ -33,8 +35,20 @@ from tests.integration_support import (
     configured_test_url,
     migrate,
     recreate_database,
+    remove_database,
     unavailable,
 )
+
+_OPT_IN_TIERS = {"sandbox": "RDX_SANDBOX", "slow": "RDX_SLOW"}
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Sandbox (Docker) and slow (paid) tiers run only when their variable is set to 1."""
+    del config
+    for item in items:
+        for marker, variable in _OPT_IN_TIERS.items():
+            if marker in item.keywords and os.environ.get(variable) != "1":
+                item.add_marker(pytest.mark.skip(reason=f"{marker} tier: set {variable}=1"))
 
 
 @pytest.fixture
@@ -68,8 +82,8 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
 
 
 @pytest.fixture(scope="session")
-def integration_db_url() -> str:
-    """A freshly created `researchdex_test` database, migrated to head, once per session."""
+def integration_db_url() -> Iterator[str]:
+    """A fresh test database for this session, migrated to head, removed at the end."""
     url = configured_test_url()
 
     async def prepare() -> None:
@@ -80,7 +94,9 @@ def integration_db_url() -> str:
         asyncio.run(prepare())
     except (OSError, SQLAlchemyError) as exc:
         unavailable(f"Postgres not reachable at {url.render_as_string()} ({type(exc).__name__})")
-    return url.render_as_string(hide_password=False)
+    yield url.render_as_string(hide_password=False)
+    with contextlib.suppress(OSError, SQLAlchemyError):
+        asyncio.run(remove_database(url))
 
 
 @pytest.fixture

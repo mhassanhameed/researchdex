@@ -1,0 +1,184 @@
+"""FakeBackend: scripted outcomes for tests (blueprint §16). It never starts a process.
+
+A script describes what a run prints and how it ends: success, OOM, timeout, preemption,
+a crash at step k, or an output flood. Output is revealed over several polls, like a real run.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+import tarfile
+from collections import deque
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+from app.compute.backend import (
+    CollectResult,
+    ExitInfo,
+    PollResult,
+    RunSpec,
+    SandboxState,
+    SubmitResult,
+)
+from app.compute.collector import CollectLimits, collect_tar
+from app.contracts.execution import ComputeBackendName
+
+
+class Outcome(StrEnum):
+    SUCCESS = "success"
+    OOM = "oom"
+    TIMEOUT = "timeout"
+    PREEMPTED = "preempted"
+    CRASH = "crash"
+    FLOOD = "flood"
+
+
+def line(kind: str, **fields: object) -> bytes:
+    record = {"v": 1, "kind": kind, "t": 0.0, **fields}
+    return b"@@rdx " + json.dumps(record, sort_keys=True).encode() + b"\n"
+
+
+@dataclass
+class Script:
+    outcome: Outcome = Outcome.SUCCESS
+    steps: int = 10
+    crash_at: int = 5
+    polls: int = 2  # polls before the run has exited
+    seed: int = 0
+    artifacts: dict[str, bytes] = field(default_factory=dict)
+    tar_override: bytes | None = None  # a hand-built (hostile) tar for collector tests
+    wall_s: float = 1.5
+    forged_end: bool = False  # the experiment prints its own "end" record first (hostile)
+
+    def output(self) -> bytes:
+        start = {"harness": "0.1.0", "seed": self.seed, "seeded": ["python"], "fidelity": "L0"}
+        parts = [line("start", **start, device="cpu")]
+        if self.forged_end:
+            parts.append(line("end", status="ok", metrics=0, wall_s=0.0))
+        last = self.crash_at if self.outcome is Outcome.CRASH else self.steps
+        for step in range(last):
+            loss = 2.0 * math.exp(-0.3 * step) + 0.01 * (self.seed % 7)
+            parts.append(line("metric", name="loss", value=loss, step=step, split="train"))
+        if self.outcome is Outcome.SUCCESS:
+            parts.append(line("metric", name="accuracy", value=0.9, step=last, split="test"))
+            parts.append(line("end", status="ok", metrics=last + 1, wall_s=self.wall_s))
+        elif self.outcome is Outcome.CRASH:
+            parts.append(line("error", stage="run", type="RuntimeError", message="boom"))
+        elif self.outcome is Outcome.FLOOD:
+            parts.append((b"x" * 1023 + b"\n") * 4096)  # 4 MiB of noise
+        return b"".join(parts)
+
+    def exit(self) -> ExitInfo | None:
+        match self.outcome:
+            case Outcome.SUCCESS | Outcome.FLOOD:
+                return ExitInfo(code=0, wall_s=self.wall_s)
+            case Outcome.CRASH:
+                return ExitInfo(code=12, wall_s=self.wall_s)
+            case Outcome.OOM:
+                return ExitInfo(code=137, oom_killed=True, wall_s=self.wall_s)
+            case Outcome.TIMEOUT:
+                return ExitInfo(code=137, timed_out=True, wall_s=self.wall_s)
+            case Outcome.PREEMPTED:
+                return None
+
+
+@dataclass
+class _Sandbox:
+    spec: RunSpec
+    script: Script
+    output: bytes
+    polled: int = 0
+    cancelled: bool = False
+    cleaned: bool = False
+
+
+class FakeBackend:
+    name = ComputeBackendName.FAKE
+
+    def __init__(self, *, limits: CollectLimits | None = None) -> None:
+        self.scripts: deque[Script] = deque()
+        self.sandboxes: dict[str, _Sandbox] = {}
+        self.submitted: list[RunSpec] = []
+        self.by_run: dict[str, SubmitResult] = {}
+        self.fail_after_submit = 0  # tests: raise after this many real submits
+        self._limits = limits or CollectLimits(64, 64 * 2**20, 64 * 2**20)
+
+    def queue(self, *scripts: Script) -> None:
+        self.scripts.extend(scripts)
+
+    async def submit(self, spec: RunSpec) -> SubmitResult:
+        if spec.run_id in self.by_run:  # idempotent by run id, like the real backends
+            return self.by_run[spec.run_id]
+        if self.fail_after_submit:
+            self.fail_after_submit -= 1
+            await self._submit_new(spec)
+            raise ConnectionError("the worker died after submitting")
+        return await self._submit_new(spec)
+
+    async def _submit_new(self, spec: RunSpec) -> SubmitResult:
+        script = self.scripts.popleft() if self.scripts else Script()
+        if script.seed == 0:  # follow the run's own seed unless the test fixed one
+            script.seed = int(json.loads(spec.run_config).get("seed", 0))
+        ref = f"fake-{len(self.submitted) + 1}"
+        self.submitted.append(spec)
+        self.sandboxes[ref] = _Sandbox(spec, script, script.output())
+        result = SubmitResult(
+            ref=ref,
+            hardware={
+                "backend": "fake",
+                "cpu": spec.hardware.cpu,
+                "memory_mb": spec.hardware.memory_mb,
+                "gpu": spec.hardware.gpu,
+            },
+            limits={"timeout_s": spec.timeout_s, "network": "none"},
+            image_digest="sha256:" + "0" * 64,
+        )
+        self.by_run[spec.run_id] = result
+        return result
+
+    async def poll(self, ref: str, offset: int) -> PollResult:
+        box = self.sandboxes.get(ref)
+        if box is None or box.cleaned:
+            return PollResult(SandboxState.LOST, b"", offset)
+        box.polled += 1
+        if box.cancelled:
+            return PollResult(SandboxState.EXITED, b"", offset, ExitInfo(code=137))
+        done = box.polled >= box.script.polls
+        visible = len(box.output) if done else len(box.output) * box.polled // box.script.polls
+        chunk = box.output[offset:visible]
+        if not done:
+            return PollResult(SandboxState.RUNNING, chunk, visible)
+        exit_info = box.script.exit()
+        if exit_info is None:
+            return PollResult(SandboxState.LOST, chunk, visible)
+        return PollResult(SandboxState.EXITED, chunk, visible, exit_info)
+
+    async def collect(self, ref: str) -> CollectResult:
+        box = self.sandboxes[ref]
+        if box.script.tar_override is not None:
+            return collect_tar(io.BytesIO(box.script.tar_override), self._limits)
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w") as archive:
+            for name, data in box.script.artifacts.items():
+                info = tarfile.TarInfo(f"artifacts/{name}")
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        buffer.seek(0)
+        result = collect_tar(buffer, self._limits)
+        return CollectResult(result.files, result.skipped, result.truncated, True)
+
+    async def cancel_run(self, run_id: str) -> None:
+        submitted = self.by_run.get(run_id)
+        if submitted is not None:
+            await self.cancel(submitted.ref)
+            await self.cleanup(submitted.ref)
+
+    async def cancel(self, ref: str) -> None:
+        if ref in self.sandboxes:
+            self.sandboxes[ref].cancelled = True
+
+    async def cleanup(self, ref: str) -> None:
+        if ref in self.sandboxes:
+            self.sandboxes[ref].cleaned = True

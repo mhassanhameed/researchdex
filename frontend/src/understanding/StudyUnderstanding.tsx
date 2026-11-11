@@ -275,8 +275,8 @@ export function StudyUnderstanding({ studyId, status, failureReason }: Props) {
       {error ? <ErrorNote message={error.message} /> : null}
       {status === "PLANNING" ? (
         <Note>
-          Your targets are confirmed. The next steps arrive in Stage 3, so this Study stops here for
-          now.
+          Your targets are confirmed. ResearchDex now writes and smoke-tests the experiment, then
+          shows its plan.
         </Note>
       ) : null}
       {extraction?.reused ? (

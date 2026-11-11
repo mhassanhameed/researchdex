@@ -153,12 +153,14 @@ class LlmGateway:
         spend_cap_usd: Decimal,
         study_token_budget: int,
         client: LlmClient | None = None,
+        stage_cap_usd: Decimal | None = None,
     ) -> None:
         self._sessions = sessions
         self._mode = mode
         self._recordings = recordings
         self._spend_log = spend_log
         self._spend_cap = spend_cap_usd
+        self._stage_cap = stage_cap_usd
         self._study_token_budget = study_token_budget
         self._client = client
 
@@ -258,6 +260,13 @@ class LlmGateway:
                 f"refused: ${spent:.4f} spent, this call could cost ${worst:.4f}, "
                 f"the cap is ${self._spend_cap:.2f}"
             )
+        if self._stage_cap is not None:
+            stage_spent = self._spend_log.stage_total()
+            if stage_spent + worst > self._stage_cap:
+                raise SpendCapExceededError(
+                    f"refused: ${stage_spent:.4f} spent in {self._spend_log.stage}, "
+                    f"this call could cost ${worst:.4f}, the stage cap is ${self._stage_cap:.2f}"
+                )
 
     async def _from_provider[T: BaseModel](self, request: LlmRequest[T], key: str) -> LlmResult[T]:
         if self._mode is not LlmMode.LIVE or self._client is None:
@@ -378,8 +387,9 @@ def build_gateway(settings: Settings, sessions: async_sessionmaker[AsyncSession]
         sessions,
         mode=settings.llm_mode,
         recordings=RecordingStore(settings.llm_recordings_dir),
-        spend_log=SpendLog(settings.llm_spend_log),
+        spend_log=SpendLog(settings.llm_spend_log, stage=settings.llm_stage),
         spend_cap_usd=settings.llm_spend_cap_usd,
         study_token_budget=settings.llm_study_token_budget,
         client=client,
+        stage_cap_usd=settings.llm_stage_cap_usd,
     )

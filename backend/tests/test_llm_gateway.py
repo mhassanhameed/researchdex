@@ -194,6 +194,54 @@ async def test_the_cap_counts_what_has_already_been_spent(
     assert client.parse_calls == 0
 
 
+async def test_the_stage_cap_counts_only_this_stages_spend(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    log = tmp_path / "spend.jsonl"
+    SpendLog(log).append(request_hash="a", purpose="stage 2", at="2026-11-09", cost=Decimal("1.90"))
+    SpendLog(log, stage="stage-3").append(
+        request_hash="b", purpose="coder", at="2026-11-11", cost=Decimal("1.45")
+    )
+    client = FakeClient(input_tokens=10_000)
+    gateway = LlmGateway(
+        sessions,
+        mode=LlmModeName.LIVE,
+        recordings=RecordingStore(tmp_path / "llm"),
+        spend_log=SpendLog(log, stage="stage-3"),
+        spend_cap_usd=Decimal("100"),
+        study_token_budget=10_000_000,
+        client=client,
+        stage_cap_usd=Decimal("1.50"),
+    )
+
+    with pytest.raises(SpendCapExceededError, match="stage cap"):
+        await gateway.call(_request())
+
+    assert client.parse_calls == 0
+    assert SpendLog(log, stage="stage-3").stage_total() == Decimal("1.45")
+
+
+async def test_spend_is_tagged_with_the_stage(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    log = tmp_path / "spend.jsonl"
+    gateway = LlmGateway(
+        sessions,
+        mode=LlmModeName.LIVE,
+        recordings=RecordingStore(tmp_path / "llm"),
+        spend_log=SpendLog(log, stage="stage-3"),
+        spend_cap_usd=Decimal("100"),
+        study_token_budget=10_000_000,
+        client=FakeClient(),
+        stage_cap_usd=Decimal("1.50"),
+    )
+
+    await gateway.call(_request())
+
+    assert '"stage": "stage-3"' in log.read_text()
+    assert SpendLog(log).stage_total("stage-3") == Decimal("0.012450")
+
+
 async def test_only_the_approved_model_can_be_called(
     sessions: async_sessionmaker[AsyncSession], tmp_path: Path
 ) -> None:

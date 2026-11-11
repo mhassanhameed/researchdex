@@ -1,0 +1,18 @@
+# Opt-in development override (ADR 0012, decision 6): lets the compose worker start hardened
+# sandbox containers through the local Docker daemon, for experiments and PDF parsing.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d
+#
+# The worker gains the Docker socket, which is root-equivalent on this machine. Use it only on a
+# development machine, never on a deployed system (production runs on Modal; settings refuse
+# COMPUTE_BACKEND=docker outside local, test and ci). The socket is never mounted into a sandbox.
+# Build the sandbox images first with `make images`.
+services:
+  worker:
+    user: "0:0"  # to open the socket; capabilities stay dropped and no-new-privileges stays on
+    environment:
+      APP_ENV: local
+      COMPUTE_BACKEND: docker
+      PDF_PARSER_BACKEND: sandbox
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

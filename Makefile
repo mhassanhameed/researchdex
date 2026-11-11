@@ -80,6 +80,13 @@ test-unit: ## Only the fast tests that need no Postgres/Redis
 llm-record: ## SPENDS MONEY. Record one extraction, capped by LLM_SPEND_CAP_USD: make llm-record case=cc1_mlp
 	LLM_MODE=live $(UV) run python -m scripts.llm_record $(case)
 
+coder-record: ## SPENDS MONEY. Record one Coder conversation (stage cap $1.50): make coder-record case=cc1_mlp
+	LLM_MODE=live $(UV) run python -m scripts.coder_record $(case)
+
+modal-dod: ## SPENDS MODAL CREDIT (stage cap $5.00). DoD run: make modal-dod case=cc1_mlp|cc2_sir|cc3_adam|gpu_smoke|parser [args=--repeat]
+	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
+	COMPUTE_BACKEND=modal LLM_MODE=replay $(UV) run python -m scripts.modal_dod $(case) $(args)
+
 synthpapers: ## Run the SynthPaper experiments and write eval/synthpapers/out (changes recordings' keys)
 	$(UV) run --group eval python ../eval/synthpapers/generate.py
 
@@ -89,9 +96,36 @@ contracts: ## Regenerate contracts/schema/*.json from the Pydantic contracts
 contracts-check: ## Fail if committed contract schemas are stale
 	$(UV) run python -m scripts.export_contracts --check
 
-check: lint typecheck contracts-check test ## Everything CI runs on the backend
+harness-check: ## rdx-harness: lint, format, types and tests (installed in experiment images)
+	uv --directory harness run ruff check .
+	uv --directory harness run ruff format --check .
+	uv --directory harness run mypy
+	uv --directory harness run pytest -q
+
+check: lint typecheck contracts-check test harness-check ## Everything CI runs on the backend
 
 # ---------------------------------------------------------------- housekeeping
+.PHONY: harness-check images images-lock test-sandbox
+
+BASE_CPU := infra/images/base-cpu
+images-lock: ## Re-resolve the base image lock (wheels only, hashed). Commit the result.
+	uv pip compile $(BASE_CPU)/requirements.in --only-binary :all: --python-version 3.12 \
+		--python-platform x86_64-manylinux_2_28 --index-url https://pypi.org/simple \
+		--extra-index-url https://download.pytorch.org/whl/cpu --index-strategy first-index \
+		--generate-hashes --emit-index-url -o $(BASE_CPU)/requirements.lock
+	uv pip compile infra/images/base-gpu/requirements.in --only-binary :all: --python-version 3.12 \
+		--python-platform x86_64-manylinux_2_28 --index-url https://pypi.org/simple \
+		--generate-hashes --emit-index-url -o infra/images/base-gpu/requirements.lock
+
+images: ## Build the sandbox images (rdx-base-cpu, rdx-parser) from the committed locks
+	rm -rf $(BASE_CPU)/dist && uv --directory harness build -q --wheel -o ../$(BASE_CPU)/dist
+	docker build -q -t rdx-base-cpu:dev $(BASE_CPU)
+	cp $(BACKEND)/app/ingest/parse.py infra/images/parser/parse.py
+	docker build -q -t rdx-parser:dev infra/images/parser
+
+test-sandbox: ## Sandbox security suite against real containers (needs Docker and `make images`)
+	RDX_SANDBOX=1 $(UV) run pytest -m sandbox -p no:cacheprovider -q
+
 .PHONY: clean nuke
 clean: ## Remove caches and coverage files
 	find . -type d \( -name __pycache__ -o -name .pytest_cache -o -name .mypy_cache -o -name .ruff_cache \) -prune -exec rm -rf {} +

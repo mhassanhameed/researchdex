@@ -150,6 +150,10 @@ services:
       ANTHROPIC_API_KEY: ""
       LLM_RECORDINGS_DIR: /recordings/llm
       LLM_SPEND_LOG: /tmp/spend.jsonl
+      # Without docker-compose.sandbox.yml this stack cannot start sandboxes: runs use FakeBackend
+      # and every run record says "fake"; PDFs use the restricted child process (development only).
+      COMPUTE_BACKEND: ${COMPUTE_BACKEND:-fake}
+      PDF_PARSER_BACKEND: ${PDF_PARSER_BACKEND:-process}
     mem_limit: 4g  # a hostile PDF's parsed output must not take the host down
     volumes:
       - ./backend/tests/recordings:/recordings:ro

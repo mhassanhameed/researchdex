@@ -1,0 +1,127 @@
+{
+  "$defs": {
+    "CostBasis": {
+      "enum": [
+        "none",
+        "estimated_from_rates",
+        "reused"
+      ],
+      "title": "CostBasis",
+      "type": "string"
+    },
+    "FailureClass": {
+      "enum": [
+        "oom",
+        "timeout",
+        "crash",
+        "telemetry_invalid",
+        "environment",
+        "infra",
+        "preempted",
+        "cancelled",
+        "config_invalid",
+        "bundle_invalid"
+      ],
+      "title": "FailureClass",
+      "type": "string"
+    },
+    "RunStatus": {
+      "enum": [
+        "PLANNED",
+        "AWAITING_APPROVAL",
+        "QUEUED",
+        "PREPARING",
+        "RUNNING",
+        "COLLECTING",
+        "DONE",
+        "PAUSED",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "title": "RunStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.12.0/run_finished_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cost_basis": {
+      "$ref": "#/$defs/CostBasis"
+    },
+    "cost_usd": {
+      "title": "Cost Usd",
+      "type": "string"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ended At"
+    },
+    "failure_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FailureClass"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "reused_from_run_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reused From Run Id"
+    },
+    "run_id": {
+      "format": "uuid",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/RunStatus"
+    },
+    "wall_s": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Wall S"
+    }
+  },
+  "required": [
+    "run_id",
+    "status",
+    "failure_class",
+    "wall_s",
+    "cost_usd",
+    "cost_basis",
+    "reused_from_run_id",
+    "ended_at"
+  ],
+  "title": "RunFinishedPayload",
+  "type": "object",
+  "x-schema-version": "0.12.0"
+}

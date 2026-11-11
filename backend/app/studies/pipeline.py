@@ -18,11 +18,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
+from app.compute.runtime import build_runtime
+from app.compute.sandbox_parser import PdfParser, build_pdf_parser
 from app.contracts.events import AgentName, Event, EventIn, EventType
+from app.contracts.extraction import CheckedExtraction
 from app.contracts.parsed import DigitisedFigure, ParsedPaper
 from app.contracts.studies import StudyTransitionPayload
 from app.core.artifacts import ArtifactStore
@@ -31,24 +34,39 @@ from app.core.errors import AppError
 from app.core.events import EventStore
 from app.core.llm import LlmGateway, SpendCapExceededError
 from app.core.logging import get_logger
-from app.db.models import Paper, Study
+from app.db.models import Paper, Run, Study
 from app.ingest.figures import digitise_page
 from app.ingest.store import store_paper_structure
 from app.spec.extractor import MAX_RETRIES, extract
 from app.spec.store import store_extraction
+from app.studies.execution import Execution
+from app.studies.leases import LeaseLostError
 from app.studies.states import StudyStatus, assert_transition
 
 logger = get_logger(__name__)
 
 PARSED_FORMAT: Final = "1"
-_STEPS: Final = (StudyStatus.CREATED, StudyStatus.INGESTING, StudyStatus.EXTRACTING)
+_STEPS: Final = (
+    StudyStatus.CREATED,
+    StudyStatus.INGESTING,
+    StudyStatus.EXTRACTING,
+    StudyStatus.PLANNING,
+    StudyStatus.GENERATING,
+    StudyStatus.EXECUTING,
+)
+_EXECUTION_STEPS: Final = (StudyStatus.PLANNING, StudyStatus.GENERATING, StudyStatus.EXECUTING)
+# Not steps, but while runs are active their sandboxes must still be polled (waiting) or
+# cancelled and settled (ended): never left running unpaid or unrecorded.
+_SETTLING: Final = (
+    StudyStatus.AWAITING_APPROVAL,
+    StudyStatus.BLOCKED,
+    StudyStatus.FAILED,
+    StudyStatus.CANCELLED,
+)
+_ACTIVE_RUNS: Final = ("QUEUED", "RUNNING")
 _GENERIC_FAILURE: Final = "an internal error stopped this step"
 _SPEND_FAILURE: Final = "the model spending limit has been reached"
 _NO_TARGETS: Final = "no target in this paper could be verified and tested"
-
-
-class _LeaseLostError(Exception):
-    """Another worker took over this step. Its work counts; ours must stop quietly."""
 
 
 DUE_LIMIT: Final = 20
@@ -67,7 +85,17 @@ async def due_real_studies(
             select(Study.id)
             .where(
                 Study.is_fake.is_(False),
-                Study.status.in_([status.value for status in _STEPS]),
+                or_(
+                    and_(
+                        Study.status.in_([status.value for status in _STEPS]),
+                        Study.execution_complete.is_(False),
+                    ),
+                    and_(
+                        Study.status.in_([status.value for status in _SETTLING]),
+                        exists().where(Run.study_id == Study.id, Run.status.in_(_ACTIVE_RUNS)),
+                    ),
+                ),
+                or_(Study.next_step_at.is_(None), Study.next_step_at <= datetime.now(UTC)),
                 or_(
                     Study.lease_expires_at.is_(None),
                     Study.lease_expires_at <= datetime.now(UTC),
@@ -111,6 +139,11 @@ class Pipeline:
     limits: ParserLimits
     lease: timedelta
     max_llm_retries: int
+    # Where PDFs are parsed. None: the restricted child process (tests). Deployed systems use the
+    # network-less sandbox (ADR 0010 release gate; settings refuse `process` outside development).
+    parser: PdfParser | None = None
+    # PLANNING, GENERATING and EXECUTING (Stage 3). None: the Study stops at PLANNING.
+    execution: Execution | None = None
 
     async def _commit_events(self, session: AsyncSession, items: list[EventIn]) -> list[Event]:
         return [await self.events.append_in_session(session, item) for item in items]
@@ -123,7 +156,16 @@ class Pipeline:
         token = uuid4()
         async with self.sessions.begin() as session:
             study = await session.get(Study, study_id, with_for_update=True)
-            if study is None or study.is_fake or StudyStatus(study.status) not in _STEPS:
+            if study is None or study.is_fake:
+                return None
+            status = StudyStatus(study.status)
+            if status not in _STEPS and not (
+                status in _SETTLING
+                and self.execution is not None
+                and await session.scalar(
+                    select(exists().where(Run.study_id == study.id, Run.status.in_(_ACTIVE_RUNS)))
+                )
+            ):
                 return None
             lease = study.lease_expires_at
             if lease is not None and lease > datetime.now(UTC):
@@ -170,10 +212,17 @@ class Pipeline:
         status, token = claim
         try:
             async with self._keeping_lease(study_id, token):
+                if status in _SETTLING and self.execution is not None:
+                    waiting = status is StudyStatus.AWAITING_APPROVAL
+                    await self.execution.tick(study_id, token, starts=False, cancel=not waiting)
+                    return
+                if status in _EXECUTION_STEPS:
+                    await self._execution_step(study_id, token, status)
+                    return
                 if status is StudyStatus.INGESTING:
                     await self._ingest(study_id, token)
                 await self._extract(study_id, token)
-        except _LeaseLostError:
+        except LeaseLostError:
             logger.warning("study_step_lease_lost", study_id=str(study_id))
         except SpendCapExceededError:
             await self._fail(study_id, token, _SPEND_FAILURE)
@@ -188,11 +237,11 @@ class Pipeline:
     async def _owned(session: AsyncSession, study_id: UUID, token: UUID) -> Study:
         study = await session.get(Study, study_id, with_for_update=True)
         if study is None or study.lease_token != token:
-            raise _LeaseLostError
+            raise LeaseLostError
         return study
 
     async def _fail(self, study_id: UUID, token: UUID, reason: str) -> None:
-        with contextlib.suppress(_LeaseLostError):
+        with contextlib.suppress(LeaseLostError):
             async with self.sessions.begin() as session:
                 study = await self._owned(session, study_id, token)
                 if StudyStatus(study.status) not in _STEPS:
@@ -208,6 +257,32 @@ class Pipeline:
         study.lease_expires_at = None
         study.lease_token = None
 
+    async def _execution_step(self, study_id: UUID, token: UUID, status: StudyStatus) -> None:
+        if self.execution is None:
+            async with self.sessions.begin() as session:
+                study = await self._owned(session, study_id, token)
+                self._release(study, None)
+            return
+        if status is StudyStatus.PLANNING:
+            await self.execution.start_revision(study_id, token)
+            status = StudyStatus.GENERATING
+        if status is StudyStatus.GENERATING:
+            checked = await self._checked(study_id)
+            await self.execution.generate(study_id, token, checked)
+            return
+        await self.execution.tick(study_id, token)
+
+    async def _checked(self, study_id: UUID) -> CheckedExtraction:
+        """The extraction again, served by the gateway's cache or recording: it spends nothing,
+        and it gives the Coder exactly the input its recording was made from."""
+        paper, pdf = await self._load_context(study_id)
+        stored = await self.artifacts.get_bytes(_parsed_key(paper))
+        parsed = await asyncio.to_thread(ParsedPaper.model_validate_json, stored)
+        checked, _ = await extract(
+            self.gateway, pdf, parsed, paper_id=paper.id, study_id=study_id, max_retries=0
+        )
+        return checked
+
     async def _load_context(self, study_id: UUID) -> tuple[Paper, bytes]:
         async with self.sessions() as session:
             study = await session.get(Study, study_id)
@@ -218,7 +293,10 @@ class Pipeline:
 
     async def _ingest(self, study_id: UUID, token: UUID) -> None:
         paper, pdf = await self._load_context(study_id)
-        parsed = await parse_pdf_isolated(pdf, self.limits)
+        if self.parser is not None:
+            parsed = await self.parser(pdf)
+        else:
+            parsed = await parse_pdf_isolated(pdf, self.limits)
         body = (await asyncio.to_thread(parsed.model_dump_json)).encode()
         await self.artifacts.put_file(
             _parsed_key(paper), io.BytesIO(body), content_type="application/json"
@@ -292,19 +370,29 @@ def build_pipeline(
     artifacts: ArtifactStore,
     gateway: LlmGateway,
 ) -> Pipeline:
+    limits = ParserLimits(
+        max_pages=settings.pdf_max_pages,
+        max_bytes=settings.upload_max_mb * 1024**2,
+        wall_seconds=settings.pdf_parse_timeout_s,
+        cpu_seconds=settings.pdf_parse_cpu_s,
+        memory_bytes=settings.pdf_parse_memory_mb * 1024**2,
+    )
     return Pipeline(
         sessions=sessions,
         events=events,
         artifacts=artifacts,
         gateway=gateway,
-        limits=ParserLimits(
-            max_pages=settings.pdf_max_pages,
-            max_bytes=settings.upload_max_mb * 1024**2,
-            wall_seconds=settings.pdf_parse_timeout_s,
-            cpu_seconds=settings.pdf_parse_cpu_s,
-            memory_bytes=settings.pdf_parse_memory_mb * 1024**2,
-        ),
+        limits=limits,
+        parser=build_pdf_parser(settings, limits),
         lease=timedelta(seconds=settings.pipeline_lease_seconds),
+        execution=Execution(
+            sessions=sessions,
+            events=events,
+            artifacts=artifacts,
+            settings=settings,
+            runtime_factory=lambda: build_runtime(settings),
+            owned=Pipeline._owned,
+        ),
         # A replay holds only the first answer, so asking again could only miss.
         max_llm_retries=MAX_RETRIES if settings.llm_mode is LlmModeName.LIVE else 0,
     )

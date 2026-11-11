@@ -110,4 +110,22 @@ async def migrate(url: URL) -> None:
 
 
 def configured_test_url() -> URL:
-    return make_url(TEST_DATABASE_URL)
+    """The test database for THIS pytest process.
+
+    Each session gets its own name (`researchdex_test_p<pid>`): two sessions at once (a sandbox
+    tier next to `make test`, or a reviewer's run) used to drop each other's database mid-test.
+    """
+    url = make_url(TEST_DATABASE_URL)
+    return url.set(database=f"{url.database}_p{os.getpid()}")
+
+
+async def remove_database(url: URL) -> None:
+    """Remove this session's throwaway test database at the end of the session."""
+    admin = create_async_engine(
+        url.set(database="postgres"), isolation_level="AUTOCOMMIT", poolclass=NullPool
+    )
+    try:
+        async with admin.connect() as conn:
+            await conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
+    finally:
+        await admin.dispose()

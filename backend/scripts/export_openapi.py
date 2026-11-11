@@ -16,7 +16,12 @@ from typing import Any, Final
 from pydantic import BaseModel
 
 from app.contracts import (
+    ImplementationPayload,
+    PlanCreatedPayload,
     RevisionCreatedPayload,
+    RunFinishedPayload,
+    RunMetricsPayload,
+    RunStartedPayload,
     StreamMessage,
     StudyClassifiedPayload,
     StudyTransitionPayload,
@@ -29,6 +34,11 @@ _EXTRA: Final[tuple[type[BaseModel], ...]] = (
     StudyTransitionPayload,
     RevisionCreatedPayload,
     StudyClassifiedPayload,
+    PlanCreatedPayload,
+    ImplementationPayload,
+    RunStartedPayload,
+    RunMetricsPayload,
+    RunFinishedPayload,
 )
 _REF: Final = "#/components/schemas/{model}"
 

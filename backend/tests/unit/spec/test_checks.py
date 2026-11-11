@@ -24,6 +24,9 @@ LINES = [
     "The network reaches a test accuracy of 97.50 percent on held out data.",
     "A step size of 0.001 is a good default for most machine learning problems.",
     "The accuracy was 88.25 \u00b1 0.2 across the three seeds, with dropout of 0.5.",
+    "Training ran for 40 steps in total, with a duration of 30 seconds.",
+    "The full simulation had a duration of 30 minutes on one machine.",
+    "The learning rate was 0.5 percent of its initial value after warm up.",
 ]
 QUOTE_BATCH = {"quote": "using a batch size of 64", "page": 1}
 QUOTE_EPOCHS = {"quote": "of 64 for 40 epochs in total", "page": 1}
@@ -295,7 +298,7 @@ def test_the_model_cannot_remove_a_target_from_testing() -> None:
 
 
 def test_a_stated_total_that_disagrees_is_a_conflict_and_not_stated() -> None:
-    total = {"quote": "of 64 for 40 epochs in total", "page": 1}
+    total = {"quote": "ran for 40 steps in total", "page": 1}
     checked = _check(
         [
             _parameter("optimization.total_steps", 40, "STATED", total),
@@ -439,3 +442,27 @@ def test_a_std_column_in_the_values_table_row_is_used() -> None:
     proposal = ExtractionProposal.model_validate(_proposal_body(targets=[_target()]))
     checked = check_proposal(proposal, _pages(), paper_id=PAPER_ID, tables={1: [table]})
     assert checked.targets[0].sigma == {"kind": "reported", "value": 0.79, "source": "table"}
+
+
+# ---------------------------------------------------------------- units (blueprint §4.1 step 4)
+def test_a_unit_that_does_not_fit_the_parameter_is_not_stated() -> None:
+    quote = {"quote": "The learning rate was 0.5 percent of its initial value", "page": 1}
+    checked = _check([_parameter("optimization.learning_rate", 0.5, "STATED", quote)])
+    entry = _entry(checked, "optimization.learning_rate")
+    assert entry.label is ProvenanceLabel.ASSUMED
+    assert "does not fit optimization.learning_rate" in (entry.rationale or "")
+
+
+def test_quotes_with_different_units_are_a_flagged_conflict() -> None:
+    seconds = {"quote": "with a duration of 30 seconds", "page": 1}
+    minutes = {"quote": "had a duration of 30 minutes", "page": 1}
+    checked = _check([_parameter("simulation.duration", 30, "STATED", seconds, minutes)])
+    entry = _entry(checked, "simulation.duration")
+    assert entry.label is ProvenanceLabel.ASSUMED
+    assert {"30 min", "30 s"} <= set(entry.alternatives)
+    assert any("different units" in c for c in checked.conflicts)
+
+
+def test_a_fitting_unit_stays_stated() -> None:
+    checked = _check([_parameter("optimization.epochs", 40, "STATED", QUOTE_EPOCHS)])
+    assert _entry(checked, "optimization.epochs").label is ProvenanceLabel.STATED

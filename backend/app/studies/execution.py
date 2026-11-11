@@ -1,0 +1,1606 @@
+"""GENERATING and EXECUTING for real Studies (blueprint §8, §9; Stage 3 Slice 11).
+
+GENERATING (one leased step): the Coder writes and smoke-tests the bundle through the configured
+backend, the bundle is stored, and the planner writes the plan. A plan that needs approval waits in
+AWAITING_APPROVAL; the owner approves (optionally overriding implementation choices, which become
+USER_CONFIRMED) or denies it.
+
+EXECUTING (a short leased step on every tick, never a long wait): runs are created from the plan,
+reused from the cache when an identical earlier run exists, submitted, polled and collected. When
+every run has ended the Study stays in EXECUTING with `execution_complete`: comparison arrives in
+Stage 4.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import math
+import tarfile
+import tempfile
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Final
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.codegen.bundle import Bundle, ExperimentsFile
+from app.codegen.coder import Coder, CoderResult
+from app.codegen.params import ResolvedParameter
+from app.codegen.prompts import SYSTEM, TOOLS, opening
+from app.codegen.service import (
+    L0_HARDWARE,
+    L0_TIMEOUT_S,
+    RefusedError,
+    SmokeRunner,
+    coder_input,
+    dataset_choices,
+)
+from app.compute.backend import HARNESS_VERSION, DatasetMount, RunSpec, SandboxState
+from app.compute.factory import ComputeSpendCapError
+from app.compute.planner import PILOT_FRACTION, PlanPolicy, plan_experiments, run_cost
+from app.compute.run_states import TERMINAL
+from app.compute.run_states import assert_transition as assert_run_transition
+from app.compute.runtime import Runtime, dataset_json
+from app.compute.telemetry import TelemetryParser
+from app.contracts.events import AgentName, Event, EventIn, EventType
+from app.contracts.execution import (
+    ApprovalState,
+    ComputeBackendName,
+    CostBasis,
+    FailureClass,
+    Fidelity,
+    ImplementationPayload,
+    MetricPoint,
+    PlanCreatedPayload,
+    PlanEntry,
+    RunFinishedPayload,
+    RunMetricsPayload,
+    RunPurpose,
+    RunStartedPayload,
+    RunStatus,
+)
+from app.contracts.extraction import CheckedExtraction, ComputeClass, ProvenanceLabel
+from app.contracts.studies import StudyTransitionPayload
+from app.core.artifacts import ArtifactStore
+from app.core.audit import record_audit
+from app.core.config import LlmModeName, Settings
+from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.events import EventStore
+from app.core.llm.conversation import AnthropicToolClient, Conversation, TranscriptStore
+from app.core.llm.pricing import EXTRACTION_MODEL
+from app.core.llm.recordings import SpendLog
+from app.core.logging import get_logger
+from app.db.models import (
+    ComputeLedgerEntry,
+    Environment,
+    ExperimentPlan,
+    Implementation,
+    MethodSpecRecord,
+    MetricSeries,
+    ParameterSet,
+    Revision,
+    Run,
+    RunArtifact,
+    Study,
+    Target,
+)
+from app.studies.leases import LeaseLostError
+from app.studies.states import StudyStatus, assert_transition
+
+log = get_logger(__name__)
+
+MAX_ACTIVE: Final = 4
+POLL_SECONDS: Final = 3.0
+MAX_EVENT_POINTS: Final = 200
+MAX_INFRA_ERRORS: Final = 5
+UNVERIFIED: Final = "data integrity not verified"
+ACTIVE_STATUSES: Final = frozenset({RunStatus.QUEUED.value, RunStatus.RUNNING.value})
+BYPASS_CACHE: Final = "bypass-cache"
+NOTICE: Final = "All planned runs have ended. Comparison with the paper arrives in Stage 4."
+SIMULATE_REASON: Final = "simulator check, not a reproduction"
+
+OwnedFn = Callable[[AsyncSession, UUID, UUID], Awaitable[Study]]
+
+
+# ---------------------------------------------------------------- events
+def event(study: Study, kind: EventType, payload: dict[str, Any], agent: AgentName) -> EventIn:
+    return EventIn(
+        run_id=study.id, paper_id=study.paper_id, agent=agent, type=kind, payload=payload
+    )
+
+
+def transition(study: Study, target: StudyStatus, *, reason: str | None = None) -> EventIn:
+    current = StudyStatus(study.status)
+    assert_transition(current, target)
+    study.status = target.value
+    payload = StudyTransitionPayload(
+        from_status=current.value, to_status=target.value, fake=False, reason=reason
+    ).model_dump(mode="json")
+    return event(study, EventType.STUDY_TRANSITIONED, payload, AgentName.ORCHESTRATOR)
+
+
+# ---------------------------------------------------------------- helpers
+def tar_directory(directory: Path) -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        for path in sorted(directory.iterdir()):
+            if path.is_file() and not path.is_symlink():
+                data = path.read_bytes()
+                info = tarfile.TarInfo(path.name)
+                info.size, info.mode, info.mtime = len(data), 0o444, 0
+                archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def untar_flat(payload: bytes, directory: Path) -> None:
+    """Our own stored bundle: flat regular files only, anything else is refused."""
+    with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
+        for member in archive:
+            if not member.isfile() or "/" in member.name or member.name.startswith("."):
+                raise AppError("a stored bundle is malformed")
+            handle = archive.extractfile(member)
+            if handle is not None:
+                (directory / member.name).write_bytes(handle.read())
+
+
+def cache_key(
+    *,
+    code_hash: str,
+    image_digest: str | None,
+    config: dict[str, Any],
+    datasets: dict[str, Any],
+    fidelity: str,
+    fake: bool,
+    entry_key: str = "",
+) -> str:
+    """Blueprint §9.4. Fake runs never share a key with real ones."""
+    material = {
+        "code": code_hash,
+        "environment": image_digest,
+        "config": config,
+        "datasets": {name: info.get("fingerprint") for name, info in sorted(datasets.items())},
+        "fidelity": fidelity,
+        "entry": entry_key.split(":", 1)[0],
+        "harness": HARNESS_VERSION,
+        "backend": "fake" if fake else "sandbox",
+    }
+    return hashlib.sha256(json.dumps(material, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def comparability(entry: PlanEntry) -> tuple[bool, str]:
+    if entry.purpose is RunPurpose.SIMULATE:
+        return False, SIMULATE_REASON
+    if entry.purpose is RunPurpose.PILOT:
+        return False, f"L1 pilot at {PILOT_FRACTION:.0%} of a full run, for cost calibration"
+    if entry.fidelity is not Fidelity.L3:
+        return False, f"fidelity {entry.fidelity.value}: absolute targets need L3"
+    labels: dict[str, int] = {}
+    for diff in entry.config_diff:
+        labels[diff.run_label] = labels.get(diff.run_label, 0) + 1
+    reason = "L3 with the planned settings"
+    if labels:
+        detail = ", ".join(f"{count} {label}" for label, count in sorted(labels.items()))
+        reason += f"; values not taken directly from the ledger: {detail}"
+    guessed = [d.path for d in entry.config_diff if d.inferable and d.run_label == "ASSUMED"]
+    if guessed:
+        reason += f"; inferable values set by assumption: {', '.join(guessed)}"
+    return True, reason
+
+
+def failure_of(exit_code: int | None, *, oom: bool, timed_out: bool, lost: bool) -> FailureClass:
+    if lost:
+        return FailureClass.PREEMPTED
+    if timed_out:
+        return FailureClass.TIMEOUT
+    if oom:
+        return FailureClass.OOM
+    return {10: FailureClass.CONFIG_INVALID, 11: FailureClass.BUNDLE_INVALID}.get(
+        exit_code or -1, FailureClass.CRASH
+    )
+
+
+def _float(value: float | None, nonfinite: str | None) -> float:
+    if value is not None:
+        return value
+    return {"inf": math.inf, "-inf": -math.inf}.get(nonfinite or "", math.nan)
+
+
+@dataclass
+class Execution:
+    sessions: async_sessionmaker[AsyncSession]
+    events: EventStore
+    artifacts: ArtifactStore
+    settings: Settings
+    runtime_factory: Callable[[], Runtime]
+    owned: OwnedFn
+    _runtime: Runtime | None = None
+
+    @property
+    def runtime(self) -> Runtime:
+        if self._runtime is None:
+            self._runtime = self.runtime_factory()
+        return self._runtime
+
+    async def publish(self, session: AsyncSession, items: list[EventIn]) -> list[Event]:
+        return [await self.events.append_in_session(session, item) for item in items]
+
+    # ================================================================ PLANNING
+    async def start_revision(self, study_id: UUID, token: UUID) -> None:
+        """PLANNING: open Revision 1 on the extracted spec and ledger, then GENERATING."""
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            if study.current_revision_id is None:
+                spec = await session.scalar(
+                    select(MethodSpecRecord.id)
+                    .where(MethodSpecRecord.study_id == study.id)
+                    .order_by(MethodSpecRecord.version.desc())
+                )
+                ledger = await session.scalar(
+                    select(ParameterSet.id)
+                    .where(ParameterSet.study_id == study.id)
+                    .order_by(ParameterSet.created_at.desc())
+                )
+                revision = Revision(
+                    study_id=study.id,
+                    number=1,
+                    reason="initial",
+                    spec_id=spec,
+                    parameter_set_id=ledger,
+                )
+                session.add(revision)
+                await session.flush()
+                study.current_revision_id = revision.id
+            items = [transition(study, StudyStatus.GENERATING)]
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+
+    # ================================================================ GENERATING
+    async def generate(self, study_id: UUID, token: UUID, checked: CheckedExtraction) -> None:
+        async with self.sessions() as session:
+            study = await session.get(Study, study_id)
+            if study is None:
+                raise AppError("this Study no longer exists")
+            scope, probe = study.run_scope, dict(study.simulate_probe or {})
+            db_targets = list(
+                (await session.scalars(select(Target).where(Target.study_id == study_id))).all()
+            )
+        item, parameters, refs = coder_input(checked, title="", scope=scope)
+        target_ids = {
+            ref: next(
+                (
+                    t.id
+                    for t in db_targets
+                    if t.kind == target.kind.value and t.description == target.description
+                ),
+                None,
+            )
+            for ref, target in refs.items()
+        }
+        with tempfile.TemporaryDirectory(prefix="rdx-bundle-") as directory:
+            bundle = Bundle(Path(directory) / "bundle")
+            result = await self._run_coder(study_id, item, parameters, refs, bundle)
+            if not result.ok or result.experiments is None:
+                await self._end_generation(study_id, token, result)
+                return
+            payload = tar_directory(bundle.directory)
+            content_hash = bundle.content_hash()
+            files = [f.__dict__ for f in bundle.files()]
+            requirements = bundle.requirements()
+        env = await self.runtime.environment(requirements)
+        key = f"implementations/{content_hash}.tar"
+        await self.artifacts.put_file(key, io.BytesIO(payload), content_type="application/x-tar")
+        planning = {
+            "experiments": result.experiments.model_dump(mode="json"),
+            "parameters": [_parameter_json(p) for p in parameters],
+            "compute_class": checked.profile.compute_class.value,
+            "target_ids": {ref: str(tid) for ref, tid in target_ids.items() if tid},
+            "simulate_probe": probe,
+        }
+        plan = self._plan(planning, overrides={})
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            environment = await self._environment_row(session, env)
+            implementation = Implementation(
+                study_id=study.id,
+                content_hash=content_hash,
+                object_key=key,
+                environment_id=environment.id,
+                origin="generated",
+                generator={
+                    "model": EXTRACTION_MODEL,
+                    "conversation": result.conversation_key,
+                    "turns": result.turns,
+                    "cost_usd": str(result.cost_usd),
+                    "replayed": result.replayed,
+                    "requirements": requirements,
+                },
+                files=files,
+                experiments=planning,
+                l0_status="passed",
+                repair_rounds=result.repair_rounds,
+            )
+            session.add(implementation)
+            await session.flush()
+            revision = await session.get(Revision, study.current_revision_id)
+            if revision is None:
+                raise AppError("the Study has no revision")
+            revision.implementation_id = implementation.id
+            row = self._plan_row(revision.id, plan)
+            session.add(row)
+            await session.flush()
+            items = [
+                event(
+                    study,
+                    EventType.IMPLEMENTATION_GENERATED,
+                    ImplementationPayload(
+                        implementation_id=implementation.id,
+                        round=result.repair_rounds,
+                        l0_status="passed",
+                        detail=f"{len(result.experiments.experiments)} experiments",
+                    ).model_dump(mode="json"),
+                    AgentName.CODER,
+                ),
+                event(
+                    study, EventType.PLAN_CREATED, _plan_payload(row, plan), AgentName.ORCHESTRATOR
+                ),
+            ]
+            if plan.needs_approval:
+                items.append(
+                    event(
+                        study,
+                        EventType.PLAN_APPROVAL_REQUESTED,
+                        {"plan_id": str(row.id), "reasons": plan.approval_reasons},
+                        AgentName.ORCHESTRATOR,
+                    )
+                )
+                items.append(transition(study, StudyStatus.AWAITING_APPROVAL))
+            else:
+                items.append(transition(study, StudyStatus.EXECUTING))
+            _release(study, None)
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+
+    async def _run_coder(
+        self,
+        study_id: UUID,
+        item: Any,
+        parameters: list[ResolvedParameter],
+        refs: dict[str, Any],
+        bundle: Bundle,
+    ) -> CoderResult:
+        settings = self.settings
+        live = settings.llm_mode is LlmModeName.LIVE and settings.anthropic_api_key is not None
+        client = (
+            AnthropicToolClient(settings.anthropic_api_key.get_secret_value())
+            if live and settings.anthropic_api_key
+            else None
+        )
+        conversation = Conversation(
+            sessions=self.sessions,
+            mode=settings.llm_mode,
+            store=TranscriptStore(settings.llm_coder_recordings_dir),
+            spend_log=SpendLog(settings.llm_spend_log, stage=settings.llm_stage),
+            spend_cap=settings.llm_spend_cap_usd,
+            stage_cap=settings.llm_stage_cap_usd,
+            client=client,
+            purpose="coder",
+            model=EXTRACTION_MODEL,
+            system=SYSTEM,
+            opening=opening(item),
+            tools=TOOLS,
+            max_tokens=settings.coder_max_tokens,
+            max_cost=settings.coder_conversation_stop_usd,
+            study_id=study_id,
+        )
+        runtime = self.runtime
+
+        async def image_for(requirements: list[str]) -> str:
+            env = await runtime.environment(requirements)
+            if env.status != "built" or env.image is None:
+                raise RefusedError(env.refusal or "the environment could not be built")
+            return env.image
+
+        async def datasets_for(names: list[str]) -> tuple[DatasetMount, ...]:
+            mounts, _ = await runtime.datasets(names)
+            return mounts
+
+        async def on_round(round_number: int, detail: str) -> None:
+            async with self.sessions.begin() as session:
+                study = await session.get(Study, study_id)
+                if study is None:
+                    return
+                events = await self.publish(
+                    session,
+                    [
+                        event(
+                            study,
+                            EventType.IMPLEMENTATION_REPAIR_ROUND,
+                            ImplementationPayload(
+                                implementation_id=None,
+                                round=round_number,
+                                l0_status="pending",
+                                detail=detail[:300],
+                            ).model_dump(mode="json"),
+                            AgentName.CODER,
+                        )
+                    ],
+                )
+            await self.events.publish_committed(events)
+
+        async def on_run(outcome: Any, hardware: Any) -> None:
+            """Smoke runs are compute too: charged to the Study and the ledger."""
+            wall = outcome.exit.wall_s if outcome.exit and outcome.exit.wall_s else 0.0
+            usd = run_cost(wall, hardware, bills=runtime.bills)
+            async with self.sessions.begin() as session:
+                session.add(
+                    ComputeLedgerEntry(
+                        study_id=study_id,
+                        run_id=None,
+                        provider=runtime.name.value,
+                        usd=usd,
+                        basis=(
+                            CostBasis.ESTIMATED_FROM_RATES if runtime.bills else CostBasis.NONE
+                        ).value,
+                        detail={
+                            "stage": self.settings.compute_stage,
+                            "purpose": "smoke",
+                            "experiment": outcome.key,
+                            "wall_s": wall,
+                        },
+                    )
+                )
+                study = await session.get(Study, study_id, with_for_update=True)
+                if study is not None:
+                    study.spent_usd = Decimal(study.spent_usd) + usd
+
+        async def before_round(experiments: int) -> str | None:
+            if not runtime.bills:
+                return None
+            worst = run_cost(L0_TIMEOUT_S, L0_HARDWARE, bills=True) * experiments
+            async with self.sessions() as session:
+                study = await session.get(Study, study_id)
+            if study is not None and Decimal(study.spent_usd) + worst > Decimal(study.budget_usd):
+                return (
+                    f"smoke tests could cost up to ${worst:.2f}, which would pass the study "
+                    f"budget (${study.budget_usd:.2f})"
+                )
+            return None
+
+        coder = Coder(
+            conversation,
+            bundle,
+            SmokeRunner(
+                runtime.backend,
+                image_for,
+                datasets_for,
+                parameters,
+                on_run=on_run,
+                before_round=before_round,
+            ),
+            target_refs=set(refs),
+            datasets=set(dataset_choices()),
+            required={p.name for p in parameters if p.required and p.config_field},
+            ledger={p.name: p.choices for p in parameters if p.config_field},
+            on_round=on_round,
+        )
+        return await coder.run()
+
+    async def _end_generation(self, study_id: UUID, token: UUID, result: CoderResult) -> None:
+        if result.needs_approval:
+            target, reason = (
+                StudyStatus.BLOCKED,
+                f"a package needs approval: {result.needs_approval}",
+            )
+        else:
+            target, reason = StudyStatus.FAILED, f"implementation failed: {result.reason}"
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            items = [
+                event(
+                    study,
+                    EventType.IMPLEMENTATION_GENERATED,
+                    ImplementationPayload(
+                        implementation_id=None,
+                        round=result.repair_rounds,
+                        l0_status="failed",
+                        detail=reason[:300],
+                    ).model_dump(mode="json"),
+                    AgentName.CODER,
+                ),
+                transition(study, target, reason=reason[:500]),
+            ]
+            _release(study, reason[:500])
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+
+    async def _environment_row(self, session: AsyncSession, env: Any) -> Environment:
+        row = await session.scalar(
+            select(Environment).where(Environment.lock_hash == env.lock_hash)
+        )
+        if row is None:
+            row = Environment(
+                lock_hash=env.lock_hash,
+                base_image="rdx-base-cpu",
+                status="built",
+                image_ref=env.image,
+                image_digest=env.image_digest,
+                packages=env.packages,
+                requirements=env.requirements,
+            )
+            session.add(row)
+            await session.flush()
+        return row
+
+    def _plan(self, planning: dict[str, Any], overrides: dict[str, Any]) -> Any:
+        return replan(planning, overrides, self.settings)
+
+    @staticmethod
+    def _plan_row(revision_id: UUID, plan: Any) -> ExperimentPlan:
+        reasons: list[Any] = [{"kind": "reason", "text": text} for text in plan.approval_reasons]
+        reasons += [{"kind": "choice", **choice} for choice in plan.implementation_choices]
+        reasons += [{"kind": "needed", "path": path} for path in plan.needed_values]
+        return ExperimentPlan(
+            revision_id=revision_id,
+            entries=[e.model_dump(mode="json") for e in plan.entries.entries],
+            not_run=[n.model_dump(mode="json") for n in plan.entries.not_run],
+            est_cost_usd=plan.est_cost_usd,
+            approval_state=(
+                ApprovalState.PENDING if plan.needs_approval else ApprovalState.NOT_NEEDED
+            ).value,
+            approval_reasons=reasons,
+        )
+
+    # ================================================================ EXECUTING
+    async def tick(
+        self, study_id: UUID, token: UUID, *, starts: bool = True, cancel: bool = False
+    ) -> None:
+        """One short pass over the Study's runs. Never waits for a run to finish.
+
+        `starts=False` (the Study waits for approval): active runs are polled and no new run is
+        claimed. A run claimed (QUEUED, budgeted) before the gate is reconciled: its submit is
+        idempotent by run id, so it attaches to a sandbox that may already exist.
+        `cancel=True` (the Study ended): active runs are cancelled, collected and settled.
+        An infrastructure error on one run never fails the Study: it is retried on later ticks
+        and only that run fails after MAX_INFRA_ERRORS in a row.
+        """
+        async with self.sessions() as session:
+            study = await session.get(Study, study_id)
+            if study is None:
+                return
+            plan = await _current_plan(session, study)
+            implementation = (
+                await _current_implementation(session, study) if plan is not None else None
+            )
+        if plan is None or implementation is None:
+            if starts:
+                raise AppError("the Study has no plan")
+            await self._finish_tick(study_id, token, None)
+            return
+        if starts:
+            await self._ensure_runs(study_id, token, plan, implementation)
+        runs = await self._runs(plan.id)
+        submitted = [r for r in runs if r.status == RunStatus.RUNNING.value]
+        if cancel:
+            for run in runs:
+                if run.status in {
+                    RunStatus.RUNNING.value,
+                    RunStatus.QUEUED.value,
+                    RunStatus.PLANNED.value,
+                }:
+                    await self._safely(run.id, self._cancel_run(run.id, implementation))
+            await self._finish_tick(study_id, token, plan.id)
+            return
+        for run in submitted:
+            await self._safely(run.id, self._poll(run.id, implementation))
+        if not starts:
+            # A QUEUED run was claimed (and budgeted) before the Study began waiting; its submit
+            # may have happened without the ref being recorded, so it is reconciled, not left.
+            for run in [r for r in runs if r.status == RunStatus.QUEUED.value]:
+                await self._safely(run.id, self._start(study_id, token, run.id, implementation))
+        if starts:
+            # A QUEUED run was claimed but its submit may not have been recorded (a crash):
+            # submitting again is idempotent by run id, so it is reconciled first.
+            queued = [r for r in runs if r.status == RunStatus.QUEUED.value]
+            waiting = [r for r in runs if r.status == RunStatus.PLANNED.value]
+            room = MAX_ACTIVE - len(submitted)
+            for run in [*queued, *waiting]:
+                if room <= 0:
+                    break
+                if run.status == RunStatus.PLANNED.value and not await self._ready(run, runs):
+                    continue
+                outcome = await self._safely(
+                    run.id, self._start(study_id, token, run.id, implementation)
+                )
+                if outcome == "gate":
+                    break  # the Study now waits for approval or is blocked: start nothing else
+                if outcome == "started":
+                    room -= 1
+        await self._finish_tick(study_id, token, plan.id)
+
+    async def _runs(self, plan_id: UUID) -> list[Run]:
+        async with self.sessions() as session:
+            rows = await session.scalars(
+                select(Run).where(Run.plan_id == plan_id).order_by(Run.created_at, Run.seed)
+            )
+            return list(rows.all())
+
+    async def _safely(self, run_id: UUID, work: Awaitable[Any]) -> Any:
+        """Run one run's step; an infrastructure error is counted and retried, never fatal."""
+        try:
+            result = await work
+        except ComputeSpendCapError as error:
+            return await self._hard_stop(run_id, error.message)
+        except Exception as error:
+            if isinstance(error, LeaseLostError):
+                raise
+            log.warning(
+                "run_step_failed",
+                run_id=str(run_id),
+                error=type(error).__name__,
+                detail=str(error)[:300],
+            )
+            await self._count_error(run_id, f"{type(error).__name__}: {str(error)[:500]}")
+            return None
+        async with self.sessions.begin() as session:
+            row = await session.get(Run, run_id, with_for_update=True)
+            if row is not None and row.infra_errors:
+                row.infra_errors = 0
+        return result
+
+    async def _count_error(self, run_id: UUID, detail: str) -> None:
+        async with self.sessions.begin() as session:
+            row = await session.get(Run, run_id, with_for_update=True)
+            if row is None:
+                return
+            row.infra_errors += 1
+            give_up = row.infra_errors >= MAX_INFRA_ERRORS
+            ref = row.sandbox_ref
+        if give_up:
+            await self._end_run(
+                run_id,
+                RunStatus.FAILED,
+                FailureClass.INFRA,
+                f"{MAX_INFRA_ERRORS} infrastructure errors in a row; last: {detail}",
+            )
+            with contextlib.suppress(Exception):
+                if ref:
+                    await self.runtime.backend.cancel(ref)
+                    await self.runtime.backend.cleanup(ref)
+                else:
+                    await self.runtime.backend.cancel_run(str(run_id))
+
+    async def _hard_stop(self, run_id: UUID, reason: str) -> str:
+        """The stage's hard compute cap: the Study is blocked until a person raises it."""
+        async with self.sessions.begin() as session:
+            row = await session.get(Run, run_id)
+            study = await session.get(Study, row.study_id) if row and row.study_id else None
+            if study is None or StudyStatus(study.status) is not StudyStatus.EXECUTING:
+                return "gate"
+            items = [transition(study, StudyStatus.BLOCKED, reason=reason[:500])]
+            study.failure_reason = reason[:500]
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+        return "gate"
+
+    async def _ensure_runs(
+        self, study_id: UUID, token: UUID, plan: ExperimentPlan, implementation: Implementation
+    ) -> None:
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            existing = await session.scalar(
+                select(func.count()).select_from(Run).where(Run.plan_id == plan.id)
+            )
+            if existing:
+                return
+            revision_id = study.current_revision_id
+            for raw in plan.entries:
+                entry = PlanEntry.model_validate(raw)
+                comparable, reason = comparability(entry)
+                for seed in entry.seeds:
+                    session.add(
+                        Run(
+                            revision_id=revision_id,
+                            study_id=study.id,
+                            plan_id=plan.id,
+                            entry_key=entry.key,
+                            implementation_id=implementation.id,
+                            environment_id=implementation.environment_id,
+                            purpose=entry.purpose.value,
+                            status=RunStatus.PLANNED.value,
+                            seed=seed,
+                            fidelity=entry.fidelity.value,
+                            config=_run_config(entry, seed),
+                            config_diff=[d.model_dump(mode="json") for d in entry.config_diff],
+                            comparable=comparable,
+                            comparable_reason=reason,
+                            est_cost_usd=entry.est_cost_usd,
+                            manifest=None,
+                        )
+                    )
+
+    async def _ready(self, run: Run, runs: list[Run]) -> bool:
+        """An L3 run waits for its experiment's pilot; a failed pilot cancels it."""
+        if run.fidelity != Fidelity.L3.value or run.entry_key is None:
+            return True
+        experiment = run.entry_key.split(":", 1)[0]
+        pilots = [
+            r
+            for r in runs
+            if r.purpose == RunPurpose.PILOT.value
+            and r.entry_key
+            and r.entry_key.split(":", 1)[0] == experiment
+        ]
+        if not pilots:
+            return True
+        if all(p.status == RunStatus.DONE.value for p in pilots):
+            return True
+        if any(p.status in {RunStatus.FAILED.value, RunStatus.CANCELLED.value} for p in pilots):
+            async with self.sessions.begin() as session:
+                row = await session.get(Run, run.id, with_for_update=True)
+                if row is not None and row.status == RunStatus.PLANNED.value:
+                    row.status = RunStatus.CANCELLED.value
+                    row.failure_class = FailureClass.CANCELLED.value
+                    row.failure_detail = "its L1 pilot did not finish"
+        return False
+
+    async def _start(
+        self, study_id: UUID, token: UUID, run_id: UUID, implementation: Implementation
+    ) -> str:
+        """Claim (PLANNED -> QUEUED, under the lease), submit idempotently, then record RUNNING.
+
+        Returns "started", "skipped" or "gate" (the Study now waits or is blocked).
+        """
+        runtime = self.runtime
+        async with self.sessions() as session:
+            run = await session.get(Run, run_id)
+            if run is None or run.status not in {RunStatus.PLANNED.value, RunStatus.QUEUED.value}:
+                return "skipped"
+            entry_key = run.entry_key or ""
+            config = dict(run.config)
+            claimed = run.status == RunStatus.QUEUED.value
+        experiment = entry_key.split(":", 1)[0]
+        mounts, records = await runtime.datasets(_datasets_of(implementation, experiment))
+        env = await runtime.environment(_requirements(implementation))
+        if env.status != "built" or env.image is None:
+            await self._end_run(
+                run_id,
+                RunStatus.FAILED,
+                FailureClass.ENVIRONMENT,
+                env.refusal or "the environment could not be built",
+            )
+            return "skipped"
+        data_json = dataset_json(records)
+        for mount in mounts:  # where the trusted check reads the volume back after the run
+            data_json.setdefault(mount.name, {})["volume"] = mount.ref
+            data_json[mount.name]["fingerprint"] = mount.fingerprint
+        key = cache_key(
+            code_hash=implementation.content_hash,
+            image_digest=env.image_digest,
+            config=config,
+            datasets=data_json,
+            fidelity=run.fidelity or "",
+            fake=runtime.name.value == "fake",
+            entry_key=entry_key,
+        )
+        if not claimed:
+            bypass = run.cache_key == BYPASS_CACHE  # a one-click re-run
+            if not bypass and await self._reuse(study_id, run_id, key):
+                return "skipped"
+            ok, why, hard = await self._affordable(study_id, run)
+            if not ok:
+                if hard:
+                    await self._hard_stop(run_id, why)
+                else:
+                    await self._await_approval(study_id, token, why)
+                return "gate"
+            async with self.sessions.begin() as session:
+                await self.owned(session, study_id, token)  # the lease is still ours
+                row = await session.get(Run, run_id, with_for_update=True)
+                if row is None or row.status != RunStatus.PLANNED.value:
+                    return "skipped"
+                assert_run_transition(RunStatus.PLANNED, RunStatus.QUEUED)
+                row.status = RunStatus.QUEUED.value
+                row.cache_key = key
+        payload = await self.artifacts.get_bytes(implementation.object_key)
+        with tempfile.TemporaryDirectory(prefix="rdx-run-") as directory:
+            folder = Path(directory)
+            untar_flat(payload, folder)
+            entry = _entry_of(await self._plan_entries(run.plan_id), entry_key)
+            spec = RunSpec(
+                run_id=str(run_id),
+                image=env.image,
+                bundle_dir=folder,
+                run_config=json.dumps(config, sort_keys=True).encode(),
+                hardware=entry.hardware,
+                timeout_s=entry.timeout_s,
+                datasets=mounts,
+            )
+            submitted = await runtime.backend.submit(spec)  # idempotent by run id
+        async with self.sessions.begin() as session:
+            await self.owned(session, study_id, token)
+            row = await session.get(Run, run_id, with_for_update=True)
+            study = await session.get(Study, study_id)
+            if row is None or study is None or row.status != RunStatus.QUEUED.value:
+                return "skipped"
+            assert_run_transition(RunStatus.QUEUED, RunStatus.RUNNING)
+            row.status = RunStatus.RUNNING.value
+            row.cache_key = key
+            row.backend = runtime.name.value
+            row.sandbox_ref = submitted.ref
+            row.hardware = submitted.hardware
+            row.limits = submitted.limits
+            row.image_digest = submitted.image_digest or env.image_digest
+            row.dataset_checksums = data_json
+            row.started_at = row.started_at or datetime.now(UTC)
+            items = [
+                event(
+                    study,
+                    EventType.STUDY_RUN_STARTED,
+                    RunStartedPayload(
+                        run_id=row.id,
+                        entry_key=row.entry_key,
+                        fidelity=Fidelity(row.fidelity or "L0"),
+                        seed=row.seed or 0,
+                        backend=runtime.name,
+                    ).model_dump(mode="json"),
+                    AgentName.RUNNER,
+                )
+            ]
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+        return "started"
+
+    async def _plan_entries(self, plan_id: UUID | None) -> list[dict[str, Any]]:
+        async with self.sessions() as session:
+            plan = await session.get(ExperimentPlan, plan_id)
+            return list(plan.entries) if plan else []
+
+    async def _reuse(self, study_id: UUID, run_id: UUID, key: str) -> bool:
+        """Blueprint §9.6: an identical earlier run is reused and labelled as such."""
+        async with self.sessions.begin() as session:
+            study = await session.get(Study, study_id)
+            if study is None:
+                return False
+            # Only the same owner's earlier runs are reused (logs and outputs never cross
+            # accounts), and only runs whose data integrity was verified, or that used no data.
+            origin = await session.scalar(
+                select(Run)
+                .join(Study, Study.id == Run.study_id)
+                .where(
+                    Run.cache_key == key,
+                    Run.status == RunStatus.DONE.value,
+                    Run.reused_from_run_id.is_(None),
+                    Run.id != run_id,
+                    Study.owner_id == study.owner_id,
+                    Run.failure_detail.is_(None) | ~Run.failure_detail.contains(UNVERIFIED),
+                )
+                .order_by(Run.ended_at)
+                .limit(1)
+            )
+            row = await session.get(Run, run_id, with_for_update=True)
+            if origin is None or row is None:
+                return False
+            row.status = RunStatus.DONE.value
+            row.cache_key = key
+            row.reused_from_run_id = origin.id
+            for name in (
+                "backend",
+                "hardware",
+                "hardware_reported",
+                "limits",
+                "image_digest",
+                "dataset_checksums",
+                "wall_s",
+                "exit_code",
+                "log_object_key",
+                "log_bytes",
+                "log_truncated",
+                "metric_points",
+            ):
+                setattr(row, name, getattr(origin, name))
+            row.started_at = row.ended_at = datetime.now(UTC)
+            row.cost_usd, row.cost_basis = Decimal(0), CostBasis.REUSED.value
+            series = (
+                await session.scalars(select(MetricSeries).where(MetricSeries.run_id == origin.id))
+            ).all()
+            for item in series:
+                session.add(
+                    MetricSeries(
+                        run_id=row.id,
+                        name=item.name,
+                        split=item.split,
+                        steps=list(item.steps),
+                        values=list(item.values),
+                    )
+                )
+            items = [
+                event(
+                    study,
+                    EventType.STUDY_RUN_FINISHED,
+                    RunFinishedPayload(
+                        run_id=row.id,
+                        status=RunStatus.DONE,
+                        wall_s=origin.wall_s,
+                        cost_usd=Decimal(0),
+                        cost_basis=CostBasis.REUSED,
+                        reused_from_run_id=origin.id,
+                        ended_at=row.ended_at,
+                    ).model_dump(mode="json"),
+                    AgentName.RUNNER,
+                )
+            ]
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+        return True
+
+    async def _affordable(self, study_id: UUID, run: Run) -> tuple[bool, str, bool]:
+        """(ok, reason, hard). The study budget asks for approval; the stage cap is a hard stop."""
+        if not self.runtime.bills:
+            return True, "", False
+        estimate = Decimal(run.est_cost_usd or 0)
+        async with self.sessions() as session:
+            study = await session.get(Study, study_id)
+            # Runs in flight have not been charged yet: their estimates are reserved.
+            reserved = await session.scalar(
+                select(func.coalesce(func.sum(Run.est_cost_usd), 0)).where(
+                    Run.study_id == study_id,
+                    Run.status.in_([RunStatus.QUEUED.value, RunStatus.RUNNING.value]),
+                    Run.id != run.id,
+                )
+            )
+            stage = await session.scalar(
+                select(func.coalesce(func.sum(ComputeLedgerEntry.usd), 0)).where(
+                    ComputeLedgerEntry.provider == "modal",
+                    ComputeLedgerEntry.detail["stage"].astext == self.settings.compute_stage,
+                )
+            )
+        if Decimal(stage or 0) + estimate > self.settings.compute_stage_cap_usd:
+            return (
+                False,
+                (
+                    f"the next run (~${estimate:.2f}) would pass this stage's compute cap "
+                    f"(${self.settings.compute_stage_cap_usd:.2f}); a person must raise it"
+                ),
+                True,
+            )
+        committed = Decimal(study.spent_usd) + Decimal(reserved or 0) if study else Decimal(0)
+        if study is not None and committed + estimate > Decimal(study.budget_usd):
+            return (
+                False,
+                (
+                    f"the next run (~${estimate:.2f}) would pass the study budget "
+                    f"(${study.budget_usd:.2f})"
+                ),
+                False,
+            )
+        return True, "", False
+
+    async def _await_approval(self, study_id: UUID, token: UUID, reason: str) -> None:
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            if StudyStatus(study.status) is not StudyStatus.EXECUTING:
+                return
+            plan = await _current_plan(session, study)
+            if plan is not None:
+                plan.approval_state = ApprovalState.PENDING.value
+                plan.approval_reasons = [*plan.approval_reasons, {"kind": "reason", "text": reason}]
+            items = [
+                event(
+                    study,
+                    EventType.PLAN_APPROVAL_REQUESTED,
+                    {"reasons": [reason]},
+                    AgentName.ORCHESTRATOR,
+                ),
+                transition(study, StudyStatus.AWAITING_APPROVAL, reason=reason),
+            ]
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+
+    async def _poll(self, run_id: UUID, implementation: Implementation) -> None:
+        runtime = self.runtime
+        async with self.sessions() as session:
+            run = await session.get(Run, run_id)
+            if run is None or run.sandbox_ref is None:
+                return
+            ref, offset, kept, points = (
+                run.sandbox_ref,
+                run.output_offset,
+                run.log_bytes,
+                run.metric_points,
+            )
+            study_id = run.study_id
+        result = await runtime.backend.poll(ref, offset)
+        done = result.state is not SandboxState.RUNNING
+        data = result.output
+        if not done:  # parse complete lines only; the rest is read again next tick
+            cut = data.rfind(b"\n") + 1
+            data = data[:cut]
+        parser = TelemetryParser(
+            max_log_bytes=self.settings.sandbox_max_output_mb * 2**20,
+            log_bytes_kept=kept,
+            metrics_seen=points,
+        )
+        parsed = parser.feed(data, final=done)
+        log_key = f"runs/{run_id}/log/{offset:012d}.txt"
+        if parsed.log:
+            await self.artifacts.put_file(
+                log_key,
+                io.BytesIO(parsed.log),
+                content_type="text/plain",
+            )
+        async with self.sessions.begin() as session:
+            row = await session.get(Run, run_id, with_for_update=True)
+            study = await session.get(Study, study_id) if study_id else None
+            if row is None or study is None or row.output_offset != offset:
+                return  # another worker already took this output
+            row.output_offset = offset + len(data)
+            row.log_bytes = parser.log_bytes_kept
+            row.log_truncated = row.log_truncated or parser.log_truncated
+            row.metric_points = parser.metrics_seen
+            row.telemetry_rejected += parsed.rejected
+            if parsed.error is not None and row.failure_detail is None:
+                row.failure_detail = f"{parsed.error.type}: {parsed.error.message}"[:2000]
+            # What the sandbox says about itself: shown, labelled, never used for cost or timeouts.
+            if parsed.start is not None:
+                row.hardware_reported = {
+                    **row.hardware_reported,
+                    "reported_by_sandbox": True,
+                    **parsed.start.model_dump(mode="json"),
+                }
+            if parsed.end is not None:
+                row.hardware_reported = {
+                    **row.hardware_reported,
+                    "reported_by_sandbox": True,
+                    "harness_wall_s": parsed.end.wall_s,
+                }
+            await _append_metrics(session, run_id, parsed.metrics)
+            if parsed.log:
+                session.add(
+                    RunArtifact(
+                        run_id=run_id,
+                        kind="log",
+                        name=f"log-{offset:012d}.txt",
+                        object_key=log_key,
+                        sha256=hashlib.sha256(parsed.log).hexdigest(),
+                        bytes=len(parsed.log),
+                    )
+                )
+            items: list[EventIn] = []
+            if parsed.metrics:
+                points_out = [
+                    MetricPoint(
+                        name=m.name,
+                        split=m.split,
+                        step=m.step,
+                        value=m.value,
+                        nonfinite=m.nonfinite,
+                    )
+                    for m in parsed.metrics[-MAX_EVENT_POINTS:]
+                ]
+                items.append(
+                    event(
+                        study,
+                        EventType.STUDY_RUN_METRIC,
+                        RunMetricsPayload(run_id=run_id, points=points_out).model_dump(mode="json"),
+                        AgentName.RUNNER,
+                    )
+                )
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+        if done:
+            await self._collect(run_id, result, parsed, implementation)
+
+    async def _collect(
+        self, run_id: UUID, result: Any, parsed: Any, implementation: Implementation
+    ) -> None:
+        """Collect, verify the data, record the end, and only then clean the sandbox up."""
+        runtime = self.runtime
+        async with self.sessions() as session:
+            run = await session.get(Run, run_id)
+            if run is None or run.sandbox_ref is None:
+                return
+            ref = run.sandbox_ref
+            mounts = _mounts_of(run)
+            earlier_error = run.failure_detail
+        collected = await runtime.backend.collect(ref)
+        unchanged = await runtime.unchanged(mounts)
+        artifacts = []
+        for item in collected.files:
+            key = f"runs/{run_id}/artifacts/{item.sha256}"
+            await self.artifacts.put_file(
+                key, io.BytesIO(item.data), content_type="application/octet-stream"
+            )
+            artifacts.append((item, key))
+        exit_info = result.exit
+        lost = result.state is SandboxState.LOST
+        errored = parsed.error is not None or earlier_error is not None
+        # Time and timeouts come from the backend's trusted clock only: the run's own end
+        # record is telemetry the experiment code can forge, so it never lowers cost.
+        ok = (
+            not lost
+            and exit_info is not None
+            and exit_info.code == 0
+            and not errored
+            and unchanged is not False
+        )
+        failure = None
+        detail = None
+        if not ok:
+            if unchanged is False:
+                failure, detail = FailureClass.INFRA, "a dataset volume changed during the run"
+            else:
+                failure = failure_of(
+                    exit_info.code if exit_info else None,
+                    oom=bool(exit_info and exit_info.oom_killed),
+                    timed_out=bool(exit_info and exit_info.timed_out),
+                    lost=lost,
+                )
+                detail = (
+                    f"{parsed.error.type}: {parsed.error.message}"[:2000]
+                    if parsed.error
+                    else earlier_error
+                )
+        await self._end_run(
+            run_id,
+            RunStatus.DONE if ok else RunStatus.FAILED,
+            failure,
+            detail,
+            exit_info=exit_info,
+            artifacts=artifacts,
+            artifacts_note=collected,
+            unchanged=unchanged,
+            used_data=bool(mounts),
+        )
+        await runtime.backend.cleanup(ref)  # idempotent; after the end is committed
+
+    async def _cancel_run(self, run_id: UUID, implementation: Implementation) -> None:
+        """The Study ended: stop the run if it started, settle its cost, and record it."""
+        async with self.sessions() as session:
+            run = await session.get(Run, run_id)
+            if run is None:
+                return
+            ref = run.sandbox_ref
+            queued = run.status == RunStatus.QUEUED.value
+        if ref:
+            await self.runtime.backend.cancel(ref)
+            result = await self.runtime.backend.poll(ref, 0)
+            await self._end_run(
+                run_id,
+                RunStatus.CANCELLED,
+                FailureClass.CANCELLED,
+                "the Study ended before this run finished",
+                exit_info=result.exit,
+            )
+            await self.runtime.backend.cleanup(ref)
+        else:
+            if queued:  # a submit may have happened before its ref was recorded
+                await self.runtime.backend.cancel_run(str(run_id))
+            await self._end_run(
+                run_id,
+                RunStatus.CANCELLED,
+                FailureClass.CANCELLED,
+                "the Study ended before this run started",
+            )
+
+    async def _end_run(
+        self,
+        run_id: UUID,
+        status: RunStatus,
+        failure: FailureClass | None,
+        detail: str | None,
+        *,
+        exit_info: Any = None,
+        artifacts: list[Any] | None = None,
+        artifacts_note: Any = None,
+        unchanged: bool | None = None,
+        used_data: bool = False,
+    ) -> None:
+        runtime = self.runtime
+        async with self.sessions.begin() as session:
+            row = await session.get(Run, run_id, with_for_update=True)
+            if row is None or RunStatus(row.status) in TERMINAL:
+                return
+            assert_run_transition(RunStatus(row.status), status)
+            study = await session.get(Study, row.study_id) if row.study_id else None
+            now = datetime.now(UTC)
+            row.status = status.value
+            row.failure_class = failure.value if failure else None
+            row.failure_detail = detail
+            row.ended_at = now
+            row.exit_code = exit_info.code if exit_info else None
+            wall = (
+                exit_info.wall_s
+                if exit_info and exit_info.wall_s
+                else ((now - row.started_at).total_seconds() if row.started_at else None)
+            )
+            limit = row.limits.get("timeout_s")
+            if wall is not None and isinstance(limit, int | float):
+                # A sandbox never runs past its timeout; a late poll must not bill the gap.
+                wall = min(wall, float(limit) + 60)
+            row.wall_s = wall
+            if used_data and unchanged is None and status is RunStatus.DONE:
+                row.failure_detail = ((row.failure_detail or "") + " | " + UNVERIFIED).strip(" |")
+                row.comparable = False
+                row.comparable_reason = f"{UNVERIFIED}: the dataset could not be re-checked"
+            if row.started_at and row.sandbox_ref:
+                from app.compute.planner import run_cost as cost_of
+                from app.contracts.execution import Hardware
+
+                hardware = Hardware(
+                    cpu=float(row.limits.get("cpus") or 2),
+                    memory_mb=int(row.limits.get("memory_mb") or 4096),
+                    gpu=row.hardware.get("gpu"),
+                )
+                row.cost_usd = cost_of(wall or 0, hardware, bills=runtime.bills)
+                row.cost_basis = (
+                    CostBasis.ESTIMATED_FROM_RATES if runtime.bills else CostBasis.NONE
+                ).value
+                session.add(
+                    ComputeLedgerEntry(
+                        study_id=row.study_id,
+                        run_id=row.id,
+                        provider=row.backend or runtime.name.value,
+                        usd=row.cost_usd,
+                        basis=row.cost_basis,
+                        detail={
+                            "stage": self.settings.compute_stage,
+                            "wall_s": wall,
+                            "hardware": row.hardware,
+                            "rates": "blueprint §10.2 (2026-11)",
+                        },
+                    )
+                )
+                if study is not None:
+                    study.spent_usd = Decimal(study.spent_usd) + Decimal(row.cost_usd)
+            if artifacts_note is not None:
+                row.artifacts_truncated = bool(artifacts_note.truncated)
+                if artifacts_note.skipped:
+                    row.failure_detail = (
+                        (row.failure_detail or "")
+                        + " | artifacts skipped: "
+                        + "; ".join(artifacts_note.skipped)[:1500]
+                    ).strip(" |")
+            if unchanged is not None:
+                row.dataset_checksums = {**row.dataset_checksums, "_unchanged_after_run": unchanged}
+            for item, key in artifacts or []:
+                session.add(
+                    RunArtifact(
+                        run_id=row.id,
+                        name=item.name,
+                        object_key=key,
+                        sha256=item.sha256,
+                        bytes=len(item.data),
+                    )
+                )
+            if row.log_bytes:
+                row.log_object_key = f"runs/{run_id}/log/"
+            if status is RunStatus.DONE and row.purpose == RunPurpose.PILOT.value and wall:
+                await _correct_estimates(session, row, wall, bills=runtime.bills)
+            items = []
+            if study is not None:
+                items.append(
+                    event(
+                        study,
+                        EventType.STUDY_RUN_FINISHED,
+                        RunFinishedPayload(
+                            run_id=row.id,
+                            status=status,
+                            failure_class=failure,
+                            wall_s=wall,
+                            cost_usd=Decimal(row.cost_usd),
+                            cost_basis=CostBasis(row.cost_basis),
+                            ended_at=now,
+                        ).model_dump(mode="json"),
+                        AgentName.RUNNER,
+                    )
+                )
+                events = await self.publish(session, items)
+            else:
+                events = []
+        await self.events.publish_committed(events)
+
+    async def _finish_tick(self, study_id: UUID, token: UUID, plan_id: UUID | None) -> None:
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            statuses = (
+                (await session.scalars(select(Run.status).where(Run.plan_id == plan_id))).all()
+                if plan_id is not None
+                else []
+            )
+            complete = bool(statuses) and all(RunStatus(s) in TERMINAL for s in statuses)
+            active = any(s in ACTIVE_STATUSES for s in statuses)
+            status = StudyStatus(study.status)
+            if status is StudyStatus.EXECUTING:
+                study.execution_complete = complete
+            study.next_step_at = (
+                datetime.now(UTC) + timedelta(seconds=POLL_SECONDS)
+                if (status is StudyStatus.EXECUTING and not complete) or active
+                else None
+            )
+            _release(study, study.failure_reason if status is not StudyStatus.EXECUTING else None)
+            items = []
+            if complete and status is StudyStatus.EXECUTING:
+                items.append(
+                    event(
+                        study,
+                        EventType.LEDGER_UPDATED,
+                        {"execution_complete": True, "notice": NOTICE},
+                        AgentName.ORCHESTRATOR,
+                    )
+                )
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+
+
+# ---------------------------------------------------------------- planning and approval
+def bills(settings: Settings) -> bool:
+    """Only Modal costs money; local Docker and the fake backend cost nothing."""
+    return settings.resolved_compute_backend is ComputeBackendName.MODAL
+
+
+def replan(planning: dict[str, Any], overrides: dict[str, Any], settings: Settings) -> Any:
+    policy = PlanPolicy(
+        approval_usd=settings.compute_approval_usd,
+        approval_gpu_min=settings.compute_approval_gpu_min,
+        study_budget_usd=settings.compute_study_budget_usd,
+        backend_bills=bills(settings),
+        simulate_probe=dict(planning.get("simulate_probe") or {}),
+        overrides=overrides,
+    )
+    return plan_experiments(
+        experiments=ExperimentsFile.model_validate(planning["experiments"]),
+        parameters=[_parameter_from(p) for p in planning["parameters"]],
+        compute_class=ComputeClass(planning["compute_class"]),
+        target_ids={ref: UUID(tid) for ref, tid in planning["target_ids"].items()},
+        policy=policy,
+    )
+
+
+async def decide_plan(
+    session: AsyncSession,
+    events: EventStore,
+    settings: Settings,
+    *,
+    owner_id: UUID,
+    study_id: UUID,
+    approve: bool,
+    overrides: dict[str, Any] | None = None,
+) -> ExperimentPlan:
+    """The owner approves (overrides become USER_CONFIRMED) or denies the waiting plan."""
+    study = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
+    if study is None or study.owner_id != owner_id or study.is_fake:
+        raise NotFoundError("study not found")
+    if StudyStatus(study.status) is not StudyStatus.AWAITING_APPROVAL:
+        raise ConflictError("this Study is not waiting for plan approval")
+    row = await _current_plan(session, study)
+    if row is None or row.approval_state != ApprovalState.PENDING.value:
+        raise ConflictError("there is no plan waiting for approval")
+    started = await session.scalar(
+        select(func.count()).select_from(Run).where(Run.plan_id == row.id)
+    )
+    if approve and overrides and started:
+        raise ConflictError("overrides can be set only before the plan's runs start")
+    if approve and started:
+        # A gate reached during execution: approving accepts the estimated cost of what is left.
+        remaining = await session.scalar(
+            select(func.coalesce(func.sum(Run.est_cost_usd), 0)).where(
+                Run.plan_id == row.id,
+                Run.status.in_(
+                    [RunStatus.PLANNED.value, RunStatus.QUEUED.value, RunStatus.RUNNING.value]
+                ),
+            )
+        )
+        needed = Decimal(study.spent_usd) + Decimal(remaining or 0)
+        if needed > Decimal(study.budget_usd):
+            row.approval_reasons = [
+                *row.approval_reasons,
+                {"kind": "budget", "from": str(study.budget_usd), "to": str(needed)},
+            ]
+            study.budget_usd = needed
+    if approve and overrides:
+        implementation = await _current_implementation(session, study)
+        known = {p["path"] for p in implementation.experiments["parameters"]}
+        unknown = set(overrides) - known
+        if unknown:
+            raise AppError(f"unknown parameters: {sorted(unknown)}")
+        plan = replan(implementation.experiments, overrides, settings)
+        row.entries = [e.model_dump(mode="json") for e in plan.entries.entries]
+        row.not_run = [n.model_dump(mode="json") for n in plan.entries.not_run]
+        row.est_cost_usd = plan.est_cost_usd
+        kept = [r for r in row.approval_reasons if r.get("kind") not in {"choice", "needed"}]
+        row.approval_reasons = (
+            kept
+            + [{"kind": "choice", **c} for c in plan.implementation_choices]
+            + [{"kind": "needed", "path": path} for path in plan.needed_values]
+        )
+    row.approval_state = (ApprovalState.APPROVED if approve else ApprovalState.DENIED).value
+    row.approved_by, row.decided_at = owner_id, datetime.now(UTC)
+    record_audit(
+        session,
+        action="plan.approved" if approve else "plan.denied",
+        user_id=owner_id,
+        target=str(row.id),
+        data={
+            "study": str(study.id),
+            "overrides": overrides or {},
+            "est_cost_usd": str(row.est_cost_usd),
+            "budget_usd": str(study.budget_usd),
+        },
+    )
+    items = [
+        event(
+            study,
+            EventType.PLAN_DECIDED,
+            {"plan_id": str(row.id), "approved": approve, "overrides": sorted(overrides or {})},
+            AgentName.ORCHESTRATOR,
+        )
+    ]
+    if approve:
+        items.append(transition(study, StudyStatus.EXECUTING))
+        study.next_step_at = None
+    else:
+        reason = "the plan was denied by its owner"
+        items.append(transition(study, StudyStatus.BLOCKED, reason=reason))
+        study.failure_reason = reason
+    stored = [await events.append_in_session(session, item) for item in items]
+    await session.commit()
+    await events.publish_committed(stored)
+    await session.refresh(row)
+    return row
+
+
+# ---------------------------------------------------------------- module helpers
+def _release(study: Study, reason: str | None) -> None:
+    study.failure_reason = reason
+    study.lease_expires_at = None
+    study.lease_token = None
+
+
+def _parameter_json(p: ResolvedParameter) -> dict[str, Any]:
+    return {
+        "name": p.name,
+        "path": p.path,
+        "value": p.value,
+        "label": p.label.value,
+        "source": p.source,
+        "alternatives": list(p.alternatives),
+        "config_field": p.config_field,
+        "required": p.required,
+        "inferable": p.inferable,
+        "choices": list(p.choices),
+    }
+
+
+def _parameter_from(data: dict[str, Any]) -> ResolvedParameter:
+    return ResolvedParameter(
+        data["name"],
+        data["path"],
+        data["value"],
+        ProvenanceLabel(data["label"]),
+        data["source"],
+        tuple(data["alternatives"]),
+        config_field=data["config_field"],
+        required=data["required"],
+        inferable=data["inferable"],
+        choices=tuple(data.get("choices", [])),
+    )
+
+
+def _plan_payload(row: ExperimentPlan, plan: Any) -> dict[str, Any]:
+    return PlanCreatedPayload(
+        plan_id=row.id,
+        entries=len(plan.entries.entries),
+        runs=plan.runs,
+        est_cost_usd=plan.est_cost_usd,
+        approval_state=ApprovalState(row.approval_state),
+        approval_reasons=list(plan.approval_reasons),
+    ).model_dump(mode="json")
+
+
+def _run_config(entry: PlanEntry, seed: int) -> dict[str, Any]:
+    return {
+        "params": entry.params,
+        "seed": seed,
+        "fidelity": entry.fidelity.value,
+        "device": "cuda" if entry.hardware.gpu else "cpu",
+        "time_budget_s": float(entry.timeout_s),
+    }
+
+
+def _datasets_of(implementation: Implementation, experiment: str) -> list[str]:
+    experiments = implementation.experiments.get("experiments", {}).get("experiments", [])
+    match: dict[str, Any] = next((e for e in experiments if e.get("key") == experiment), {})
+    return [str(name) for name in match.get("datasets", [])]
+
+
+def _requirements(implementation: Implementation) -> list[str]:
+    return [str(line) for line in (implementation.generator.get("requirements") or [])]
+
+
+def _mounts_of(run: Run) -> tuple[DatasetMount, ...]:
+    return tuple(
+        DatasetMount(name=name, ref=info["volume"], fingerprint=info["fingerprint"])
+        for name, info in (run.dataset_checksums or {}).items()
+        if isinstance(info, dict) and info.get("volume") and info.get("fingerprint")
+    )
+
+
+async def _append_metrics(session: AsyncSession, run_id: UUID, metrics: list[Any]) -> None:
+    grouped: dict[tuple[str, str], tuple[list[float], list[float]]] = {}
+    for m in metrics:
+        steps, values = grouped.setdefault((m.name, m.split), ([], []))
+        steps.append(float(m.step))
+        values.append(_float(m.value, m.nonfinite))
+    for (name, split), (steps, values) in grouped.items():
+        statement = insert(MetricSeries).values(
+            run_id=run_id, name=name, split=split, steps=steps, values=values
+        )
+        await session.execute(
+            statement.on_conflict_do_update(
+                index_elements=["run_id", "name", "split"],
+                set_={
+                    "steps": MetricSeries.steps + statement.excluded.steps,
+                    "values": MetricSeries.values + statement.excluded["values"],
+                },
+            )
+        )
+
+
+async def _correct_estimates(
+    session: AsyncSession, pilot: Run, wall_s: float, *, bills: bool
+) -> None:
+    """Blueprint §10.4: the L1 pilot corrects the formula estimate of its experiment's L3 runs,
+    on the hardware those runs are planned for."""
+    experiment = (pilot.entry_key or "").split(":", 1)[0]
+    plan = await session.get(ExperimentPlan, pilot.plan_id)
+    entries = list(plan.entries) if plan else []
+    full = wall_s / PILOT_FRACTION
+    rows = (
+        await session.scalars(
+            select(Run).where(Run.plan_id == pilot.plan_id, Run.status == RunStatus.PLANNED.value)
+        )
+    ).all()
+    for row in rows:
+        if (row.entry_key or "").split(":", 1)[0] == experiment and row.fidelity == "L3":
+            entry = _entry_of(entries, row.entry_key or "")
+            row.est_cost_usd = run_cost(full, entry.hardware, bills=bills)
+
+
+def _entry_of(entries: list[dict[str, Any]], key: str) -> PlanEntry:
+    for raw in entries:
+        if raw.get("key") == key:
+            return PlanEntry.model_validate(raw)
+    raise AppError(f"the plan has no entry {key!r}")
+
+
+async def _current_plan(session: AsyncSession, study: Study) -> ExperimentPlan | None:
+    if study.current_revision_id is None:
+        return None
+    plan: ExperimentPlan | None = await session.scalar(
+        select(ExperimentPlan)
+        .where(ExperimentPlan.revision_id == study.current_revision_id)
+        .order_by(ExperimentPlan.created_at.desc())
+        .limit(1)
+    )
+    return plan
+
+
+async def _current_implementation(session: AsyncSession, study: Study) -> Implementation:
+    revision = await session.get(Revision, study.current_revision_id)
+    implementation = (
+        await session.get(Implementation, revision.implementation_id)
+        if revision and revision.implementation_id
+        else None
+    )
+    if implementation is None:
+        raise AppError("the Study has no implementation")
+    return implementation

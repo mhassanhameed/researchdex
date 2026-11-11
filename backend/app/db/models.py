@@ -52,8 +52,21 @@ USER_ROLES: Final = ("user", "admin")
 # Blueprint §9.2 run lifecycle, plus the two ways a run can end early.
 RUN_STATUSES: Final = (
     "PLANNED", "AWAITING_APPROVAL", "QUEUED", "PREPARING", "RUNNING", "COLLECTING", "DONE",
-    "FAILED", "CANCELLED",
+    "PAUSED", "FAILED", "CANCELLED",
 )  # fmt: skip
+RUN_PURPOSES: Final = ("reproduce", "simulate", "validate", "sweep", "smoke", "pilot")
+FIDELITIES: Final = ("L0", "L1", "L2", "L3")
+# How a run failed (blueprint §13); decides retries and what the UI says.
+FAILURE_CLASSES: Final = (
+    "oom", "timeout", "crash", "telemetry_invalid", "environment", "infra", "preempted",
+    "cancelled", "config_invalid", "bundle_invalid",
+)  # fmt: skip
+COMPUTE_BACKENDS: Final = ("fake", "docker", "modal")
+ENVIRONMENT_STATUSES: Final = ("resolved", "needs_approval", "built", "failed")
+L0_STATUSES: Final = ("pending", "passed", "failed")
+APPROVAL_STATES: Final = ("not_needed", "pending", "approved", "denied")
+# "estimated_from_rates": requested resources x wall time x dated published rates (Modal).
+COST_BASES: Final = ("none", "estimated_from_rates", "reused")
 # The allowed transitions between these live in app/studies/states.py (Stage 1, Slice 4).
 STUDY_STATUSES: Final = (
     "CREATED", "INGESTING", "EXTRACTING", "PLANNING", "GENERATING", "EXECUTING", "COMPARING",
@@ -226,6 +239,11 @@ class Study(Base):
     status: Mapped[str] = mapped_column(Text, server_default=sql_text("'CREATED'"))
     profile: Mapped[dict[str, Any] | None] = mapped_column()
     budget_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("2"))
+    # Stage 3: the scope the user approved for runs (part of the Coder's recorded opening), the
+    # declared probe point for simulator checks, and whether every planned run has finished.
+    run_scope: Mapped[str | None] = mapped_column(Text)
+    simulate_probe: Mapped[dict[str, Any] | None] = mapped_column()
+    execution_complete: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     spent_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
     # use_alter: studies and revisions reference each other.
     current_revision_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -272,6 +290,16 @@ class Revision(Base):
     status: Mapped[str] = mapped_column(Text, server_default=sql_text("'in_progress'"))
     classification: Mapped[str | None] = mapped_column(Text)
     reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    # What this revision runs (§15.2). Set by PLANNING and GENERATING.
+    spec_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("method_specs.id", ondelete="SET NULL")
+    )
+    parameter_set_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("parameter_sets.id", ondelete="SET NULL")
+    )
+    implementation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("implementations.id", ondelete="SET NULL", use_alter=True)
+    )
     created_at: Mapped[datetime] = created_at()
 
 
@@ -414,25 +442,224 @@ class Target(Base):
     created_at: Mapped[datetime] = created_at()
 
 
-# --------------------------------------------------------------------------- runs
-class Run(Base):
-    """One execution for a Revision. Minimal subset of §15.2; later stages add the rest."""
+# --------------------------------------------------------------------------- execution
+class Environment(Base):
+    """A resolved, wheels-only package set on a base image (blueprint §9.5). Content-addressed."""
 
-    __tablename__ = "runs"
+    __tablename__ = "environments"
+    __table_args__ = (CheckConstraint(one_of("status", ENVIRONMENT_STATUSES), name="status"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    lock_hash: Mapped[str] = mapped_column(Text, unique=True)
+    base_image: Mapped[str] = mapped_column(Text)
+    image_ref: Mapped[str | None] = mapped_column(Text)
+    image_digest: Mapped[str | None] = mapped_column(Text)
+    requirements: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    # `uv pip freeze` output as [{name, version}], recorded by trusted code at build time.
+    packages: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    # Requirements outside the base lock and allowlist: [{name, version, source, reason}].
+    needs_approval: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    status: Mapped[str] = mapped_column(Text)
+    resolver_output: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+
+
+class Implementation(Base):
+    """A generated (or adapted) experiment bundle, stored in the artifact store."""
+
+    __tablename__ = "implementations"
     __table_args__ = (
-        CheckConstraint(one_of("status", RUN_STATUSES), name="status"),
-        Index("ix_runs_revision_id", "revision_id"),
+        CheckConstraint(one_of("l0_status", L0_STATUSES), name="l0_status"),
+        CheckConstraint("origin IN ('generated', 'repository')", name="origin"),
+        Index("ix_implementations_study_id", "study_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    study_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"))
+    content_hash: Mapped[str] = mapped_column(Text)
+    object_key: Mapped[str] = mapped_column(Text)
+    environment_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("environments.id", ondelete="SET NULL")
+    )
+    origin: Mapped[str] = mapped_column(Text, server_default=sql_text("'generated'"))
+    # Model, recording hash, turns, cost: how it was produced.
+    generator: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    files: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    config_schema: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    l0_status: Mapped[str] = mapped_column(Text, server_default=sql_text("'pending'"))
+    experiments: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    repair_rounds: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+
+
+class ExperimentPlan(Base):
+    """Runs x fidelity x seeds with estimated cost, and its approval (blueprint §8 Planner)."""
+
+    __tablename__ = "experiment_plans"
+    __table_args__ = (
+        CheckConstraint(one_of("approval_state", APPROVAL_STATES), name="approval_state"),
+        Index("ix_experiment_plans_revision_id", "revision_id"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     revision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("revisions.id", ondelete="CASCADE"))
+    entries: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    # Experiments or targets left out, each with its reason.
+    not_run: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    est_cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
+    approval_state: Mapped[str] = mapped_column(Text, server_default=sql_text("'not_needed'"))
+    approval_reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at()
+
+
+class Run(Base):
+    """One execution (blueprint §9.4). Every field of the run record lives here."""
+
+    __tablename__ = "runs"
+    __table_args__ = (
+        CheckConstraint(one_of("status", RUN_STATUSES), name="status"),
+        CheckConstraint(one_of("purpose", RUN_PURPOSES), name="purpose"),
+        CheckConstraint(f"fidelity IS NULL OR {one_of('fidelity', FIDELITIES)}", name="fidelity"),
+        CheckConstraint(
+            f"failure_class IS NULL OR {one_of('failure_class', FAILURE_CLASSES)}",
+            name="failure_class",
+        ),
+        CheckConstraint(
+            f"backend IS NULL OR {one_of('backend', COMPUTE_BACKENDS)}", name="backend"
+        ),
+        CheckConstraint(one_of("cost_basis", COST_BASES), name="cost_basis"),
+        Index("ix_runs_revision_id", "revision_id"),
+        Index("ix_runs_cache_key", "cache_key"),
+        Index("ix_runs_plan_id", "plan_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    revision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("revisions.id", ondelete="CASCADE"))
+    study_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("studies.id", ondelete="CASCADE"), index=True
+    )
+    plan_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("experiment_plans.id", ondelete="CASCADE")
+    )
+    entry_key: Mapped[str | None] = mapped_column(Text)  # the plan entry this run executes
+    implementation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("implementations.id", ondelete="SET NULL")
+    )
+    environment_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("environments.id", ondelete="SET NULL")
+    )
+    purpose: Mapped[str] = mapped_column(Text, server_default=sql_text("'reproduce'"))
     status: Mapped[str] = mapped_column(Text, server_default=sql_text("'PLANNED'"))
+    # Identity and lineage (§9.4, §9.6).
+    cache_key: Mapped[str | None] = mapped_column(Text)
+    reused_from_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("runs.id", ondelete="SET NULL")
+    )
+    # Configuration.
     seed: Mapped[int | None] = mapped_column(BigInteger)
     fidelity: Mapped[str | None] = mapped_column(Text)
     config: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    config_diff: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    manifest: Mapped[dict[str, Any] | None] = mapped_column()
+    comparable: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    comparable_reason: Mapped[str | None] = mapped_column(Text)
+    # Execution: hardware from the trusted side; anything the sandbox said, kept apart.
+    backend: Mapped[str | None] = mapped_column(Text)
+    hardware: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    hardware_reported: Mapped[dict[str, Any]] = mapped_column(
+        server_default=sql_text("'{}'::jsonb")
+    )
+    limits: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    image_digest: Mapped[str | None] = mapped_column(Text)
+    dataset_checksums: Mapped[dict[str, Any]] = mapped_column(
+        server_default=sql_text("'{}'::jsonb")
+    )
+    sandbox_ref: Mapped[str | None] = mapped_column(Text)
+    failure_class: Mapped[str | None] = mapped_column(Text)
+    failure_detail: Mapped[str | None] = mapped_column(Text)
+    exit_code: Mapped[int | None] = mapped_column(Integer)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    wall_s: Mapped[float | None] = mapped_column(Float)
+    est_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
+    cost_basis: Mapped[str] = mapped_column(Text, server_default=sql_text("'none'"))
+    # Outputs: logs in object storage (size-capped), the stdout position already parsed.
+    log_object_key: Mapped[str | None] = mapped_column(Text)
+    log_bytes: Mapped[int] = mapped_column(BigInteger, server_default=sql_text("0"))
+    log_truncated: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    output_offset: Mapped[int] = mapped_column(BigInteger, server_default=sql_text("0"))
+    metric_points: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    # Consecutive infrastructure errors while handling this run; at the limit only it fails.
+    infra_errors: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    telemetry_rejected: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    artifacts_truncated: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    # Polling (a run is never awaited inside a worker, §9.1).
+    next_poll_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_token: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = created_at()
+
+
+class MetricSeries(Base):
+    """One metric of one run on one split, as parallel float arrays."""
+
+    __tablename__ = "metric_series"
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    split: Mapped[str] = mapped_column(Text, primary_key=True)
+    steps: Mapped[list[float]] = mapped_column(
+        ARRAY(DOUBLE_PRECISION), server_default=sql_text("'{}'")
+    )
+    # NaN and infinities are stored as such: they are evidence (divergence), not noise.
+    values: Mapped[list[float]] = mapped_column(
+        ARRAY(DOUBLE_PRECISION), server_default=sql_text("'{}'")
+    )
+
+
+class RunArtifact(Base):
+    """A file a run produced, copied out of /work by the trusted collector."""
+
+    __tablename__ = "artifacts"
+    __table_args__ = (Index("ix_artifacts_run_id", "run_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text, server_default=sql_text("'file'"))
+    name: Mapped[str] = mapped_column(Text)
+    object_key: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(Text)
+    bytes: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = created_at()
+
+
+class ComputeLedgerEntry(Base):
+    """Money spent on compute, one row per run (blueprint §10.4)."""
+
+    __tablename__ = "compute_ledger"
+    __table_args__ = (
+        CheckConstraint(one_of("provider", COMPUTE_BACKENDS), name="provider"),
+        Index("ix_compute_ledger_study_id", "study_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    study_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("studies.id", ondelete="SET NULL")
+    )
+    run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    provider: Mapped[str] = mapped_column(Text)
+    usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    basis: Mapped[str] = mapped_column(Text)
+    detail: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    at: Mapped[datetime] = created_at()
 
 
 # --------------------------------------------------------------------------- events

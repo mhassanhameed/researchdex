@@ -121,6 +121,57 @@ jobs:
           path: backend/coverage.xml
           if-no-files-found: ignore
 
+  harness:
+    name: rdx-harness (lint, types, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.12
+      - run: make harness-check
+
+  sandbox:
+    name: Sandbox security suite (real containers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Postgres and Redis for the end-to-end pipeline test on real containers.
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.0-pg16
+        env:
+          POSTGRES_USER: researchdex
+          POSTGRES_PASSWORD: researchdex
+          POSTGRES_DB: researchdex
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U researchdex -d researchdex"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+asyncpg://researchdex:researchdex@localhost:5432/researchdex
+      REDIS_URL: redis://localhost:6379/0
+      TEST_DATABASE_URL: postgresql+asyncpg://researchdex:researchdex@localhost:5432/researchdex_test
+      TEST_REDIS_URL: redis://localhost:6379/15
+      RDX_REQUIRE_INTEGRATION: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv python install 3.12 && uv --directory backend sync --frozen
+      - name: Build the sandbox image from the committed lock (wheels only, hashed)
+        run: make images
+      - name: Blueprint 11.3 against LocalDockerBackend
+        run: make test-sandbox
+
   frontend:
     name: Frontend (types, lint, tests, API types)
     runs-on: ubuntu-latest

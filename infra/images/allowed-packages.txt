@@ -1,0 +1,14 @@
+# Packages the Coder may request beyond the base lock (Stage 3 decision 10). One name per line,
+# PEP 503 normalised. Anything else stops with NEEDS_APPROVAL, even when a wheel exists.
+# Add a name only after checking it on PyPI (owner, history, download count).
+matplotlib
+# matplotlib's own dependencies (checked 2026-11-11), so its resolved lock is fully reviewed:
+contourpy
+cycler
+fonttools
+kiwisolver
+pillow
+pyparsing
+packaging
+python-dateutil
+six

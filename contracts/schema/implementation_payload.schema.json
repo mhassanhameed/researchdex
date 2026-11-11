@@ -1,0 +1,54 @@
+{
+  "$id": "https://researchdex.dev/contracts/0.12.0/implementation_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "detail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Detail"
+    },
+    "implementation_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Implementation Id"
+    },
+    "l0_status": {
+      "enum": [
+        "pending",
+        "passed",
+        "failed"
+      ],
+      "title": "L0 Status",
+      "type": "string"
+    },
+    "round": {
+      "minimum": 0,
+      "title": "Round",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "implementation_id",
+    "round",
+    "l0_status",
+    "detail"
+  ],
+  "title": "ImplementationPayload",
+  "type": "object",
+  "x-schema-version": "0.12.0"
+}

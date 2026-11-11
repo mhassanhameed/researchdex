@@ -40,3 +40,21 @@ large native parser, and a worker holds database, S3 and API credentials.
 
 PyMuPDF is AGPL-3.0 or commercial. That is acceptable during development. **Decide before any
 public deployment** whether to comply with the AGPL, buy a licence, or replace the parser.
+
+## Update, Stage 3 (2026-11-11): the release gate is closed for sandboxed parsing
+
+- **Where parsing runs.** `app/compute/sandbox_parser.py` runs `parse.py` in the `rdx-parser`
+  image through the same hardened container path as experiments (ADR 0012): no network, read-only
+  root, uid 65534, no secrets, no host files, memory, pids and time limits, and the rlimits of
+  decision 3 inside the container as a second layer.
+  - The PDF goes in through a read-only volume; JSON comes out on capped stdout.
+  - Every failure is still a typed `PdfParseError`.
+- **`PDF_PARSER_BACKEND`.** It is `sandbox` by default everywhere except test and ci.
+  - `process` (the decision 3 child) is refused at startup outside local, test and ci.
+  - A deployed system with no compute backend refuses to parse rather than fall back.
+- **Tests.** The sandbox tier repeats the process runner's failure tests against the container,
+  and adds two the process runner could not pass: no network, and no host files or secrets.
+- **Still open before a public deployment:**
+  - The Modal path for parsing ships with the Modal backend (Stage 3 Slice 12).
+  - The compose stack's default credentials must be replaced (point 5 above).
+  - The PyMuPDF licence question is unchanged.

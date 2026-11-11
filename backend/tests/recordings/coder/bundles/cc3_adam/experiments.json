@@ -1,0 +1,12 @@
+{"experiments": [
+{"key":"mnist_adam","description":"L2 logistic regression on MNIST, Adam","params":{"dataset":"mnist","optimizer":"adam"},"datasets":["mnist"],"targets":["T4"],"metrics":["loss"],"implementation_choices":{"epsilon":1e-8},"probe":{"beta1":0.9,"beta2":0.999,"epochs":1,"learning_rate":0.001,"nesterov_momentum":0.9,"dropout_other":0.5,"l2_weight_decay":0.0001}},
+{"key":"mnist_nesterov","description":"L2 logistic regression on MNIST, SGD Nesterov","params":{"dataset":"mnist","optimizer":"nesterov"},"datasets":["mnist"],"targets":["T4"],"metrics":["loss"],"implementation_choices":{"epsilon":1e-8},"probe":{"beta1":0.9,"beta2":0.999,"epochs":1,"learning_rate":0.001,"nesterov_momentum":0.9,"dropout_other":0.5,"l2_weight_decay":0.0001}},
+{"key":"mnist_adagrad","description":"L2 logistic regression on MNIST, AdaGrad","params":{"dataset":"mnist","optimizer":"adagrad"},"datasets":["mnist"],"targets":["T4"],"metrics":["loss"],"implementation_choices":{"epsilon":1e-8},"probe":{"beta1":0.9,"beta2":0.999,"epochs":1,"learning_rate":0.001,"nesterov_momentum":0.9,"dropout_other":0.5,"l2_weight_decay":0.0001}},
+{"key":"imdb_adam","description":"Logistic regression on IMDB BoW with 50% input dropout, Adam","params":{"dataset":"imdb","optimizer":"adam"},"datasets":["imdb"],"targets":["T2"],"metrics":["loss"],"implementation_choices":{"epsilon":1e-8},"probe":{"beta1":0.9,"beta2":0.999,"epochs":1,"learning_rate":0.001,"nesterov_momentum":0.9,"dropout_other":0.5,"l2_weight_decay":0.0001}},
+{"key":"imdb_nesterov","description":"Logistic regression on IMDB BoW with 50% input dropout, SGD Nesterov","params":{"dataset":"imdb","optimizer":"nesterov"},"datasets":["imdb"],"targets":["T2"],"metrics":["loss"],"implementation_choices":{"epsilon":1e-8},"probe":{"beta1":0.9,"beta2":0.999,"epochs":1,"learning_rate":0.001,"nesterov_momentum":0.9,"dropout_other":0.5,"l2_weight_decay":0.0001}},
+{"key":"imdb_adagrad","description":"Logistic regression on IMDB BoW with 50% input dropout, AdaGrad","params":{"dataset":"imdb","optimizer":"adagrad"},"datasets":["imdb"],"targets":["T2"],"metrics":["loss"],"implementation_choices":{"epsilon":1e-8},"probe":{"beta1":0.9,"beta2":0.999,"epochs":1,"learning_rate":0.001,"nesterov_momentum":0.9,"dropout_other":0.5,"l2_weight_decay":0.0001}}
+],
+"not_run": [
+{"targets": ["T1"], "reason": "outside the approved scope (CNN on CIFAR-10)"},
+{"targets": ["T3"], "reason": "outside the approved scope (MLP on MNIST, SFO comparison)"}
+]}

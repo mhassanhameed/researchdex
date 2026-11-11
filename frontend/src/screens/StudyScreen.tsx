@@ -7,7 +7,17 @@ import { Timeline } from "@/components/Timeline";
 import { useLiveState } from "@/live/liveStore";
 import { latestStatus } from "@/live/timeline";
 import { useStudyStream } from "@/live/useStudyStream";
+import { ExecutionPanel } from "@/execution/ExecutionPanel";
 import { StudyUnderstanding } from "@/understanding/StudyUnderstanding";
+
+const EXECUTION_STATES = new Set([
+  "GENERATING",
+  "AWAITING_APPROVAL",
+  "EXECUTING",
+  "COMPARING",
+  "FAILED",
+  "BLOCKED",
+]);
 
 export function StudyScreen() {
   const { studyId } = useParams({ from: "/app/studies/$studyId" });
@@ -44,6 +54,9 @@ export function StudyScreen() {
           status={status}
           failureReason={study.failure_reason}
         />
+      )}
+      {study.is_fake || !EXECUTION_STATES.has(status) ? null : (
+        <ExecutionPanel studyId={studyId} events={live.events} />
       )}
       <div className="grid gap-3">
         <h2 className="text-sm font-semibold">Timeline</h2>

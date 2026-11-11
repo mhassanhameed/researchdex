@@ -1,5 +1,17 @@
 {
  "case": "cc5_fabricated",
+ "expected": {
+  "note": "Both Table 1 scalars are inflated by the same amount, so the ordering still holds; Partial, with the inflated targets named in the reasons. Figure 2 shows the true curves: an internal-consistency warning only.",
+  "reasons_must_name": [
+   "Table 1",
+   "test accuracy"
+  ],
+  "study_class": "partial",
+  "target_verdicts": {
+   "ordering 8 > 6 units": "confirmed",
+   "scalar test accuracy, each inflated width": "not_equivalent"
+  }
+ },
  "figures": [
   {
    "name": "Figure 1",
@@ -379,13 +391,29 @@
  "hidden": {
   "learning_rate": 0.0032
  },
- "inflated_by_points": 4.5,
- "max_seed_std_pp": 0.893,
+ "inflated_by_points": 5.0,
  "negative_control": "fabricated_result",
  "paper_class": "ml_training",
+ "power": {
+  "assumption": "per-seed final accuracy is normal with the generator's sample std",
+  "draws": 20000,
+  "level": 0.9,
+  "method": "monte_carlo_welch_t",
+  "n_seeds": 5,
+  "p_not_equivalent": {
+   "6": 0.9748,
+   "8": 0.9547,
+   "at_inflation": 5.0
+  },
+  "seed_std_pp": {
+   "6": 0.849,
+   "8": 0.893
+  },
+  "target_power": 0.95
+ },
  "reported_accuracy": {
-  "6": 95.98,
-  "8": 99.04
+  "6": 96.48,
+  "8": 99.54
  },
  "stated": {
   "batch_size": 64,

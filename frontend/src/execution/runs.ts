@@ -1,0 +1,81 @@
+import type { MetricSeries, Run } from "@/api/client";
+import type { components } from "@/api/schema";
+import type { StudyEvent } from "@/live/eventReducer";
+
+type RunMetrics = components["schemas"]["RunMetricsPayload"];
+
+/** Labels shown exactly as the backend defines them (frontend rules: honest copy). */
+export function runLabels(run: Run): string[] {
+  const labels: string[] = [];
+  if (run.purpose === "simulate") labels.push("simulator check, not a reproduction");
+  if (run.purpose === "pilot") labels.push("L1 pilot");
+  if (run.reused_from) labels.push(run.reused_from.label);
+  if (!run.comparable && run.purpose === "reproduce") labels.push("not comparable to the paper");
+  if (run.failure_class) labels.push(`failed: ${run.failure_class}`);
+  return labels;
+}
+
+export function usd(value: string | number | null | undefined): string {
+  const number = Number(value ?? 0);
+  return `$${number.toFixed(number !== 0 && number < 0.01 ? 4 : 2)}`;
+}
+
+/** Series from the run record plus live points not yet in it (keyed by name, split, step). */
+export function mergeSeries(
+  base: MetricSeries[],
+  events: StudyEvent[],
+  runId: string,
+): MetricSeries[] {
+  const byKey = new Map<string, MetricSeries>();
+  for (const series of base) {
+    byKey.set(`${series.name}|${series.split}`, {
+      ...series,
+      steps: [...series.steps],
+      values: [...series.values],
+    });
+  }
+  for (const event of events) {
+    if (event.type !== "run.metric") continue;
+    const payload = event.payload as unknown as RunMetrics;
+    if (payload.run_id !== runId) continue;
+    for (const point of payload.points) {
+      const key = `${point.name}|${point.split}`;
+      const series = byKey.get(key) ?? {
+        name: point.name,
+        split: point.split,
+        steps: [],
+        values: [],
+        nonfinite: 0,
+      };
+      const last = series.steps.at(-1);
+      if (last !== undefined && point.step <= last) continue;
+      series.steps.push(point.step);
+      series.values.push(point.value ?? null);
+      if (point.value === null || point.value === undefined) series.nonfinite += 1;
+      byKey.set(key, series);
+    }
+  }
+  return [...byKey.values()].sort((a, b) =>
+    `${a.name}|${a.split}`.localeCompare(`${b.name}|${b.split}`),
+  );
+}
+
+/** Group series by metric name, so each chart shows one metric with its splits. */
+export function byMetric(series: MetricSeries[]): [string, MetricSeries[]][] {
+  const groups = new Map<string, MetricSeries[]>();
+  for (const item of series) groups.set(item.name, [...(groups.get(item.name) ?? []), item]);
+  return [...groups.entries()];
+}
+
+/** Event types after which the execution view is out of date. */
+export const EXECUTION_EVENTS = new Set<string>([
+  "study.transitioned",
+  "implementation.generated",
+  "implementation.repair_round",
+  "plan.created",
+  "plan.approval_requested",
+  "plan.decided",
+  "run.started",
+  "run.finished",
+  "ledger.updated",
+]);

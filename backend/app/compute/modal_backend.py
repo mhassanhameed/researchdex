@@ -1,0 +1,751 @@
+"""ModalBackend: CPU and GPU sandboxes for real runs (blueprint §10, §11; Stage 3 Slice 12).
+
+Execute phase, every run:
+- `block_network=True`, no secrets, no network allowlists or exposed ports;
+- CPU, memory, timeout (and a GPU only when the plan asks for one) from the plan entry;
+- the program is the harness itself, under `env -i` with a fixed minimal environment, so its exit
+  code comes from Modal's control plane, never from anything the run prints;
+- the bundle and run config reach the sandbox only as copied image layers; no build step runs them
+  (decision 11, asserted on `image_steps`).
+
+Prepare phase (trusted): images from the committed hashed locks, wheels only; datasets uploaded by
+our adapters to a Modal Volume mounted read-only and re-checked after the run.
+
+Output survives a worker restart: a new handle reads stdout from the beginning, and the poll skips
+what was already parsed. A Modal sandbox's filesystem ends with its program, so artifacts are not
+collected on Modal in Stage 3 (none of the recorded bundles saves any); this is recorded on the run.
+
+Modal is used only when COMPUTE_BACKEND=modal is set explicitly (decision 13), and every sandbox
+creation first checks this stage's Modal spend against its cap. Credentials are read by the Modal
+SDK itself from its own config; this module never reads them.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hashlib
+import io
+import json
+import shlex
+import tarfile
+import tempfile
+import time
+import uuid
+from dataclasses import dataclass, field
+from decimal import ROUND_UP, Decimal
+from pathlib import Path
+from typing import Any, Final
+
+import modal
+from modal.types import FileEntryType
+
+from app.compute.backend import (
+    BUNDLE_SUBDIR,
+    RUN_CONFIG_NAME,
+    CollectResult,
+    DatasetMount,
+    ExitInfo,
+    PollResult,
+    RunSpec,
+    SandboxState,
+    SubmitResult,
+)
+from app.compute.data_service import DatasetRecord, canonical
+from app.compute.datasets import fetch, fingerprint
+from app.compute.environments import BASE_LOCK, lock_hash
+from app.compute.factory import ComputeSpendCapError, ComputeUnavailableError
+from app.compute.local_docker import SANDBOX_ENV
+from app.compute.parser_runner import ParserLimits, PdfParseError
+from app.compute.planner import CPU_CORE_HOUR_USD, GPU_HOUR_USD, RATES_DATE
+from app.contracts.execution import ComputeBackendName, Hardware
+from app.contracts.parsed import ParsedPaper
+from app.core.config import Settings
+from app.core.logging import get_logger
+
+log = get_logger(__name__)
+
+REPO: Final = Path(__file__).resolve().parents[3]
+IMAGES: Final = REPO / "infra" / "images"
+PYTHON_BASE: Final = (
+    "python:3.12-slim-bookworm"
+    "@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df"
+)
+APP_NAME: Final = "researchdex"
+HARNESS_WHEEL_DIR: Final = IMAGES / "base-cpu" / "dist"
+PARSER_SCRIPT: Final = REPO / "backend" / "app" / "ingest" / "parse.py"
+READ_CHUNK_S: Final = 2.0
+# The last read once the sandbox has exited: the stream should close at once; never wait forever.
+FINAL_READ_S: Final = 30.0
+# A run counts as timed out only if the worker itself saw it running this close to its limit.
+TIMEOUT_EVIDENCE_S: Final = 30.0
+COLLECT_NOTE: Final = (
+    "artifacts: not collected on Modal in Stage 3 (the sandbox filesystem ends with its program)"
+)
+
+
+class ModalSpendError(ComputeSpendCapError):
+    code = "modal_spend_cap"
+
+
+# ---------------------------------------------------------------- spend log (committed)
+class ModalSpendLog:
+    """Append-only record of every Modal sandbox, with cost estimated from dated rates.
+
+    A `start` line is written before the sandbox is created and an `end` line with its cost after
+    it is cleaned up, so wall time survives a worker restart. The cap check counts a sandbox that
+    has started but not ended at its worst case (its whole timeout).
+    """
+
+    def __init__(self, path: Path, *, stage: str) -> None:
+        self._path = path
+        self.stage = stage
+
+    def entries(self) -> list[dict[str, Any]]:
+        if not self._path.is_file():
+            return []
+        return [json.loads(line) for line in self._path.read_text().splitlines() if line]
+
+    def _write(self, entry: dict[str, Any]) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with self._path.open("a") as handle:
+            handle.write(json.dumps(entry, sort_keys=True) + "\n")
+
+    def stage_total(self, *, include_open: bool = True) -> Decimal:
+        mine = [e for e in self.entries() if e.get("stage") == self.stage]
+        ended = {_name(e) for e in mine if e["kind"] == "end"}
+        total = sum((Decimal(e["usd"]) for e in mine if e["kind"] == "end"), Decimal(0))
+        if include_open:
+            total += sum(
+                (
+                    Decimal(e["worst_usd"])
+                    for e in mine
+                    if e["kind"] == "start" and _name(e) not in ended
+                ),
+                Decimal(0),
+            )
+        return total
+
+    def start(self, *, name: str, purpose: str, hardware: Hardware, timeout_s: int) -> None:
+        """Written before the sandbox is created, so a crash can never hide one."""
+        if self._find("start", name=name) is not None:
+            return
+        self._write(
+            {
+                "kind": "start",
+                "at": time.time(),
+                "stage": self.stage,
+                "name": name,
+                "purpose": purpose,
+                "hardware": hardware.model_dump(mode="json"),
+                "timeout_s": timeout_s,
+                "worst_usd": str(modal_cost(timeout_s, hardware.cpu, hardware.gpu)),
+            }
+        )
+
+    def attach(self, *, name: str, ref: str) -> None:
+        if self._find("attach", name=name) is None:
+            self._write(
+                {"kind": "attach", "at": time.time(), "stage": self.stage, "name": name, "ref": ref}
+            )
+
+    def _find(self, kind: str, **match: str) -> dict[str, Any] | None:
+        for entry in self.entries():
+            fields = {**entry, "name": _name(entry)}
+            if entry["kind"] == kind and all(fields.get(k) == v for k, v in match.items()):
+                return entry
+        return None
+
+    def name_of(self, ref: str) -> str | None:
+        attached = self._find("attach", ref=ref)
+        return str(attached["name"]) if attached else None
+
+    def started(self, ref: str) -> dict[str, Any] | None:
+        name = self.name_of(ref)
+        return self._find("start", name=name) if name else None
+
+    def end(self, ref: str) -> Decimal:
+        """Record the cost of a sandbox once, capped at its timeout; later calls change nothing."""
+        name = self.name_of(ref)
+        if name is None or self._find("end", name=name) is not None:
+            return Decimal(0)
+        start = self._find("start", name=name)
+        if start is None:
+            return Decimal(0)
+        wall = max(0.0, time.time() - float(start["at"]))
+        hardware = Hardware.model_validate(start["hardware"])
+        usd = modal_cost(min(wall, float(start["timeout_s"]) + 60), hardware.cpu, hardware.gpu)
+        self._write(
+            {
+                "kind": "end",
+                "at": time.time(),
+                "stage": self.stage,
+                "name": name,
+                "ref": ref,
+                "purpose": start["purpose"],
+                "usd": str(usd),
+                "wall_s": round(wall, 2),
+                "basis": f"estimated_from_rates ({RATES_DATE})",
+            }
+        )
+        return usd
+
+
+def _name(entry: dict[str, Any]) -> str:
+    """Lines written before sandboxes were named carry only their ref."""
+    return str(entry.get("name") or entry.get("ref"))
+
+
+def modal_cost(wall_s: float, cpu: float, gpu: str | None) -> Decimal:
+    hours = Decimal(str(max(wall_s, 0.0))) / 3600
+    cost = hours * CPU_CORE_HOUR_USD * Decimal(str(cpu))
+    if gpu:
+        cost += hours * GPU_HOUR_USD.get(gpu, GPU_HOUR_USD["A100-80GB"])
+    return cost.quantize(Decimal("0.000001"), rounding=ROUND_UP)
+
+
+# ---------------------------------------------------------------- pure definitions (tested)
+@dataclass(frozen=True)
+class ImageStep:
+    kind: str  # "copy" | "run"
+    source: str = ""
+    target: str = ""
+    command: str = ""
+
+
+def image_steps(
+    *,
+    lock: Path,
+    wheel_dir: Path | None,
+    bundle_dir: Path | None,
+    extra_files: dict[str, str] | None = None,
+) -> list[ImageStep]:
+    """The build as data. Only our hashed lock and the harness wheel are installed; bundle files
+    and run inputs are copied and never run (decision 11)."""
+    steps = [
+        ImageStep("copy", str(lock), "/opt/rdx/requirements.lock"),
+        ImageStep(
+            "run",
+            command="pip install --no-cache-dir --no-deps --only-binary :all: "
+            "--require-hashes -r /opt/rdx/requirements.lock",
+        ),
+    ]
+    if wheel_dir is not None:
+        steps += [
+            ImageStep("copy", str(wheel_dir), "/opt/rdx/dist"),
+            ImageStep(
+                "run",
+                command="pip install --no-cache-dir --no-deps --only-binary :all: "
+                "/opt/rdx/dist/*.whl",
+            ),
+        ]
+    steps.append(
+        ImageStep(
+            "run",
+            command="pip freeze > /opt/rdx/packages.txt && mkdir -p /work "
+            "&& chown 65534:65534 /work",
+        )
+    )
+    if bundle_dir is not None:
+        steps.append(ImageStep("copy", str(bundle_dir), f"/rdx/{BUNDLE_SUBDIR}"))
+    for source, target in sorted((extra_files or {}).items()):
+        steps.append(ImageStep("copy", source, target))
+    return steps
+
+
+def build_image(steps: list[ImageStep]) -> modal.Image:
+    image = modal.Image.from_registry(PYTHON_BASE)
+    for step in steps:
+        if step.kind == "run":
+            image = image.run_commands(step.command)
+        elif Path(step.source).is_dir():
+            image = image.add_local_dir(step.source, step.target, copy=True)
+        else:
+            image = image.add_local_file(step.source, step.target, copy=True)
+    return image
+
+
+def program(command: tuple[str, ...] | None) -> list[str]:
+    """The sandbox's only program, with nothing inherited from the image's environment."""
+    if command is None:
+        command = (
+            "python",
+            "-I",
+            "-m",
+            "rdx_harness.run",
+            "--bundle",
+            f"/rdx/{BUNDLE_SUBDIR}",
+            "--config",
+            f"/rdx/config/{RUN_CONFIG_NAME}",
+            "--work",
+            "/work",
+            "--data",
+            "/data",
+        )
+    # Drop root before anything of the run starts: uid/gid 65534, no supplementary groups.
+    return [
+        "/usr/bin/setpriv",
+        "--reuid=65534",
+        "--regid=65534",
+        "--clear-groups",
+        # No privilege can be regained (setuid binaries exist in the image) and no capability
+        # is kept, bounding or inheritable.
+        "--no-new-privs",
+        "--bounding-set=-all",
+        "--inh-caps=-all",
+        "/usr/bin/env",
+        "-i",
+        *SANDBOX_ENV,
+        *command,
+    ]
+
+
+def create_kwargs(
+    spec: RunSpec, *, app: Any, image: Any, volumes: dict[str, Any]
+) -> dict[str, Any]:
+    """Every execute-phase flag, as sent to `modal.Sandbox.create` (asserted by tests)."""
+    kwargs: dict[str, Any] = {
+        "app": app,
+        "image": image,
+        "block_network": True,
+        "secrets": [],
+        "env": {},
+        "cpu": spec.hardware.cpu,
+        "memory": spec.hardware.memory_mb,
+        "timeout": spec.timeout_s,
+        "volumes": volumes,
+        "workdir": "/work",
+    }
+    if spec.hardware.gpu:
+        kwargs["gpu"] = spec.hardware.gpu
+    return kwargs
+
+
+# ---------------------------------------------------------------- the backend
+@dataclass
+class _Stream:
+    iterator: Any
+    loop: Any = None
+    pending: Any = None  # the read in progress; never cancelled (that would end the stream)
+    buffer: bytes = b""
+    read: int = 0
+    closed: bool = False
+
+
+@dataclass
+class ModalBackend:
+    settings: Settings
+    spend: ModalSpendLog
+    name: ComputeBackendName = ComputeBackendName.MODAL
+    _app: Any = None
+    _streams: dict[str, _Stream] = field(default_factory=dict)
+    # Trusted: when this worker last saw each sandbox still running (its own clock).
+    _seen_running: dict[str, float] = field(default_factory=dict)
+
+    async def app(self) -> Any:
+        if self._app is None:
+            self._app = await modal.App.lookup.aio(
+                APP_NAME,
+                create_if_missing=True,
+                environment_name=self.settings.modal_environment or None,
+            )
+        return self._app
+
+    def check_cap(self, estimate: Decimal) -> None:
+        spent = self.spend.stage_total()
+        cap = self.settings.compute_stage_cap_usd
+        if spent + estimate > cap:
+            raise ModalSpendError(
+                f"refused: ${spent:.4f} of Modal spent in {self.spend.stage}, this sandbox could "
+                f"cost ${estimate:.4f}, the cap is ${cap:.2f}"
+            )
+
+    async def submit(self, spec: RunSpec) -> SubmitResult:
+        worst = modal_cost(spec.timeout_s, spec.hardware.cpu, spec.hardware.gpu)
+        self.check_cap(worst)
+        lock = IMAGES / ("base-gpu" if spec.hardware.gpu else "base-cpu") / "requirements.lock"
+        with tempfile.TemporaryDirectory(prefix="rdx-modal-") as directory:
+            config = Path(directory) / RUN_CONFIG_NAME
+            config.write_bytes(spec.run_config)
+            steps = image_steps(
+                lock=lock,
+                wheel_dir=HARNESS_WHEEL_DIR,
+                bundle_dir=spec.bundle_dir,
+                extra_files={str(config): f"/rdx/config/{RUN_CONFIG_NAME}"},
+            )
+            image = build_image(steps)
+            volumes = {
+                f"/data/{m.name}": modal.Volume.from_name(m.ref).read_only() for m in spec.datasets
+            }
+            name = f"rdx-run-{spec.run_id}"
+            self.spend.start(
+                name=name, purpose="run", hardware=spec.hardware, timeout_s=spec.timeout_s
+            )
+            sandbox = await self._create_once(name, spec, image, volumes)
+        ref = str(sandbox.object_id)
+        self.spend.attach(name=name, ref=ref)
+        hardware = {
+            "backend": "modal",
+            "cpu_limit": spec.hardware.cpu,
+            "memory_mb": spec.hardware.memory_mb,
+            "gpu": spec.hardware.gpu,
+            "runtime": "gVisor (Modal sandbox)",
+            "sandbox": ref,
+        }
+        limits = {
+            "network": "none (block_network=True)",
+            "timeout_s": spec.timeout_s,
+            "cpus": spec.hardware.cpu,
+            "memory_mb": spec.hardware.memory_mb,
+            "secrets": "none",
+            "gpu": spec.hardware.gpu,
+        }
+        digest = (
+            "sha256:"
+            + hashlib.sha256(
+                json.dumps([s.__dict__ for s in steps], sort_keys=True).encode()
+            ).hexdigest()
+        )
+        return SubmitResult(ref=ref, hardware=hardware, limits=limits, image_digest=digest)
+
+    async def _create_once(
+        self, name: str, spec: RunSpec, image: Any, volumes: dict[str, Any]
+    ) -> Any:
+        """Idempotent by run id: a sandbox of this name that exists already is reused.
+
+        Terminated ones count too: a retry after the first sandbox ended must not start the
+        experiment a second time (its spend line would be capped at the first start).
+        """
+        app = await self.app()
+        with contextlib.suppress(modal.exception.NotFoundError):
+            return await modal.Sandbox.from_name.aio(
+                APP_NAME,
+                name,
+                environment_name=self.settings.modal_environment or None,
+                include_terminated=True,
+            )
+        try:
+            return await modal.Sandbox.create.aio(
+                *program(spec.command),
+                name=name,
+                **create_kwargs(spec, app=app, image=image, volumes=volumes),
+            )
+        except modal.exception.AlreadyExistsError:
+            return await modal.Sandbox.from_name.aio(
+                APP_NAME,
+                name,
+                environment_name=self.settings.modal_environment or None,
+                include_terminated=True,
+            )
+
+    async def _read(self, ref: str, sandbox: Any, offset: int, *, finished: bool) -> bytes:
+        """New output after `offset`, read at most up to the output cap.
+
+        One stream per sandbox is kept for this process. After a worker restart a new stream
+        starts at byte 0 and the bytes already parsed are skipped, still never past the cap.
+        """
+        cap = self.settings.sandbox_max_output_mb * 2**20
+        loop = asyncio.get_running_loop()
+        state = self._streams.get(ref)
+        if state is None or state.loop is not loop:
+            # A new event loop cannot await the old one's pending read: start again at byte 0.
+            state = _Stream(sandbox.stdout.__aiter__(), loop=loop)
+            self._streams[ref] = state
+        deadline = time.monotonic() + (FINAL_READ_S if finished else READ_CHUNK_S)
+        while state.read < cap and not state.closed:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            if state.pending is None:
+                state.pending = asyncio.ensure_future(state.iterator.__anext__())
+            # asyncio.wait never cancels: a read that is not done yet is picked up next poll.
+            done, _ = await asyncio.wait({state.pending}, timeout=remaining)
+            if not done:
+                break
+            future, state.pending = state.pending, None
+            try:
+                part = future.result()
+            except StopAsyncIteration:
+                state.closed = True
+                break
+            except Exception as error:  # the stream broke: what was read stays, the rest is lost
+                log.warning("modal_stdout_read_failed", ref=ref, error=type(error).__name__)
+                state.closed = True
+                break
+            data = part.encode() if isinstance(part, str) else bytes(part)
+            state.buffer += data[: cap - state.read]
+            state.read += len(data)
+        return state.buffer[offset:]  # at most the output cap is ever held
+
+    async def poll(self, ref: str, offset: int) -> PollResult:
+        try:
+            sandbox = await modal.Sandbox.from_id.aio(ref)
+            code = await sandbox.poll.aio()
+        except modal.exception.NotFoundError:
+            log.warning("modal_sandbox_not_found", ref=ref)
+            self._forget(ref)
+            return PollResult(SandboxState.LOST, b"", offset)
+        # Any other error (Modal unreachable) propagates: the tick retries it later and never
+        # mistakes an unreachable service for a lost sandbox.
+        finished = code is not None
+        chunk = await self._read(ref, sandbox, offset, finished=finished)
+        end = offset + len(chunk)
+        if not finished:
+            self._seen_running[ref] = time.time()
+            return PollResult(SandboxState.RUNNING, chunk, end)
+        seen = self._seen_running.get(ref)
+        self._forget(ref)
+        # Only trusted clocks decide time and timeouts, never the run's own telemetry: the
+        # exit happened after the last poll that saw it running and before this one.
+        start = self.spend.started(ref)
+        wall = time.time() - float(start["at"]) if start else None
+        timed_out = False
+        past_limit = False  # the exit was first seen after the limit: a timeout is possible
+        if start is not None and wall is not None:
+            limit = float(start["timeout_s"])
+            ran_at_least = seen - float(start["at"]) if seen is not None else None
+            past_limit = wall >= limit - 1
+            timed_out = past_limit and (
+                ran_at_least is None or ran_at_least >= limit - TIMEOUT_EVIDENCE_S
+            )
+            # Billed as the upper bound (never less than it ran), but never past the limit.
+            wall = min(wall, limit + 60)
+        # Exit 137 seen after the limit without timeout evidence: OOM or the timeout kill,
+        # undetermined. It is never labelled OOM by guess (it ends as a crash with code 137).
+        oom = code == 137 and not past_limit
+        return PollResult(
+            SandboxState.EXITED,
+            chunk,
+            end,
+            ExitInfo(code, oom_killed=oom, timed_out=timed_out, wall_s=wall),
+        )
+
+    def _forget(self, ref: str) -> None:
+        """Drop this sandbox's stream state: its buffer and any read still waiting."""
+        self._seen_running.pop(ref, None)
+        dropped = self._streams.pop(ref, None)
+        if dropped is not None and dropped.pending is not None:
+            dropped.pending.cancel()  # the stream is finished with; ending it is now harmless
+
+    async def collect(self, ref: str) -> CollectResult:
+        return CollectResult(files=(), skipped=(COLLECT_NOTE,), truncated=False)
+
+    async def cancel_run(self, run_id: str) -> None:
+        name = f"rdx-run-{run_id}"
+        try:
+            sandbox = await modal.Sandbox.from_name.aio(
+                APP_NAME,
+                name,
+                environment_name=self.settings.modal_environment or None,
+                include_terminated=True,
+            )
+        except modal.exception.NotFoundError:
+            return
+        ref = str(sandbox.object_id)
+        self.spend.attach(name=name, ref=ref)
+        await self.cleanup(ref)
+
+    async def cancel(self, ref: str) -> None:
+        sandbox = await modal.Sandbox.from_id.aio(ref)
+        await sandbox.terminate.aio()
+
+    async def cleanup(self, ref: str) -> None:
+        self._forget(ref)
+        try:
+            sandbox = await modal.Sandbox.from_id.aio(ref)
+            await sandbox.terminate.aio()
+        except Exception:  # already gone
+            log.info("modal_cleanup_noop", ref=ref)
+        usd = self.spend.end(ref)
+        log.info("modal_spend", ref=ref, usd=str(usd), stage_total=str(self.spend.stage_total()))
+
+
+# ---------------------------------------------------------------- runtime (environment + data)
+class ModalRuntime:
+    name = ComputeBackendName.MODAL
+    bills = True
+
+    def __init__(self, settings: Settings) -> None:
+        if settings.compute_backend is not ComputeBackendName.MODAL:
+            raise ComputeUnavailableError("Modal is used only when COMPUTE_BACKEND=modal is set")
+        self.settings = settings
+        self._backend = ModalBackend(
+            settings, ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
+        )
+        self._verified: dict[str, str] = {}
+
+    @property
+    def backend(self) -> ModalBackend:
+        return self._backend
+
+    async def environment(self, requirements: list[str]) -> Any:
+        from app.compute.environments import check_requirements
+        from app.compute.runtime import EnvironmentInfo
+
+        policy = check_requirements(requirements)
+        base = BASE_LOCK.read_text()
+        if policy.needs_approval or policy.extra:
+            reason = "; ".join(f"{r.name}: {r.reason}" for r in policy.refused) or (
+                "extra packages are not built on Modal in Stage 3"
+            )
+            return EnvironmentInfo(
+                "needs_approval", None, None, lock_hash(base), [], requirements, reason
+            )
+        packages = [
+            {"name": line.split("==")[0], "version": line.split("==")[1].split()[0]}
+            for line in base.splitlines()
+            if "==" in line and not line.startswith("#")
+        ]
+        return EnvironmentInfo(
+            "built",
+            "modal:rdx-base-cpu",
+            "sha256:" + lock_hash(base),
+            lock_hash(base),
+            packages,
+            requirements,
+        )
+
+    async def datasets(
+        self, names: list[str]
+    ) -> tuple[tuple[DatasetMount, ...], list[DatasetRecord]]:
+        import httpx
+
+        mounts, records = [], []
+        for name in sorted(set(names)):
+            spec = canonical(name)
+            if spec.bundled:
+                records.append(DatasetRecord(spec.name, spec.source, None))
+                continue
+            volume_name = (
+                f"rdx-data-{spec.name}-"
+                + hashlib.sha256(
+                    json.dumps([(f.url, f.checksum) for f in spec.files]).encode()
+                ).hexdigest()[:12]
+            )
+            fp = self._verified.get(volume_name) or await self._verify(volume_name)
+            if fp is None:
+                async with httpx.AsyncClient(timeout=300) as http:
+                    prepared = await fetch(spec, http)
+                volume = modal.Volume.from_name(
+                    volume_name,
+                    create_if_missing=True,
+                    environment_name=self.settings.modal_environment or None,
+                )
+                async with volume.batch_upload.aio(force=True) as upload:
+                    with tarfile.open(fileobj=io.BytesIO(prepared.payload)) as archive:
+                        for member in archive:
+                            handle = archive.extractfile(member)
+                            if handle is not None:
+                                upload.put_file(io.BytesIO(handle.read()), f"/{member.name}")
+                fp = await self._verify(volume_name)
+                if fp != prepared.fingerprint:
+                    raise ComputeUnavailableError(f"{name}: the Modal volume does not match")
+            self._verified[volume_name] = fp
+            mounts.append(DatasetMount(name=name, ref=volume_name, fingerprint=fp))
+            records.append(DatasetRecord(spec.name, spec.source, fp))
+        return tuple(mounts), records
+
+    async def _verify(self, volume_name: str) -> str | None:
+        try:
+            volume = modal.Volume.from_name(
+                volume_name, environment_name=self.settings.modal_environment or None
+            )
+            entries = await volume.listdir.aio("/", recursive=True)
+        except Exception:
+            return None
+        hashes: dict[str, str] = {}
+        for entry in entries:
+            # FileEntryType is an int enum: str() gives "1", never "FILE".
+            if entry.type == FileEntryType.FILE:
+                digest = hashlib.sha256()
+                async for part in volume.read_file.aio(entry.path):
+                    digest.update(part)  # streamed: a large dataset is never held in memory
+                hashes[entry.path.lstrip("/")] = digest.hexdigest()
+        return fingerprint(hashes) if hashes else None
+
+    async def unchanged(self, mounts: tuple[DatasetMount, ...]) -> bool | None:
+        if not mounts:
+            return None
+        return all([await self._verify(m.ref) == m.fingerprint for m in mounts])
+
+
+# ---------------------------------------------------------------- PDF parsing on Modal
+async def parse_pdf_in_modal(pdf: bytes, limits: ParserLimits, settings: Settings) -> ParsedPaper:
+    """ADR 0010 on Modal: PyMuPDF in a network-less sandbox; the PDF is a copied image layer."""
+    from app.compute.sandbox_parser import _failure, parser_command
+
+    if len(pdf) > limits.max_bytes:
+        raise PdfParseError("too_large")
+    backend = ModalBackend(
+        settings, ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
+    )
+    hardware = Hardware(cpu=1, memory_mb=max(512, limits.memory_bytes // 2**20 + 256))
+    with tempfile.TemporaryDirectory(prefix="rdx-parse-") as directory:
+        folder = Path(directory)
+        (folder / "paper.pdf").write_bytes(pdf)
+        script = folder / "parse.py"
+        script.write_bytes(PARSER_SCRIPT.read_bytes())
+        spec = RunSpec(
+            run_id="parse",
+            image="",
+            bundle_dir=folder,
+            run_config=b"{}",
+            hardware=hardware,
+            timeout_s=max(30, int(limits.wall_seconds)),
+            command=parser_command(limits, f"/rdx/{BUNDLE_SUBDIR}/parse.py"),
+        )
+        backend.check_cap(modal_cost(spec.timeout_s, hardware.cpu, None))
+        steps = image_steps(
+            lock=IMAGES / "parser" / "requirements.lock", wheel_dir=None, bundle_dir=folder
+        )
+        name = f"rdx-parse-{uuid.uuid4().hex[:16]}"
+        backend.spend.start(
+            name=name, purpose="pdf_parse", hardware=hardware, timeout_s=spec.timeout_s
+        )
+        try:
+            sandbox = await modal.Sandbox.create.aio(
+                *program(spec.command),
+                name=name,
+                **create_kwargs(
+                    spec, app=await backend.app(), image=build_image(steps), volumes={}
+                ),
+            )
+        except Exception as error:
+            log.warning("modal_parser_not_started", error=type(error).__name__)
+            raise PdfParseError("crashed") from error
+    ref = str(sandbox.object_id)
+    backend.spend.attach(name=name, ref=ref)
+    try:
+        await asyncio.wait_for(sandbox.wait.aio(), limits.wall_seconds + 60)
+        code = sandbox.returncode
+        stdout = await bounded(sandbox.stdout, limits.max_output_bytes + 1)
+        stderr = await bounded(sandbox.stderr, 8000)
+    except TimeoutError as error:
+        raise PdfParseError("timeout") from error
+    finally:
+        await backend.cleanup(ref)
+    if len(stdout) > limits.max_output_bytes:
+        raise PdfParseError("too_complex")
+    if code != 0:
+        raise _failure(code, stdout, stderr, oom=code == 137)
+    try:
+        return ParsedPaper.model_validate_json(stdout)
+    except Exception as error:
+        raise PdfParseError("bad_output") from error
+
+
+async def bounded(stream: Any, cap: int) -> bytes:
+    """Read a sandbox stream into memory, never more than `cap` bytes (hostile output)."""
+    parts: list[bytes] = []
+    size = 0
+    async for part in stream:
+        data = part.encode() if isinstance(part, str) else bytes(part)
+        parts.append(data[: cap - size])
+        size += len(data)
+        if size >= cap:
+            break
+    return b"".join(parts)
+
+
+def shell(command: list[str]) -> str:
+    return " ".join(shlex.quote(part) for part in command)

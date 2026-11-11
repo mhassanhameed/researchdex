@@ -85,7 +85,8 @@ orderings, trends, fidelity rules); multi-seed runs; study classification with
 code-generated reasons; diagnosis v1 (health, metric definition); report page + share link;
 revision history view.
 **DoD:** verdict calibration-by-simulation test passes (false Strong ≤ 5% at |Δ| = τ);
-CC1 with default settings → Not equivalent; CC5 → Failed; report readable on a phone;
+CC1 with default settings → Not equivalent; CC5 fabricated → inflated scalars Not equivalent and
+Study Partial with them named (answer key `expected`, ADR 0011); report readable on a phone;
 `science-auditor` PASS.
 **Human checks:** read the reason list of each classification — every sentence must be
 backed by a number you can click; open the share link logged out on your phone.

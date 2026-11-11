@@ -33,6 +33,7 @@ ADAM: Final = ROOT / "library" / "cache" / "cc3_adam.pdf"
 RECORDINGS: Final = Path(__file__).parent / "recordings"
 ADAM_HASH: Final = "bc689b09bd4baf728038d5693ad3f74fe6612a4ce838534ac9bfffaf77f7b193"
 CAP: Final = 2
+STAGE_3_CAP: Final = Decimal("1.50")
 
 
 def _gateway(db_engine: AsyncEngine, tmp_path: Path) -> LlmGateway:
@@ -175,10 +176,14 @@ async def test_the_fabricated_results_stay_primary_and_testable(
     reported = set(_key("cc5_fabricated")["reported_accuracy"].values())
     primary = {t.observed["value"] for t in scalars if t.primary and t.testable}
     assert primary & reported
-    survivor = next(t for t in scalars if t.observed["value"] == 99.04)
-    assert survivor.sigma == {"kind": "reported", "value": 0.73, "source": "table"}
-    # The model quoted only the caption for the 6-unit result: a recall miss, recorded as such.
-    assert any("6-unit" in reason for reason in checked.dropped_targets)
+    survivor = next(t for t in scalars if t.observed["value"] == 99.54)
+    # The rebuilt paper prints the sample std (ddof=1), ADR 0011.
+    assert survivor.sigma == {"kind": "reported", "value": 0.89, "source": "table"}
+    # Partial (the expected Study class) needs the ordering the paper now states explicitly.
+    orderings = [t for t in checked.targets if t.kind.value == "ordering"]
+    assert any(t.primary and t.testable for t in orderings)
+    # The model's quote for the 6-unit result lacks its number: a recall miss, recorded as such.
+    assert any("6 hidden units" in reason for reason in checked.dropped_targets)
 
 
 async def test_grounding_the_extraction_follows_the_edited_value(
@@ -221,4 +226,6 @@ async def test_cc3_quotes_verify_against_the_real_pdf(
 
 
 def test_recorded_spend_is_within_the_approved_cap() -> None:
-    assert SpendLog(RECORDINGS / "spend.jsonl").cumulative() <= CAP
+    log = SpendLog(RECORDINGS / "spend.jsonl")
+    assert log.stage_total(None) <= CAP  # Stage 2 lines carry no stage
+    assert log.stage_total("stage-3") <= STAGE_3_CAP

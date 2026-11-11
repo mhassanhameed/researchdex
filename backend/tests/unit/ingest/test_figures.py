@@ -111,9 +111,12 @@ def test_hostile_geometry_is_refused_quickly() -> None:
         number=1, width=612, height=792, rotation=0, text="", spans=[], tables=[], images=[],
         drawings=[drawing],
     )  # fmt: skip
-    started = time.monotonic()
+    # CPU time of this process, not wall time: other work on the machine (a parallel test
+    # session, a CI neighbour) cannot make it flaky. Normally about 0.4 s; the guard it tests
+    # (refusing hostile geometry instead of meshing 10^8 crossings) keeps it far below 5 s.
+    started = time.process_time()
     assert digitise_page(page) == []
-    assert time.monotonic() - started < 2
+    assert time.process_time() - started < 5
 
 
 def test_a_plot_without_readable_ticks_is_skipped_not_guessed() -> None:

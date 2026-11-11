@@ -161,7 +161,7 @@ describe("StudyUnderstanding", () => {
     show("PLANNING");
     await screen.findByText("Test accuracy");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(screen.getByText(/next steps arrive in Stage 3/)).toBeInTheDocument();
+    expect(screen.getByText(/writes and smoke-tests the experiment/)).toBeInTheDocument();
   });
 
   it("refetches when the Study moves on, so an early empty answer is not kept", async () => {

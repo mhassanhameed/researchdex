@@ -1,0 +1,78 @@
+{
+  "$defs": {
+    "ComputeBackendName": {
+      "enum": [
+        "fake",
+        "docker",
+        "modal"
+      ],
+      "title": "ComputeBackendName",
+      "type": "string"
+    },
+    "Fidelity": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "title": "Fidelity",
+      "type": "string"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.12.0/run_started_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "backend": {
+      "$ref": "#/$defs/ComputeBackendName"
+    },
+    "entry_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Entry Key"
+    },
+    "fidelity": {
+      "$ref": "#/$defs/Fidelity"
+    },
+    "reused_from_run_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reused From Run Id"
+    },
+    "run_id": {
+      "format": "uuid",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "run_id",
+    "entry_key",
+    "fidelity",
+    "seed",
+    "backend",
+    "reused_from_run_id"
+  ],
+  "title": "RunStartedPayload",
+  "type": "object",
+  "x-schema-version": "0.12.0"
+}

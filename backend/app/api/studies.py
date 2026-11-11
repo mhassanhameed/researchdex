@@ -19,6 +19,13 @@ from app.api.deps import (
     Store,
 )
 from app.api.event_stream import serve_event_stream
+from app.contracts.execution import (
+    ApprovePlanRequest,
+    ExecutionOut,
+    PlanOut,
+    RunDetailOut,
+    RunOut,
+)
 from app.contracts.stream import EventPage
 from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut
 from app.contracts.understanding import ConfirmTargetsRequest, StudyUnderstanding
@@ -26,7 +33,7 @@ from app.core.errors import AppError, PayloadTooLargeError
 from app.core.events import EventStore, get_event_store
 from app.db.models import Study
 from app.ingest.service import PdfSource
-from app.studies import service, understanding
+from app.studies import execution, execution_views, service, understanding
 
 router = APIRouter(prefix="/studies", tags=["studies"])
 
@@ -197,6 +204,70 @@ async def confirm_study_targets(
         session, events, owner_id=principal.user_id, study_id=study_id, target_ids=body.target_ids
     )
     return _out(study)
+
+
+@router.get("/{study_id}/execution", response_model=ExecutionOut)
+async def get_execution(study_id: UUID, principal: CurrentUser, session: DbSession) -> ExecutionOut:
+    return await execution_views.load_execution(
+        session, owner_id=principal.user_id, study_id=study_id
+    )
+
+
+@router.post("/{study_id}/plan/approve", response_model=PlanOut)
+async def approve_plan(
+    study_id: UUID,
+    body: ApprovePlanRequest,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    settings: AppSettings,
+    events: Annotated[EventStore, Depends(get_event_store)],
+) -> PlanOut:
+    row = await execution.decide_plan(
+        session,
+        events,
+        settings,
+        owner_id=principal.user_id,
+        study_id=study_id,
+        approve=True,
+        overrides=dict(body.overrides),
+    )
+    return execution_views.plan_out(row)
+
+
+@router.post("/{study_id}/plan/deny", response_model=PlanOut)
+async def deny_plan(
+    study_id: UUID,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    settings: AppSettings,
+    events: Annotated[EventStore, Depends(get_event_store)],
+) -> PlanOut:
+    row = await execution.decide_plan(
+        session, events, settings, owner_id=principal.user_id, study_id=study_id, approve=False
+    )
+    return execution_views.plan_out(row)
+
+
+@router.get("/{study_id}/runs/{run_id}", response_model=RunDetailOut)
+async def get_run(
+    study_id: UUID, run_id: UUID, principal: CurrentUser, session: DbSession, store: Store
+) -> RunDetailOut:
+    return await execution_views.load_run(
+        session, store, owner_id=principal.user_id, study_id=study_id, run_id=run_id
+    )
+
+
+@router.post("/{study_id}/runs/{run_id}/rerun", response_model=RunOut)
+async def rerun_run(
+    study_id: UUID,
+    run_id: UUID,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    events: Annotated[EventStore, Depends(get_event_store)],
+) -> RunOut:
+    return await execution_views.rerun(
+        session, events, owner_id=principal.user_id, study_id=study_id, run_id=run_id
+    )
 
 
 AfterSeq = Annotated[int, Query(ge=0, description="Return events with seq greater than this.")]

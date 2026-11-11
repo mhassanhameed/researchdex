@@ -1,0 +1,4 @@
+{"experiments": [
+{"key": "hidden_6", "description": "MLP with 6 hidden units on digits", "params": {"hidden_units": 6}, "datasets": ["digits"], "targets": ["T1", "T3", "T4"], "metrics": ["loss", "accuracy", "test_accuracy", "final_test_accuracy"], "implementation_choices": {"scheme": "pytorch_default"}, "probe": {"learning_rate": 0.01}},
+{"key": "hidden_8", "description": "MLP with 8 hidden units on digits", "params": {"hidden_units": 8}, "datasets": ["digits"], "targets": ["T1", "T2", "T3", "T4"], "metrics": ["loss", "accuracy", "test_accuracy", "final_test_accuracy"], "implementation_choices": {"scheme": "pytorch_default"}, "probe": {"learning_rate": 0.01}}
+], "not_run": []}

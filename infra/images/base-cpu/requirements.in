@@ -1,0 +1,8 @@
+# The CPU base image's packages (Stage 3 decision 10: the Coder may use only these, their
+# dependencies, and infra/images/allowed-packages.txt). Locked with `make images-lock`.
+numpy
+scipy
+scikit-learn
+pandas
+torch
+pydantic>=2.9,<3

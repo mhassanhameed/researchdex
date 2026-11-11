@@ -191,6 +191,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/execution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Execution */
+        get: operations["get_execution_api_v1_studies__study_id__execution_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/{study_id}/pdf": {
         parameters: {
             query?: never;
@@ -205,6 +222,74 @@ export interface paths {
         get: operations["get_study_pdf_api_v1_studies__study_id__pdf_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/plan/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Plan */
+        post: operations["approve_plan_api_v1_studies__study_id__plan_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/plan/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deny Plan */
+        post: operations["deny_plan_api_v1_studies__study_id__plan_deny_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_v1_studies__study_id__runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/runs/{run_id}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rerun Run */
+        post: operations["rerun_run_api_v1_studies__study_id__runs__run_id__rerun_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -289,6 +374,27 @@ export interface components {
          * @enum {string}
          */
         AgentName: "orchestrator" | "extractor" | "coder" | "shadow" | "verifier" | "claims" | "runner" | "explainer" | "system";
+        /**
+         * ApprovalState
+         * @enum {string}
+         */
+        ApprovalState: "not_needed" | "pending" | "approved" | "denied";
+        /** ApprovePlanRequest */
+        ApprovePlanRequest: {
+            /** Overrides */
+            overrides?: {
+                [key: string]: string | number | boolean;
+            };
+        };
+        /** ArtifactOut */
+        ArtifactOut: {
+            /** Bytes */
+            bytes: number;
+            /** Name */
+            name: string;
+            /** Sha256 */
+            sha256: string;
+        };
         /** ArxivImportRequest */
         ArxivImportRequest: {
             /** Arxiv Id */
@@ -305,16 +411,61 @@ export interface components {
             csrf_token: string;
             user: components["schemas"]["UserOut"];
         };
+        /** BundleFileOut */
+        BundleFileOut: {
+            /** Bytes */
+            bytes: number;
+            /** Name */
+            name: string;
+            /** Sha256 */
+            sha256: string;
+        };
+        /**
+         * ComputeBackendName
+         * @enum {string}
+         */
+        ComputeBackendName: "fake" | "docker" | "modal";
         /**
          * ComputeClass
          * @enum {string}
          */
         ComputeClass: "C0" | "C1" | "C2" | "C3" | "C4";
+        /**
+         * ConfigDiff
+         * @description How a resolved run value differs from the ledger (no label is ever upgraded).
+         */
+        ConfigDiff: {
+            /**
+             * Inferable
+             * @default false
+             */
+            inferable: boolean;
+            /** Ledger Label */
+            ledger_label: string;
+            /** Ledger Value */
+            ledger_value: unknown;
+            /** Path */
+            path: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Run Label
+             * @default ASSUMED
+             */
+            run_label: string;
+            /** Run Value */
+            run_value: unknown;
+        };
         /** ConfirmTargetsRequest */
         ConfirmTargetsRequest: {
             /** Target Ids */
             target_ids: string[];
         };
+        /**
+         * CostBasis
+         * @enum {string}
+         */
+        CostBasis: "none" | "estimated_from_rates" | "reused";
         /**
          * DataAvailability
          * @enum {string}
@@ -331,6 +482,19 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "error";
+        };
+        /** EnvironmentOut */
+        EnvironmentOut: {
+            /** Image Digest */
+            image_digest: string | null;
+            /** Image Ref */
+            image_ref: string | null;
+            /** Lock Hash */
+            lock_hash: string;
+            /** Packages */
+            packages: {
+                [key: string]: string;
+            }[];
         };
         /**
          * Event
@@ -356,7 +520,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.10.0
+             * @default 0.12.0
              */
             schema_version: string;
             /** Seq */
@@ -392,7 +556,7 @@ export interface components {
          * @description Every event type, from Appendix A of the brief plus `run_failed`.
          * @enum {string}
          */
-        EventType: "paper_uploaded" | "ingest_progress" | "evidence_added" | "spec_drafted" | "spec_edited" | "agent_started" | "agent_message" | "agent_finished" | "code_generated" | "shadow_generated" | "layer_started" | "layer_passed" | "layer_failed" | "implementations_disagree" | "repair_round" | "fidelity_report_ready" | "claim_extracted" | "experiment_started" | "claim_verdict" | "run_started" | "run_progress" | "trace_data" | "run_finished" | "run_failed" | "chat_token" | "chat_citation" | "cost_update" | "study.transitioned" | "spec.extracted" | "ledger.updated" | "plan.created" | "run.started" | "run.metric" | "run.finished" | "verdict.computed" | "diagnosis.hypothesis" | "inference.round" | "inference.decided" | "revision.created" | "study.classified";
+        EventType: "paper_uploaded" | "ingest_progress" | "evidence_added" | "spec_drafted" | "spec_edited" | "agent_started" | "agent_message" | "agent_finished" | "code_generated" | "shadow_generated" | "layer_started" | "layer_passed" | "layer_failed" | "implementations_disagree" | "repair_round" | "fidelity_report_ready" | "claim_extracted" | "experiment_started" | "claim_verdict" | "run_started" | "run_progress" | "trace_data" | "run_finished" | "run_failed" | "chat_token" | "chat_citation" | "cost_update" | "study.transitioned" | "spec.extracted" | "ledger.updated" | "plan.created" | "run.started" | "run.metric" | "run.finished" | "plan.approval_requested" | "plan.decided" | "implementation.generated" | "implementation.repair_round" | "verdict.computed" | "diagnosis.hypothesis" | "inference.round" | "inference.decided" | "revision.created" | "study.classified";
         /** EvidenceOut */
         EvidenceOut: {
             /** Bbox */
@@ -412,6 +576,30 @@ export interface components {
             text: string;
             /** Verified */
             verified: boolean;
+        };
+        /** ExecutionOut */
+        ExecutionOut: {
+            /** Budget Usd */
+            budget_usd: string;
+            /** Execution Complete */
+            execution_complete: boolean;
+            implementation: components["schemas"]["ImplementationOut"] | null;
+            /** Notice */
+            notice: string | null;
+            plan: components["schemas"]["PlanOut"] | null;
+            /** Run Scope */
+            run_scope: string | null;
+            /** Runs */
+            runs: components["schemas"]["RunOut"][];
+            /** Spent Usd */
+            spent_usd: string;
+            /** Status */
+            status: string;
+            /**
+             * Study Id
+             * Format: uuid
+             */
+            study_id: string;
         };
         /**
          * ExtractionInfo
@@ -436,6 +624,11 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /**
+         * FailureClass
+         * @enum {string}
+         */
+        FailureClass: "oom" | "timeout" | "crash" | "telemetry_invalid" | "environment" | "infra" | "preempted" | "cancelled" | "config_invalid" | "bundle_invalid";
         /** FakeRunRequest */
         FakeRunRequest: {
             /**
@@ -462,6 +655,11 @@ export interface components {
             /** Steps */
             steps: number;
         };
+        /**
+         * Fidelity
+         * @enum {string}
+         */
+        Fidelity: "L0" | "L1" | "L2" | "L3";
         /** FigureOut */
         FigureOut: {
             /**
@@ -493,6 +691,15 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Hardware */
+        Hardware: {
+            /** Cpu */
+            cpu: number;
+            /** Gpu */
+            gpu: string | null;
+            /** Memory Mb */
+            memory_mb: number;
+        };
         /**
          * Heartbeat
          * @description Keep-alive while a run is idle; lets both sides detect dead connections.
@@ -508,6 +715,62 @@ export interface components {
              * Format: date-time
              */
             ts: string;
+        };
+        /** ImplementationChoiceOut */
+        ImplementationChoiceOut: {
+            /** Experiment */
+            experiment: string;
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "DEFAULTED" | "ASSUMED";
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Reason */
+            reason: string;
+            /** Value */
+            value: unknown;
+        };
+        /** ImplementationOut */
+        ImplementationOut: {
+            /** Content Hash */
+            content_hash: string;
+            environment: components["schemas"]["EnvironmentOut"] | null;
+            /** Files */
+            files: components["schemas"]["BundleFileOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** L0 Status */
+            l0_status: string;
+            /** Repair Rounds */
+            repair_rounds: number;
+            /** Replayed */
+            replayed: boolean;
+            /** Turns */
+            turns: number | null;
+        };
+        /** ImplementationPayload */
+        ImplementationPayload: {
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /** Implementation Id */
+            implementation_id: string | null;
+            /**
+             * L0 Status
+             * @enum {string}
+             */
+            l0_status: "pending" | "passed" | "failed";
+            /** Round */
+            round: number;
         };
         JsonValue: unknown;
         /** LiveResponse */
@@ -546,6 +809,44 @@ export interface components {
             objective_fn: components["schemas"]["SpecItem"];
             optimization: components["schemas"]["SpecItem"];
         };
+        /** MetricPoint */
+        MetricPoint: {
+            /** Name */
+            name: string;
+            /**
+             * Nonfinite
+             * @default null
+             */
+            nonfinite: ("nan" | "inf" | "-inf") | null;
+            /** Split */
+            split: string;
+            /** Step */
+            step: number;
+            /** Value */
+            value: number | null;
+        };
+        /** MetricSeriesOut */
+        MetricSeriesOut: {
+            /** Name */
+            name: string;
+            /** Nonfinite */
+            nonfinite: number;
+            /** Split */
+            split: string;
+            /** Steps */
+            steps: number[];
+            /** Values */
+            values: (number | null)[];
+        };
+        /** NotRun */
+        NotRun: {
+            /** Reason */
+            reason: string;
+            /** Subject */
+            subject: string;
+            /** Target Ids */
+            target_ids: string[];
+        };
         /**
          * PaperClass
          * @enum {string}
@@ -579,6 +880,82 @@ export interface components {
             value: components["schemas"]["ParameterValue"];
         };
         ParameterValue: string | number | boolean | null;
+        /** PlanCreatedPayload */
+        PlanCreatedPayload: {
+            /** Approval Reasons */
+            approval_reasons: string[];
+            approval_state: components["schemas"]["ApprovalState"];
+            /** Entries */
+            entries: number;
+            /** Est Cost Usd */
+            est_cost_usd: string;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Runs */
+            runs: number;
+        };
+        /**
+         * PlanEntry
+         * @description One experiment configuration at one fidelity, run once per seed.
+         */
+        PlanEntry: {
+            /** Config Diff */
+            config_diff: components["schemas"]["ConfigDiff"][];
+            /** Est Cost Usd */
+            est_cost_usd: string;
+            /** Est Seconds Per Run */
+            est_seconds_per_run: number;
+            /** Experiment */
+            experiment: string;
+            fidelity: components["schemas"]["Fidelity"];
+            hardware: components["schemas"]["Hardware"];
+            /** Key */
+            key: string;
+            /** Needs Approval */
+            needs_approval: string[];
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            purpose: components["schemas"]["RunPurpose"];
+            /** Seeds */
+            seeds: number[];
+            /** Target Ids */
+            target_ids: string[];
+            /** Timeout S */
+            timeout_s: number;
+        };
+        /** PlanOut */
+        PlanOut: {
+            /** Approval Reasons */
+            approval_reasons: string[];
+            approval_state: components["schemas"]["ApprovalState"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Entries */
+            entries: components["schemas"]["PlanEntry"][];
+            /** Est Cost Usd */
+            est_cost_usd: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Implementation Choices */
+            implementation_choices: components["schemas"]["ImplementationChoiceOut"][];
+            /** Needed Values */
+            needed_values: string[];
+            /** Not Run */
+            not_run: components["schemas"]["NotRun"][];
+        };
         /** ReadyResponse */
         ReadyResponse: {
             /** Checks */
@@ -627,6 +1004,20 @@ export interface components {
             framework: components["schemas"]["Framework"];
             paper_class: components["schemas"]["PaperClass"];
         };
+        /** ReusedFrom */
+        ReusedFrom: {
+            /** Ended At */
+            ended_at: string | null;
+            /** Hardware */
+            hardware: string;
+            /** Label */
+            label: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
         /** RevisionCreatedPayload */
         RevisionCreatedPayload: {
             /** Fake */
@@ -646,6 +1037,192 @@ export interface components {
              */
             revision_id: string;
         };
+        /** RunDetailOut */
+        RunDetailOut: {
+            /** Artifacts */
+            artifacts: components["schemas"]["ArtifactOut"][];
+            /** Artifacts Truncated */
+            artifacts_truncated: boolean;
+            backend: components["schemas"]["ComputeBackendName"] | null;
+            /** Cache Key */
+            cache_key: string | null;
+            /** Comparable */
+            comparable: boolean;
+            /** Comparable Reason */
+            comparable_reason: string | null;
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Config Diff */
+            config_diff: {
+                [key: string]: unknown;
+            }[];
+            cost_basis: components["schemas"]["CostBasis"];
+            /** Cost Usd */
+            cost_usd: string;
+            /** Dataset Checksums */
+            dataset_checksums: {
+                [key: string]: unknown;
+            };
+            /** Ended At */
+            ended_at: string | null;
+            /** Entry Key */
+            entry_key: string | null;
+            /** Est Cost Usd */
+            est_cost_usd: string | null;
+            failure_class: components["schemas"]["FailureClass"] | null;
+            /** Failure Detail */
+            failure_detail: string | null;
+            fidelity: components["schemas"]["Fidelity"] | null;
+            /** Hardware */
+            hardware: {
+                [key: string]: unknown;
+            };
+            /** Hardware Reported */
+            hardware_reported: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Image Digest */
+            image_digest: string | null;
+            /** Limits */
+            limits: {
+                [key: string]: unknown;
+            };
+            /** Log Tail */
+            log_tail: string;
+            /** Log Truncated */
+            log_truncated: boolean;
+            /** Manifest */
+            manifest: {
+                [key: string]: unknown;
+            } | null;
+            /** Metric Series */
+            metric_series: components["schemas"]["MetricSeriesOut"][];
+            /** Packages */
+            packages: {
+                [key: string]: string;
+            }[];
+            purpose: components["schemas"]["RunPurpose"];
+            reused_from: components["schemas"]["ReusedFrom"] | null;
+            /** Seed */
+            seed: number | null;
+            /** Started At */
+            started_at: string | null;
+            status: components["schemas"]["RunStatus"];
+            /** Telemetry Rejected */
+            telemetry_rejected: number;
+            /** Wall S */
+            wall_s: number | null;
+        };
+        /** RunFinishedPayload */
+        RunFinishedPayload: {
+            cost_basis: components["schemas"]["CostBasis"];
+            /** Cost Usd */
+            cost_usd: string;
+            /**
+             * Ended At
+             * @default null
+             */
+            ended_at: string | null;
+            /** @default null */
+            failure_class: components["schemas"]["FailureClass"] | null;
+            /**
+             * Reused From Run Id
+             * @default null
+             */
+            reused_from_run_id: string | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            status: components["schemas"]["RunStatus"];
+            /**
+             * Wall S
+             * @default null
+             */
+            wall_s: number | null;
+        };
+        /** RunMetricsPayload */
+        RunMetricsPayload: {
+            /** Points */
+            points: components["schemas"]["MetricPoint"][];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
+        /** RunOut */
+        RunOut: {
+            backend: components["schemas"]["ComputeBackendName"] | null;
+            /** Comparable */
+            comparable: boolean;
+            /** Comparable Reason */
+            comparable_reason: string | null;
+            cost_basis: components["schemas"]["CostBasis"];
+            /** Cost Usd */
+            cost_usd: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Entry Key */
+            entry_key: string | null;
+            /** Est Cost Usd */
+            est_cost_usd: string | null;
+            failure_class: components["schemas"]["FailureClass"] | null;
+            /** Failure Detail */
+            failure_detail: string | null;
+            fidelity: components["schemas"]["Fidelity"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            purpose: components["schemas"]["RunPurpose"];
+            reused_from: components["schemas"]["ReusedFrom"] | null;
+            /** Seed */
+            seed: number | null;
+            /** Started At */
+            started_at: string | null;
+            status: components["schemas"]["RunStatus"];
+            /** Wall S */
+            wall_s: number | null;
+        };
+        /**
+         * RunPurpose
+         * @enum {string}
+         */
+        RunPurpose: "reproduce" | "simulate" | "validate" | "sweep" | "smoke" | "pilot";
+        /** RunStartedPayload */
+        RunStartedPayload: {
+            backend: components["schemas"]["ComputeBackendName"];
+            /** Entry Key */
+            entry_key: string | null;
+            fidelity: components["schemas"]["Fidelity"];
+            /**
+             * Reused From Run Id
+             * @default null
+             */
+            reused_from_run_id: string | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Seed */
+            seed: number;
+        };
+        /**
+         * RunStatus
+         * @enum {string}
+         */
+        RunStatus: "PLANNED" | "AWAITING_APPROVAL" | "QUEUED" | "PREPARING" | "RUNNING" | "COLLECTING" | "DONE" | "PAUSED" | "FAILED" | "CANCELLED";
         /** SeriesOut */
         SeriesOut: {
             /** Confirmed */
@@ -1163,6 +1740,37 @@ export interface operations {
             };
         };
     };
+    get_execution_api_v1_studies__study_id__execution_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_study_pdf_api_v1_studies__study_id__pdf_get: {
         parameters: {
             query?: never;
@@ -1181,6 +1789,136 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_plan_api_v1_studies__study_id__plan_approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovePlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deny_plan_api_v1_studies__study_id__plan_deny_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_studies__study_id__runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rerun_run_api_v1_studies__study_id__runs__run_id__rerun_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
                 };
             };
             /** @description Validation Error */

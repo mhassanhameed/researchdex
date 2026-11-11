@@ -45,6 +45,7 @@ from app.ingest.verify import (
     value_in_quote,
     verify_quote,
 )
+from app.spec.units import unit_conflict, unit_mismatch
 
 # Datasets our experiment images can fetch without a human (Stage 3 extends this).
 PUBLIC_DATASETS: Final = ("digits", "mnist", "cifar-10", "cifar10", "cifar-100", "cifar100", "imdb")
@@ -113,6 +114,7 @@ class _Checker:
     tables: dict[int, list[ParsedTable]] = field(default_factory=dict)
     rejected: list[RejectedQuote] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    unit_conflicts: list[str] = field(default_factory=list)
 
     def verify(self, item: ProposedEvidence, used_by: str) -> VerifiedQuote | None:
         page = self.pages.get(item.page)
@@ -167,7 +169,28 @@ class _Checker:
             containing = [q for q in quotes if value_in_quote(value, q.quote)]
             supporting = [q for q in containing if _is_about(value, q.quote, item.path)]
             firm = [q for q in supporting if not _ADVISORY.search(q.quote)]
-            if firm:
+            mismatch = (
+                next(
+                    (m for q in firm if (m := unit_mismatch(item.path, value, q.quote))),
+                    None,
+                )
+                if isinstance(value, float)
+                else None
+            )
+            conflict = (
+                unit_conflict(value, [q.quote for q in firm]) if isinstance(value, float) else None
+            )
+            if firm and mismatch:
+                evidence = firm
+                assumed(f"{_DOWNGRADED} {mismatch}.")
+            elif firm and conflict:
+                evidence = firm
+                self.unit_conflicts.append(
+                    f"{item.path}: quotes give {value:g} in different units ({', '.join(conflict)})"
+                )
+                alternatives = (*alternatives, *(f"{value:g} {unit}" for unit in conflict))
+                assumed(f"{_DOWNGRADED} its quotes give the value in different units.")
+            elif firm:
                 evidence = firm
             elif supporting:
                 assumed(
@@ -428,6 +451,7 @@ def check_proposal(
     )
 
     entries, conflicts = _deduplicated([checker.parameter(p) for p in proposal.parameters])
+    conflicts = [*checker.unit_conflicts, *conflicts]
     entries = _derive_total_steps(entries, conflicts)
 
     targets: list[ExtractedTarget] = []

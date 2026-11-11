@@ -161,7 +161,7 @@ async def _confirm(
     )
 
 
-async def test_confirmation_moves_to_planning_and_stops_there(
+async def test_confirmation_moves_to_planning_which_is_then_due(
     integration_client: httpx.AsyncClient,
     csrf: dict[str, str],
     study_id: str,
@@ -183,7 +183,8 @@ async def test_confirmation_moves_to_planning_and_stops_there(
             select(AuditLog).where(AuditLog.action == "study.targets_confirmed")
         )
     assert audit is not None
-    assert await due_real_studies(sessions) == []
+    # Stage 3: PLANNING is a pipeline step now. A pipeline without execution leaves it there.
+    assert await due_real_studies(sessions) == [UUID(study_id)]
     await pipeline.advance(UUID(study_id))
     async with sessions() as session:
         study = await session.get(Study, UUID(study_id))

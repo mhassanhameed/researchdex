@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "ApprovalState": {
+      "enum": [
+        "not_needed",
+        "pending",
+        "approved",
+        "denied"
+      ],
+      "title": "ApprovalState",
+      "type": "string"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.12.0/plan_created_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "approval_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Approval Reasons",
+      "type": "array"
+    },
+    "approval_state": {
+      "$ref": "#/$defs/ApprovalState"
+    },
+    "entries": {
+      "title": "Entries",
+      "type": "integer"
+    },
+    "est_cost_usd": {
+      "title": "Est Cost Usd",
+      "type": "string"
+    },
+    "plan_id": {
+      "format": "uuid",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "runs": {
+      "title": "Runs",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "plan_id",
+    "entries",
+    "runs",
+    "est_cost_usd",
+    "approval_state",
+    "approval_reasons"
+  ],
+  "title": "PlanCreatedPayload",
+  "type": "object",
+  "x-schema-version": "0.12.0"
+}

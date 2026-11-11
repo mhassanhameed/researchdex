@@ -1,0 +1,200 @@
+{
+  "$defs": {
+    "ConfigDiff": {
+      "additionalProperties": false,
+      "description": "How a resolved run value differs from the ledger (no label is ever upgraded).",
+      "properties": {
+        "inferable": {
+          "default": false,
+          "title": "Inferable",
+          "type": "boolean"
+        },
+        "ledger_label": {
+          "title": "Ledger Label",
+          "type": "string"
+        },
+        "ledger_value": {
+          "title": "Ledger Value"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "run_label": {
+          "default": "ASSUMED",
+          "title": "Run Label",
+          "type": "string"
+        },
+        "run_value": {
+          "title": "Run Value"
+        }
+      },
+      "required": [
+        "path",
+        "ledger_value",
+        "ledger_label",
+        "run_value",
+        "reason",
+        "run_label",
+        "inferable"
+      ],
+      "title": "ConfigDiff",
+      "type": "object"
+    },
+    "Fidelity": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "title": "Fidelity",
+      "type": "string"
+    },
+    "Hardware": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu": {
+          "exclusiveMinimum": 0,
+          "maximum": 64,
+          "title": "Cpu",
+          "type": "number"
+        },
+        "gpu": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpu"
+        },
+        "memory_mb": {
+          "exclusiveMinimum": 0,
+          "maximum": 262144,
+          "title": "Memory Mb",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cpu",
+        "memory_mb",
+        "gpu"
+      ],
+      "title": "Hardware",
+      "type": "object"
+    },
+    "RunPurpose": {
+      "enum": [
+        "reproduce",
+        "simulate",
+        "validate",
+        "sweep",
+        "smoke",
+        "pilot"
+      ],
+      "title": "RunPurpose",
+      "type": "string"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.12.0/plan_entry.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One experiment configuration at one fidelity, run once per seed.",
+  "properties": {
+    "config_diff": {
+      "items": {
+        "$ref": "#/$defs/ConfigDiff"
+      },
+      "title": "Config Diff",
+      "type": "array"
+    },
+    "est_cost_usd": {
+      "title": "Est Cost Usd",
+      "type": "string"
+    },
+    "est_seconds_per_run": {
+      "minimum": 0,
+      "title": "Est Seconds Per Run",
+      "type": "number"
+    },
+    "experiment": {
+      "maxLength": 200,
+      "title": "Experiment",
+      "type": "string"
+    },
+    "fidelity": {
+      "$ref": "#/$defs/Fidelity"
+    },
+    "hardware": {
+      "$ref": "#/$defs/Hardware"
+    },
+    "key": {
+      "maxLength": 120,
+      "title": "Key",
+      "type": "string"
+    },
+    "needs_approval": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Needs Approval",
+      "type": "array"
+    },
+    "params": {
+      "additionalProperties": true,
+      "title": "Params",
+      "type": "object"
+    },
+    "purpose": {
+      "$ref": "#/$defs/RunPurpose"
+    },
+    "seeds": {
+      "items": {
+        "type": "integer"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Seeds",
+      "type": "array"
+    },
+    "target_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Target Ids",
+      "type": "array"
+    },
+    "timeout_s": {
+      "exclusiveMinimum": 0,
+      "title": "Timeout S",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "key",
+    "experiment",
+    "params",
+    "fidelity",
+    "purpose",
+    "seeds",
+    "hardware",
+    "timeout_s",
+    "est_seconds_per_run",
+    "est_cost_usd",
+    "target_ids",
+    "config_diff",
+    "needs_approval"
+  ],
+  "title": "PlanEntry",
+  "type": "object",
+  "x-schema-version": "0.12.0"
+}

@@ -1,0 +1,257 @@
+"""Stage 3 DoD runs on Modal: `make modal-dod case=cc1_mlp|cc2_sir|cc3_adam|gpu_smoke|parser`.
+
+SPENDS MONEY on Modal (Stage 3 cap $5.00, checked before every sandbox; tests and CI never get
+here). LLM calls stay on replay: the Coder and the extraction come from their recordings.
+
+For a paper case this creates a Study owned by a local DoD account and drives the real pipeline
+(INGESTING ... EXECUTING) on Modal until every run has ended. The plan is approved by this script
+under the pre-approved Stage 3 budget, and the audit log says so. Pass `--repeat` to run the same
+Study again and show the cache label. Prints each run's cost and the Modal stage total.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import io
+import json
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Final
+
+from sqlalchemy import select
+
+from app.codegen.scopes import SCOPES
+from app.compute.backend import RunSpec
+from app.compute.modal_backend import ModalBackend, ModalSpendLog, parse_pdf_in_modal
+from app.compute.parser_runner import ParserLimits
+from app.compute.smoke import judge_l0, run_to_end
+from app.contracts.execution import ComputeBackendName, Hardware
+from app.core.artifacts import S3ArtifactStore
+from app.core.audit import record_audit
+from app.core.config import LlmModeName, Settings, get_settings
+from app.core.events import EventBus, EventStore
+from app.core.llm.gateway import build_gateway
+from app.db.models import Paper, Run, Study, User
+from app.db.redis import create_redis
+from app.db.session import create_engine, create_session_factory
+from app.studies.execution import decide_plan
+from app.studies.pipeline import build_pipeline
+from scripts.llm_record import load_pdf
+
+OWNER: Final = "dod@researchdex.local"
+DISABLED_LOGIN: Final = "!"  # not an argon2 hash: this account can never log in
+# Declared probe points for simulator checks (decisions 14 and 17): never results.
+PROBES: Final = {
+    "cc2_sir": {"transmission_rate": 0.3, "recovery_rate": 0.1},
+    "cc3_adam": {"l2_weight_decay": 0.0001},
+}
+GPU_SMOKE: Final = """
+import torch
+from pydantic import BaseModel
+
+
+class Experiment:
+    class Config(BaseModel):
+        steps: int = 200
+
+    def run(self, cfg, ctx):
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        ctx.log("cuda_available", float(device == "cuda"), 0, split="system")
+        torch.manual_seed(ctx.seed)
+        x = torch.randn(4096, 512, device=device)
+        w = torch.zeros(512, 1, device=device, requires_grad=True)
+        y = x @ torch.randn(512, 1, device=device)
+        opt = torch.optim.SGD([w], lr=0.01)
+        steps = 20 if ctx.fidelity == "L0" else cfg.steps
+        for step in range(steps):
+            opt.zero_grad()
+            loss = ((x @ w - y) ** 2).mean()
+            loss.backward()
+            opt.step()
+            ctx.log("loss", loss.item(), step)
+"""
+
+
+def say(text: str) -> None:
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+
+
+def _spend(settings: Settings) -> ModalSpendLog:
+    return ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
+
+
+async def gpu_smoke(settings: Settings) -> None:
+    backend = ModalBackend(settings, _spend(settings))
+    with tempfile.TemporaryDirectory() as directory:
+        folder = Path(directory)
+        (folder / "experiment.py").write_text(GPU_SMOKE)
+        config = {
+            "params": {},
+            "seed": 0,
+            "fidelity": "L3",
+            "device": "cuda",
+            "time_budget_s": 300.0,
+        }
+        spec = RunSpec(
+            run_id="gpu-smoke",
+            image="",
+            bundle_dir=folder,
+            run_config=json.dumps(config).encode(),
+            hardware=Hardware(cpu=2, memory_mb=8192, gpu="T4"),
+            timeout_s=420,
+        )
+        outcome = await run_to_end(backend, spec, max_log_bytes=2**20, wait_s=1500, key="gpu")
+    say(f"GPU smoke: exit {outcome.exit}, problems {judge_l0(outcome)}")
+    say(
+        f"  cuda_available={outcome.series('cuda_available')} loss {outcome.series('loss')[:1]} "
+        f"-> {outcome.series('loss')[-1:]}"
+    )
+
+
+async def parser(settings: Settings) -> None:
+    pdf = await load_pdf("cc1_mlp", settings)
+    started = time.monotonic()
+    parsed = await parse_pdf_in_modal(pdf, ParserLimits(max_pages=settings.pdf_max_pages), settings)
+    say(f"parser on Modal: {parsed.page_count} pages in {time.monotonic() - started:.1f}s")
+
+
+async def study_case(settings: Settings, case: str, repeat: bool) -> None:
+    engine = create_engine(settings)
+    redis = create_redis(settings)
+    sessions = create_session_factory(engine)
+    events = EventStore(sessions, EventBus(redis))
+    artifacts = S3ArtifactStore(settings)
+    pipeline = build_pipeline(
+        settings, sessions, events, artifacts, build_gateway(settings, sessions)
+    )
+    try:
+        pdf = await load_pdf(case, settings)
+        digest = hashlib.sha256(pdf).hexdigest()
+        key = f"papers/{digest}.pdf"
+        if not await artifacts.exists(key):
+            await artifacts.put_file(key, io.BytesIO(pdf), content_type="application/pdf")
+        async with sessions.begin() as session:
+            owner = await session.scalar(select(User).where(User.email == OWNER))
+            if owner is None:
+                owner = User(email=OWNER, password_hash=DISABLED_LOGIN)
+                session.add(owner)
+                await session.flush()
+            paper = await session.scalar(select(Paper).where(Paper.sha256 == digest))
+            if paper is None:
+                paper = Paper(filename=f"{case}.pdf", object_key=key, sha256=digest)
+                session.add(paper)
+                await session.flush()
+            study = Study(
+                owner_id=owner.id,
+                paper_id=paper.id,
+                title=f"DoD {case}" + (" (repeat)" if repeat else ""),
+                run_scope=SCOPES.get(case),
+                simulate_probe=PROBES.get(case),
+            )
+            session.add(study)
+        say(f"study {study.id} ({case})")
+        deadline = time.monotonic() + 4 * 3600
+        while time.monotonic() < deadline:
+            async with sessions() as session:
+                row = await session.get(Study, study.id)
+            if row is None:
+                raise SystemExit("the Study disappeared")
+            if row.status == "AWAITING_INPUT":
+                async with sessions.begin() as session:
+                    locked = await session.get(Study, study.id, with_for_update=True)
+                    if locked is None:
+                        raise SystemExit("the Study disappeared")
+                    locked.status = "PLANNING"
+                    record_audit(
+                        session,
+                        action="study.targets_confirmed",
+                        user_id=owner.id,
+                        target=str(study.id),
+                        data={"by": "modal_dod script"},
+                    )
+                continue
+            if row.status == "AWAITING_APPROVAL":
+                async with sessions() as session:
+                    record_audit(
+                        session,
+                        action="plan.approval_note",
+                        user_id=owner.id,
+                        target=str(study.id),
+                        data={
+                            "by": "modal_dod script",
+                            "basis": "pre-approved Stage 3 Modal budget ($5.00)",
+                        },
+                    )
+                    await decide_plan(
+                        session,
+                        events,
+                        settings,
+                        owner_id=owner.id,
+                        study_id=study.id,
+                        approve=True,
+                    )
+                say("plan approved (pre-approved Stage 3 budget)")
+                continue
+            if row.status in {"FAILED", "BLOCKED", "CANCELLED"}:
+                say(f"study ended {row.status}: {row.failure_reason}")
+                break
+            if row.status == "EXECUTING" and row.execution_complete:
+                break
+            await pipeline.advance(study.id)
+            await asyncio.sleep(2)
+        async with sessions() as session:
+            runs = (
+                await session.scalars(
+                    select(Run).where(Run.study_id == study.id).order_by(Run.entry_key, Run.seed)
+                )
+            ).all()
+        for run in runs:
+            reused = (
+                f" reused from {str(run.reused_from_run_id)[:8]}" if run.reused_from_run_id else ""
+            )
+            say(
+                f"  run {str(run.id)[:8]} {run.entry_key} seed {run.seed} {run.status} "
+                f"{run.failure_class or ''} wall {run.wall_s or 0:.1f}s ${run.cost_usd} "
+                f"({run.cost_basis}){reused} sandbox {run.sandbox_ref}"
+            )
+    finally:
+        await redis.aclose()
+        await engine.dispose()
+
+
+async def run(case: str, repeat: bool) -> None:
+    settings = get_settings()
+    if settings.resolved_compute_backend is not ComputeBackendName.MODAL:
+        raise SystemExit("needs COMPUTE_BACKEND=modal (use make modal-dod)")
+    if settings.llm_mode is not LlmModeName.REPLAY:
+        raise SystemExit("DoD runs replay every LLM call; set LLM_MODE=replay")
+    spend = _spend(settings)
+    before = spend.stage_total(include_open=False)
+    try:
+        if case == "gpu_smoke":
+            await gpu_smoke(settings)
+        elif case == "parser":
+            await parser(settings)
+        else:
+            await study_case(settings, case, repeat)
+    finally:
+        after = spend.stage_total(include_open=False)
+        say(f"this case: ${after - before:.4f} on Modal")
+        say(f"STAGE 3 MODAL SPEND: ${after:.4f} of ${settings.compute_stage_cap_usd:.2f}")
+
+
+def main() -> None:
+    parser_ = argparse.ArgumentParser()
+    parser_.add_argument("case", choices=[*sorted(SCOPES), "gpu_smoke", "parser"])
+    parser_.add_argument("--repeat", action="store_true")
+    arguments = parser_.parse_args()
+    asyncio.run(run(arguments.case, arguments.repeat))
+
+
+if __name__ == "__main__":
+    main()
