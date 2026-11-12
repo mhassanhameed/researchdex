@@ -19,6 +19,12 @@ export type RunDetail = components["schemas"]["RunDetailOut"];
 export type MetricSeries = components["schemas"]["MetricSeriesOut"];
 export type ImplementationChoice = components["schemas"]["ImplementationChoiceOut"];
 export type Override = string | number | boolean;
+export type Report = components["schemas"]["ReportOut"];
+export type Comparison = components["schemas"]["ComparisonOut"];
+export type VerdictView = components["schemas"]["VerdictOut"];
+export type Hypothesis = components["schemas"]["HypothesisOut"];
+export type RevisionSummary = components["schemas"]["RevisionSummary"];
+export type ShareLink = components["schemas"]["ShareLinkOut"];
 
 const BASE = "/api/v1";
 
@@ -119,6 +125,12 @@ export const api = {
     request<RunDetail>(`/studies/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}`),
   rerun: (id: string, runId: string) =>
     postJson<Run>(`/studies/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/rerun`, {}),
+  report: (id: string) => request<Report>(`/studies/${encodeURIComponent(id)}/report`),
+  shareReport: (id: string) =>
+    postJson<ShareLink>(`/studies/${encodeURIComponent(id)}/report/share`, {}),
+  revokeShare: (id: string) =>
+    request<undefined>(`/studies/${encodeURIComponent(id)}/report/share`, { method: "DELETE" }),
+  sharedReport: (token: string) => request<Comparison>(`/shared/${encodeURIComponent(token)}`),
   importArxiv: (arxivId: string, title: string) =>
     postJson<Study>("/studies/arxiv", { arxiv_id: arxivId, title: title || null }),
 };
@@ -137,3 +149,11 @@ export const executionQuery = (id: string) =>
   queryOptions({ queryKey: ["study", id, "execution"], queryFn: () => api.execution(id) });
 export const runQuery = (id: string, runId: string) =>
   queryOptions({ queryKey: ["study", id, "run", runId], queryFn: () => api.run(id, runId) });
+export const reportQuery = (id: string) =>
+  queryOptions({ queryKey: ["study", id, "report"], queryFn: () => api.report(id) });
+export const sharedReportQuery = (token: string) =>
+  queryOptions({
+    queryKey: ["shared", token],
+    queryFn: () => api.sharedReport(token),
+    retry: false,
+  });

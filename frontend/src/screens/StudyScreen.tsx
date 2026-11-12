@@ -8,6 +8,7 @@ import { useLiveState } from "@/live/liveStore";
 import { latestStatus } from "@/live/timeline";
 import { useStudyStream } from "@/live/useStudyStream";
 import { ExecutionPanel } from "@/execution/ExecutionPanel";
+import { ReportPanel } from "@/report/ReportPanel";
 import { StudyUnderstanding } from "@/understanding/StudyUnderstanding";
 
 const EXECUTION_STATES = new Set([
@@ -15,6 +16,8 @@ const EXECUTION_STATES = new Set([
   "AWAITING_APPROVAL",
   "EXECUTING",
   "COMPARING",
+  "DIAGNOSING",
+  "CLASSIFIED",
   "FAILED",
   "BLOCKED",
 ]);
@@ -58,6 +61,7 @@ export function StudyScreen() {
       {study.is_fake || !EXECUTION_STATES.has(status) ? null : (
         <ExecutionPanel studyId={studyId} events={live.events} />
       )}
+      {!study.is_fake && status === "CLASSIFIED" ? <ReportPanel studyId={studyId} /> : null}
       <div className="grid gap-3">
         <h2 className="text-sm font-semibold">Timeline</h2>
         <Timeline events={live.events} />

@@ -1,0 +1,218 @@
+"""Target ↔ experiment ↔ run-metric mapping, decided by code (Stage 4 decision U1).
+
+The Coder links targets to experiments (`targets: ["T1", ...]`), but that link is a proposal:
+code checks it against the parameter values a target names ("8 hidden units" → the
+experiment whose distinguishing `hidden_units` is 8). Metric names are matched after
+normalisation; anything ambiguous or missing is left unmapped with a reason, never guessed.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Final
+
+SPLIT_WORDS: Final = {
+    "train": "train",
+    "training": "train",
+    "test": "test",
+    "testing": "test",
+    "val": "val",
+    "valid": "val",
+    "validation": "val",
+    "eval": "val",
+    "dev": "val",
+}
+SYNONYMS: Final = {"acc": "accuracy", "err": "error", "ppl": "perplexity", "cost": "loss"}
+# Words that describe when or how a value is read, not what it measures.
+NOISE: Final = {"final", "best", "last", "per", "epoch", "epochs", "step", "steps", "mean", "avg"}
+PERCENT_HINTS: Final = {"percent", "%", "pct", "percentage"}
+
+
+@dataclass(frozen=True)
+class Series:
+    steps: tuple[float, ...]
+    values: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class RunData:
+    run_id: str
+    seed: int
+    series: Mapping[tuple[str, str], Series]
+    reused_from: str | None = None
+
+
+@dataclass(frozen=True)
+class ExperimentData:
+    key: str
+    params: Mapping[str, Any]
+    linked: frozenset[str]  # target ids the Coder linked to this experiment
+    runs: tuple[RunData, ...]
+
+
+@dataclass(frozen=True)
+class FigureLine:
+    label: str | None
+    xs: tuple[float, ...]
+    ys: tuple[float, ...]
+    sigma: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class TargetData:
+    id: str
+    kind: str
+    description: str
+    metric: str | None
+    split: str | None
+    primary: bool
+    testable: bool
+    value: float | None = None
+    sigma: Mapping[str, Any] | None = None
+    lines: tuple[FigureLine, ...] = ()
+    # The quote prints the value with "%" or "percent" (U2: percent is read from the quote too).
+    percent_quote: bool = False
+    # A curve digitised from a raster figure that no person has confirmed (§5.4: never Strong).
+    unconfirmed_raster: bool = False
+
+
+@dataclass(frozen=True)
+class MetricChoice:
+    name: str | None
+    split: str | None
+    reason: str
+    candidates: tuple[str, ...] = field(default_factory=tuple)
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in re.split(r"[^a-z0-9%]+", text.lower()) if w]
+
+
+def describe(metric: str | None, split: str | None) -> tuple[frozenset[str], str | None, bool]:
+    """(core words, split, percent) of a target's metric text: "test accuracy (percent)"."""
+    text = metric or ""
+    hint = " ".join(re.findall(r"\(([^)]*)\)", text)).lower()
+    percent = bool(set(_words(hint)) & PERCENT_HINTS) or "%" in text
+    words = _words(re.sub(r"\([^)]*\)", " ", text))
+    found_split = next((SPLIT_WORDS[w] for w in words if w in SPLIT_WORDS), None)
+    target_split = SPLIT_WORDS.get((split or "").strip().lower(), found_split)
+    core = frozenset(SYNONYMS.get(w, w) for w in words if w not in SPLIT_WORDS and w not in NOISE)
+    return core, target_split, percent
+
+
+def _name_core(name: str) -> tuple[frozenset[str], str | None, bool]:
+    words = _words(name.replace("_", " "))
+    split = next((SPLIT_WORDS[w] for w in words if w in SPLIT_WORDS), None)
+    core = frozenset(SYNONYMS.get(w, w) for w in words if w not in SPLIT_WORDS and w not in NOISE)
+    return core, split, words[:1] == ["final"]
+
+
+def choose_metric(target: TargetData, available: Sequence[tuple[str, str]]) -> MetricChoice:
+    """The one logged metric that measures this target, or none with the reason."""
+    core, split, _ = describe(target.metric, target.split)
+    if not core:
+        return MetricChoice(None, None, "the target names no metric")
+    ranked: list[tuple[int, str, str]] = []
+    for name, logged_split in sorted(set(available)):
+        name_core, name_split, final = _name_core(name)
+        if name_core != core:
+            continue
+        effective = SPLIT_WORDS.get(logged_split.lower(), name_split)
+        if split is not None and effective is not None and effective != split:
+            continue
+        # A scalar is read from the final-value metric; a curve from the per-step one.
+        rank = int(not final) if target.kind == "scalar" else int(final)
+        ranked.append((rank, name, logged_split))
+    names = tuple(f"{n} ({s})" for _, n, s in ranked)
+    if not ranked:
+        return MetricChoice(None, None, f"no logged metric measures '{target.metric}'", names)
+    best = min(r for r, _, _ in ranked)
+    top = [(n, s) for r, n, s in ranked if r == best]
+    if len(top) > 1:
+        return MetricChoice(
+            None, None, f"several logged metrics could measure '{target.metric}'", names
+        )
+    name, logged_split = top[0]
+    return MetricChoice(name, logged_split, f"'{target.metric}' is logged as {name}", names)
+
+
+def distinguishing(experiments: Sequence[ExperimentData]) -> dict[str, dict[str, Any]]:
+    """Per experiment, the parameter values that differ between experiments."""
+    keys = sorted({k for e in experiments for k in e.params})
+    differing = [k for k in keys if len({repr(e.params.get(k)) for e in experiments}) > 1]
+    return {e.key: {k: e.params.get(k) for k in differing} for e in experiments}
+
+
+def mentions(text: str, value: Any) -> int | None:
+    """Position of `value` as a whole token in `text`, or None."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int | float):
+        if not math.isfinite(float(value)):
+            return None
+        number = f"{value:g}" if isinstance(value, float) else str(value)
+        match = re.search(rf"(?<![\w.]){re.escape(number)}(?![\w]|\.\d)", text)
+    else:
+        match = re.search(rf"(?<!\w){re.escape(str(value).lower())}(?!\w)", text.lower())
+    return match.start() if match else None
+
+
+def named_experiments(text: str, experiments: Sequence[ExperimentData]) -> list[str]:
+    """Experiments whose distinguishing values the text names, in order of first mention."""
+    found: list[tuple[int, str]] = []
+    for key, values in distinguishing(experiments).items():
+        positions = [p for v in values.values() if (p := mentions(text, v)) is not None]
+        if positions:
+            found.append((min(positions), key))
+    return [key for _, key in sorted(found)]
+
+
+@dataclass(frozen=True)
+class ExperimentChoice:
+    keys: tuple[str, ...]
+    reason: str
+
+
+def choose_experiments(
+    target: TargetData, experiments: Sequence[ExperimentData], *, want: int = 1
+) -> ExperimentChoice:
+    """The experiment(s) a target is about. `want=2` for an ordering.
+
+    1. The experiments the target's text names by their distinguishing values.
+    2. Otherwise the Coder's links, used only when they give exactly the number wanted.
+    """
+    if want == 1 and len(experiments) == 1:
+        return ExperimentChoice((experiments[0].key,), "the only experiment with comparable runs")
+    named = named_experiments(target.description, experiments)
+    linked = [e.key for e in experiments if target.id in e.linked]
+    if len(named) == want:
+        why = "named in the target's text by their parameter values"
+        if linked and set(linked) != set(named):
+            why += f" (the Coder linked {', '.join(sorted(linked))}; code used the text)"
+        return ExperimentChoice(tuple(named), why)
+    if len(linked) == want and (not named or set(named) <= set(linked)):
+        return ExperimentChoice(tuple(linked), "linked by the Coder; the text does not decide")
+    return ExperimentChoice(
+        (),
+        f"cannot tell which experiment{'s' if want > 1 else ''} this target is about "
+        f"(text names {named or 'none'}, the Coder linked {linked or 'none'})",
+    )
+
+
+def to_paper_scale(
+    values: Sequence[float], paper: float | None, percent: bool, proportion: bool
+) -> tuple[list[float], str | None]:
+    """Run values on the paper's scale: fraction ↔ percent, only for proportions."""
+    out = [float(v) for v in values]
+    finite = [abs(v) for v in out if math.isfinite(v)]
+    if not proportion or not finite:
+        return out, None
+    paper_percent = percent or (paper is not None and abs(paper) > 1.5)
+    if max(finite) <= 1.0 and paper_percent:
+        return [v * 100.0 for v in out], "unit conversion fraction → percent (code)"
+    if max(finite) > 1.5 and max(finite) <= 100.0 and not paper_percent and paper is not None:
+        return [v / 100.0 for v in out], "unit conversion percent → fraction (code)"
+    return out, None

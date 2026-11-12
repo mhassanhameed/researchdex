@@ -1,0 +1,686 @@
+"""COMPARING: verdicts, classification, diagnosis and the report snapshot (Stage 4).
+
+Loads the revision's records, runs the pure engine in `app.compare`, and writes the results once
+per revision (verdicts are append-only; a second worker finds them and stops). The Study then
+moves COMPARING → (DIAGNOSING →) CLASSIFIED.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from collections import Counter
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.compare.classify import Classification, Facts, StudyClass, classify
+from app.compare.diagnose import FailedRun, Hypothesis, Unstated, diagnose
+from app.compare.mapping import ExperimentData, FigureLine, RunData, Series, TargetData
+from app.compare.policy import Policy, load_policy
+from app.compare.verdicts import FAILS, Context, Verdict, judge
+from app.contracts.comparison import (
+    ComparisonOut,
+    EvidenceRef,
+    HypothesisOut,
+    StudyClassName,
+    VerdictOut,
+    VerdictOutcome,
+)
+from app.contracts.events import AgentName, Event, EventIn, EventType
+from app.contracts.execution import ConfigDiff, NotRun, PlanEntry, RunPurpose
+from app.contracts.parsed import ParsedPaper
+from app.contracts.studies import StudyClassifiedPayload
+from app.core.events import EventStore
+from app.core.logging import get_logger
+from app.db.models import Diagnosis as DiagnosisRow
+from app.db.models import (
+    Evidence,
+    ExperimentPlan,
+    Figure,
+    FigureSeries,
+    MetricSeries,
+    Parameter,
+    Report,
+    Revision,
+    Run,
+    Study,
+    Target,
+)
+from app.db.models import Verdict as VerdictRow
+from app.ingest.verify import find_number
+from app.studies.execution import event, transition
+from app.studies.execution_views import hardware_summary
+from app.studies.leases import LeaseLostError
+from app.studies.states import StudyStatus
+
+log = get_logger(__name__)
+
+PublishFn = Callable[[AsyncSession, list[EventIn]], Awaitable[list[Event]]]
+_LOCATION = re.compile(r"\b(Table|Figure|Fig\.)\s*(\d+)", re.IGNORECASE)
+# Names that hold a number of seeds or runs. A bare `seed` or `random_seed` is a seed value (42),
+# never a count.
+_SEED_COUNT_NAMES = frozenset(
+    {
+        "seeds",
+        "n_seeds",
+        "num_seeds",
+        "number_of_seeds",
+        "seed_count",
+        "runs",
+        "n_runs",
+        "num_runs",
+        "repeats",
+        "n_repeats",
+        "repetitions",
+        "trials",
+        "n_trials",
+    }
+)
+
+
+def evidence_location(quote: str, figure_ref: str | None) -> str | None:
+    """'Table 1' or 'Figure 2' named in the quote (or the target's figure), found by code."""
+    match = _LOCATION.search(quote)
+    if match:
+        word = "Figure" if match.group(1).lower().startswith("fig") else "Table"
+        return f"{word} {match.group(2)}"
+    return figure_ref or None
+
+
+def table_locations(parsed: ParsedPaper | None, targets: Sequence[TargetData]) -> dict[str, str]:
+    """For a scalar, the 'Table N' whose cells print its reported value, found by code: a table
+    on a page that names exactly one table. Nothing is returned when that is not unique."""
+    if parsed is None:
+        return {}
+    found: dict[str, str] = {}
+    for t in targets:
+        if t.kind != "scalar" or t.value is None:
+            continue
+        hits = set()
+        for page in parsed.pages:
+            names = {f"Table {n}" for n in re.findall(r"\bTable\s+(\d+)", page.text, re.I)}
+            for table in page.tables:
+                cells = [c or "" for row in table.rows for c in row]
+                if len(names) == 1 and any(find_number(t.value, c) for c in cells):
+                    hits |= names
+        if len(hits) == 1:
+            found[t.id] = hits.pop()
+    return found
+
+
+def _printed_as_percent(value: float, quote: str) -> bool:
+    """The quote prints this value with "%" or "percent" next to it."""
+    match = find_number(value, quote)
+    return match is not None and (match.number.percent or match.percent)
+
+
+def paper_seed_count(parameters: Sequence[Parameter]) -> int | None:
+    """The paper's own seed count, only when STATED (else n_p = 3 is ASSUMED, ADR 0011)."""
+    for p in parameters:
+        name = p.path.rsplit(".", 1)[-1].lower()
+        if p.label == "STATED" and name in _SEED_COUNT_NAMES:
+            try:
+                count = int(float(p.value))
+            except (TypeError, ValueError):
+                continue
+            if 2 <= count <= 1000:
+                return count
+    return None
+
+
+class Comparison:
+    def __init__(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        events: EventStore,
+        publish: PublishFn,
+        owned: Callable[[AsyncSession, UUID, UUID], Awaitable[Study]],
+    ) -> None:
+        self.sessions = sessions
+        self.events = events
+        self.publish = publish
+        self.owned = owned
+
+    async def run(self, study_id: UUID, token: UUID, parsed: ParsedPaper | None = None) -> None:
+        async with self.sessions() as session:
+            study = await session.get(Study, study_id)
+            if study is None or study.current_revision_id is None:
+                raise LeaseLostError
+            revision_id = study.current_revision_id
+            revision = await session.get(Revision, revision_id)
+            already = revision is not None and revision.classification is not None
+        if not already:
+            await self._compare(study_id, token, revision_id, parsed)
+        await self._finish(study_id, token, revision_id)
+
+    # ------------------------------------------------------------------ load and judge
+    async def _compare(
+        self, study_id: UUID, token: UUID, revision_id: UUID, parsed: ParsedPaper | None
+    ) -> None:
+        policy = load_policy()
+        async with self.sessions() as session:
+            loaded = await _load(session, study_id, revision_id)
+        result, verdicts, hypotheses, labels = await asyncio.to_thread(
+            _judge_all, loaded, policy, parsed
+        )
+        await self._store(study_id, token, revision_id, result, verdicts, hypotheses, labels)
+
+    async def _store(
+        self,
+        study_id: UUID,
+        token: UUID,
+        revision_id: UUID,
+        result: Classification,
+        verdicts: list[Verdict],
+        hypotheses: list[Hypothesis],
+        labels: Counter[str],
+    ) -> None:
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            written = await session.get(Revision, revision_id)
+            if written is None or written.classification is not None:
+                return  # another worker classified it first: verdicts are written once
+            for v in verdicts:
+                session.add(
+                    VerdictRow(
+                        revision_id=revision_id,
+                        target_id=UUID(v.target_id),
+                        outcome=v.outcome.value,
+                        primary=v.primary,
+                        reason=v.reason,
+                        stats=_json(v.stats),
+                        run_ids=list(v.run_ids),
+                        experiments=list(v.experiments),
+                        notes=list(v.notes),
+                        fidelity="L3" if v.run_ids else None,
+                        fitted=False,
+                        policy_version=v.policy_version,
+                    )
+                )
+            session.add(
+                DiagnosisRow(
+                    revision_id=revision_id, hypotheses=[_hypothesis(h) for h in hypotheses]
+                )
+            )
+            revision = await session.get(Revision, revision_id)
+            if revision is None:
+                raise LeaseLostError
+            revision.classification = result.study_class.value
+            revision.reasons = [*result.reasons, *(f"warning: {w}" for w in result.warnings)]
+            items = [
+                event(
+                    study,
+                    EventType.VERDICT_COMPUTED,
+                    {
+                        "target_id": v.target_id,
+                        "outcome": v.outcome.value,
+                        "policy_version": v.policy_version,
+                    },
+                    AgentName.VERIFIER,
+                )
+                for v in verdicts
+            ] + [
+                event(
+                    study,
+                    EventType.DIAGNOSIS_HYPOTHESIS,
+                    {"kind": h.kind.value, "title": h.title},
+                    AgentName.ORCHESTRATOR,
+                )
+                for h in hypotheses
+            ]
+            log.info(
+                "study_compared",
+                study_id=str(study_id),
+                classification=result.study_class,
+                verdicts=len(verdicts),
+                labels=dict(labels),
+            )
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+
+    # ------------------------------------------------------------------ classify and report
+    async def _finish(self, study_id: UUID, token: UUID, revision_id: UUID) -> None:
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            revision = await session.get(Revision, revision_id)
+            if revision is None or revision.classification is None:
+                raise LeaseLostError
+            outcomes = (
+                await session.scalars(
+                    select(VerdictRow.outcome).where(
+                        VerdictRow.revision_id == revision_id, VerdictRow.primary.is_(True)
+                    )
+                )
+            ).all()
+            items: list[EventIn] = []
+            failing = any(o in {f.value for f in FAILS} for o in outcomes)
+            if StudyStatus(study.status) is StudyStatus.COMPARING and failing:
+                items.append(transition(study, StudyStatus.DIAGNOSING))
+            if StudyStatus(study.status) in {StudyStatus.COMPARING, StudyStatus.DIAGNOSING}:
+                items.append(transition(study, StudyStatus.CLASSIFIED))
+                revision.status = "completed"
+                body = await build_report(session, study, revision)
+                existing = await session.scalar(
+                    select(Report).where(Report.revision_id == revision_id)
+                )
+                if existing is None:
+                    session.add(
+                        Report(
+                            study_id=study.id,
+                            revision_id=revision_id,
+                            snapshot=body.model_dump(mode="json"),
+                        )
+                    )
+                payload = StudyClassifiedPayload(
+                    classification=revision.classification,
+                    reasons=list(revision.reasons),
+                    revision_number=revision.number,
+                    fake=False,
+                ).model_dump(mode="json")
+                items.append(
+                    event(study, EventType.STUDY_CLASSIFIED, payload, AgentName.ORCHESTRATOR)
+                )
+            study.lease_expires_at = None
+            study.lease_token = None
+            study.next_step_at = None
+            events = await self.publish(session, items)
+        await self.events.publish_committed(events)
+
+
+def _judge_all(
+    loaded: Any, policy: Policy, parsed: ParsedPaper | None
+) -> tuple[Classification, list[Verdict], list[Hypothesis], Counter[str]]:
+    """Every verdict, the classification and the diagnosis: pure, run off the event loop."""
+    targets, experiments, facts_in, failed, unstated, labels = loaded
+    ctx = Context(policy, experiments, targets, facts_in["paper_seeds"])
+    tables = table_locations(parsed, targets)
+    verdicts = []
+    for t in targets:
+        v = judge(t, ctx)
+        page, quoted = facts_in["evidence"].get(t.id, (None, None))
+        where = quoted or tables.get(t.id)
+        if page is not None:
+            place = f"p. {page}" + (f", {where}" if where else "")
+            v = replace(
+                v,
+                reason=f"{v.reason} [evidence: {place}]",
+                stats={**v.stats, "location": where},
+            )
+        verdicts.append(v)
+    blocked: dict[str, str] = {}
+    for t in targets:
+        if t.primary and t.testable and t.id in facts_in["not_run"]:
+            ran = any(v.target_id == t.id and v.run_ids for v in verdicts)
+            if not ran:
+                blocked[t.id] = facts_in["not_run"][t.id]
+    assumed = {
+        v.target_id: sorted(
+            {d for rid in v.run_ids for d in facts_in["assumed_by_run"].get(rid, [])}
+        )
+        for v in verdicts
+    }
+    facts = Facts(
+        n_min=policy.n_min,
+        blocked=blocked,
+        assumed=assumed,
+        raster=frozenset(t.id for t in targets if t.unconfirmed_raster),
+        warnings=tuple(facts_in["warnings"]),
+    )
+    result = classify(verdicts, facts)
+    names = {t.id: t.description for t in targets}
+    result = replace(result, reasons=tuple(_named(r, names) for r in result.reasons))
+    hypotheses = [
+        replace(h, title=_named(h.title, names))
+        for h in diagnose(verdicts, experiments, failed, unstated)
+    ]
+    return result, verdicts, hypotheses, labels
+
+
+# ---------------------------------------------------------------------- loading records
+async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any:
+    plan = await session.scalar(
+        select(ExperimentPlan)
+        .where(ExperimentPlan.revision_id == revision_id)
+        .order_by(ExperimentPlan.created_at.desc())
+        .limit(1)
+    )
+    entries = [PlanEntry.model_validate(e) for e in (plan.entries if plan else [])]
+    not_run = [NotRun.model_validate(n) for n in (plan.not_run if plan else [])]
+    revision = await session.get(Revision, revision_id)
+    parameters: list[Parameter] = []
+    if revision is not None and revision.parameter_set_id is not None:
+        parameters = list(
+            (
+                await session.scalars(
+                    select(Parameter).where(Parameter.set_id == revision.parameter_set_id)
+                )
+            ).all()
+        )
+    by_path = {p.path: p for p in parameters}
+    rows = (await session.scalars(select(Target).where(Target.study_id == study_id))).all()
+    targets: list[TargetData] = []
+    evidence_at: dict[str, tuple[int, str | None]] = {}
+    evidence_rows = (
+        {
+            e.id: e
+            for e in (
+                await session.scalars(
+                    select(Evidence).where(Evidence.id.in_([t.evidence_id for t in rows]))
+                )
+            ).all()
+        }
+        if rows
+        else {}
+    )
+    for t in rows:
+        lines: tuple[FigureLine, ...] = ()
+        raster = False
+        figure_id = (t.observed or {}).get("figure_id")
+        if t.kind == "curve" and figure_id:
+            figure = await session.get(Figure, UUID(str(figure_id)))
+            series = list(
+                (
+                    await session.scalars(
+                        select(FigureSeries)
+                        .where(FigureSeries.figure_id == UUID(str(figure_id)))
+                        .order_by(FigureSeries.version)
+                    )
+                ).all()
+            )
+            # The latest version of each line; unlabelled lines are kept apart, never merged.
+            newest = {(s.label if s.label is not None else str(s.id)): s for s in series}
+            lines = tuple(
+                FigureLine(s.label, tuple(s.xs), tuple(s.ys), tuple(s.sigma))
+                for s in newest.values()
+            )
+            raster = (
+                figure is not None
+                and figure.kind != "vector"
+                and any(s.confirmed_by is None for s in newest.values())
+            )
+        value = (t.observed or {}).get("value")
+        ev = evidence_rows.get(t.evidence_id)
+        percent_quote = (
+            ev is not None
+            and isinstance(value, int | float)
+            and _printed_as_percent(float(value), ev.content)
+        )
+        if ev is not None:
+            evidence_at[str(t.id)] = (
+                ev.page,
+                evidence_location(ev.content, (t.observed or {}).get("figure_ref")),
+            )
+        targets.append(
+            TargetData(
+                str(t.id),
+                t.kind,
+                t.description,
+                t.metric,
+                t.split,
+                t.primary,
+                t.testable,
+                value=float(value) if isinstance(value, int | float) else None,
+                sigma=t.sigma,
+                lines=lines,
+                percent_quote=bool(percent_quote),
+                unconfirmed_raster=raster,
+            )
+        )
+
+    runs = (await session.scalars(select(Run).where(Run.plan_id == plan.id))).all() if plan else []
+    reproduce = {e.key: e for e in entries if e.purpose is RunPurpose.REPRODUCE}
+    by_name = {e.experiment: e for e in reproduce.values()}
+    # One sample per (entry, seed): a re-run supersedes the earlier run of the same seed.
+    latest: dict[tuple[str, int], Run] = {}
+    for r in sorted(runs, key=lambda r: (r.ended_at or r.created_at, r.created_at)):
+        if r.entry_key in reproduce and r.status in {"DONE", "FAILED", "CANCELLED"}:
+            latest[(r.entry_key or "", int(r.seed or 0))] = r
+    current = list(latest.values())
+    usable = [r for r in current if r.status == "DONE" and r.comparable and r.fidelity == "L3"]
+    series_rows = (
+        (
+            await session.scalars(
+                select(MetricSeries).where(MetricSeries.run_id.in_([r.id for r in usable]))
+            )
+        ).all()
+        if usable
+        else []
+    )
+    by_run: dict[UUID, dict[tuple[str, str], Series]] = {}
+    for s in series_rows:
+        by_run.setdefault(s.run_id, {})[(s.name, s.split)] = Series(tuple(s.steps), tuple(s.values))
+    grouped: dict[str, list[RunData]] = {}
+    for r in usable:
+        grouped.setdefault(reproduce[r.entry_key or ""].experiment, []).append(
+            RunData(
+                str(r.id),
+                int(r.seed or 0),
+                by_run.get(r.id, {}),
+                str(r.reused_from_run_id) if r.reused_from_run_id else None,
+            )
+        )
+    experiments = [
+        ExperimentData(
+            name,
+            by_name[name].params,
+            frozenset(str(t) for t in by_name[name].target_ids),
+            tuple(sorted(grouped[name], key=lambda x: x.seed)),
+        )
+        for name in sorted(grouped)
+    ]
+    failed = [
+        FailedRun(str(r.id), reproduce[r.entry_key or ""].experiment, r.failure_class or "failed")
+        for r in current
+        if r.status in {"FAILED", "CANCELLED"}
+    ]
+
+    assumed_by_run: dict[str, list[str]] = {}
+    labels: Counter[str] = Counter()
+    for r in usable:
+        for raw in r.config_diff or []:
+            diff = ConfigDiff.model_validate(raw)
+            labels[diff.run_label] += 1
+            ledger = by_path.get(diff.path)
+            high = ledger is not None and ledger.impact == "high"
+            capped = (diff.run_label == "ASSUMED" and diff.inferable) or (
+                diff.run_label in {"ASSUMED", "DEFAULTED"} and high
+            )
+            if capped:
+                assumed_by_run.setdefault(str(r.id), []).append(
+                    f"{diff.path} = {diff.run_value!r} ({diff.run_label}, {diff.reason})"
+                )
+    unstated: list[Unstated] = []
+    seen: set[str] = set()
+    for reason in plan.approval_reasons if plan else []:
+        if (
+            isinstance(reason, dict)
+            and reason.get("kind") == "choice"
+            and reason["path"] not in seen
+        ):
+            seen.add(reason["path"])
+            unstated.append(
+                Unstated(
+                    reason["path"],
+                    reason.get("value"),
+                    reason.get("label", "ASSUMED"),
+                    None,
+                    "implementation choice",
+                )
+            )
+    used: dict[str, Any] = {}
+    for r in usable:
+        for raw in r.config_diff or []:
+            used.setdefault(str(raw.get("path")), raw.get("run_value"))
+    for p in parameters:
+        if p.label == "ASSUMED" and p.inferable and p.path not in seen:
+            seen.add(p.path)
+            value = used.get(p.path, p.value)
+            unstated.append(Unstated(p.path, value, p.label, p.impact, "assumed parameter"))
+
+    not_run_by_target: dict[str, str] = {}
+    for n in not_run:
+        for tid in n.target_ids:
+            not_run_by_target.setdefault(str(tid), f"{n.subject}: {n.reason}")
+    facts: dict[str, Any] = {
+        "paper_seeds": paper_seed_count(parameters),
+        "not_run": not_run_by_target,
+        "assumed_by_run": assumed_by_run,
+        "warnings": [],
+        "evidence": evidence_at,
+    }
+    return targets, experiments, facts, failed, unstated, labels
+
+
+def _named(title: str, names: dict[str, str]) -> str:
+    for target_id, description in names.items():
+        title = title.replace(target_id, f"'{description}'")
+    return title
+
+
+def _json(value: Any) -> Any:
+    """Stats as strict JSON: infinities become None (they never decide anything stored)."""
+    if isinstance(value, dict):
+        return {k: _json(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_json(v) for v in value]
+    if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
+        return None
+    return value
+
+
+def _hypothesis(h: Hypothesis) -> dict[str, Any]:
+    return {
+        "kind": h.kind.value,
+        "title": h.title,
+        "detail": h.detail,
+        "supporting_runs": list(h.supporting_runs),
+        "refuting_runs": list(h.refuting_runs),
+        "target_ids": list(h.target_ids),
+    }
+
+
+async def build_report(session: AsyncSession, study: Study, revision: Revision) -> ComparisonOut:
+    """The report body, from stored records only."""
+    rows = (
+        await session.scalars(select(VerdictRow).where(VerdictRow.revision_id == revision.id))
+    ).all()
+    targets = {
+        t.id: t
+        for t in (await session.scalars(select(Target).where(Target.study_id == study.id))).all()
+    }
+    evidence_ids = [t.evidence_id for t in targets.values()]
+    evidence = (
+        {
+            e.id: e
+            for e in (
+                await session.scalars(select(Evidence).where(Evidence.id.in_(evidence_ids)))
+            ).all()
+        }
+        if evidence_ids
+        else {}
+    )
+    run_ids = [UUID(str(r)) for v in rows for r in v.run_ids]
+    used_runs = (
+        {r.id: r for r in (await session.scalars(select(Run).where(Run.id.in_(run_ids)))).all()}
+        if run_ids
+        else {}
+    )
+    origin_ids = [r.reused_from_run_id for r in used_runs.values() if r.reused_from_run_id]
+    origins = (
+        {r.id: r for r in (await session.scalars(select(Run).where(Run.id.in_(origin_ids)))).all()}
+        if origin_ids
+        else {}
+    )
+
+    def provenance(run_id: UUID) -> str:
+        """§5.5 qualifier per run; a reused run names its source run, date and hardware."""
+        run = used_runs.get(run_id)
+        if run is None:
+            return f"run {str(run_id)[:8]}: record missing"
+        source = origins.get(run.reused_from_run_id) if run.reused_from_run_id else None
+        shown = source or run
+        when = shown.ended_at.astimezone(UTC).strftime("%Y-%m-%d") if shown.ended_at else "?"
+        where = hardware_summary(shown.hardware or {}, shown.backend)
+        head = f"run {str(run.id)[:8]} seed {run.seed}"
+        if run.reused_from_run_id:
+            return f"{head}: reused from run {str(run.reused_from_run_id)[:8]} ({when}, {where})"
+        return f"{head}: {when}, {where}, image {(run.image_digest or '?')[:19]}"
+
+    verdicts = []
+    for v in sorted(
+        rows, key=lambda r: (not r.primary, targets[r.target_id].kind, str(r.target_id))
+    ):
+        target = targets[v.target_id]
+        ev = evidence.get(target.evidence_id)
+        ref = (
+            EvidenceRef(
+                evidence_id=ev.id,
+                page=ev.page,
+                quote=ev.content[:600],
+                location=v.stats.get("location")
+                or evidence_location(ev.content, (target.observed or {}).get("figure_ref")),
+            )
+            if ev is not None
+            else None
+        )
+        verdicts.append(
+            VerdictOut(
+                id=v.id,
+                target_id=v.target_id,
+                target=target.description,
+                kind=target.kind,
+                primary=v.primary,
+                outcome=VerdictOutcome(v.outcome),
+                reason=v.reason,
+                stats=v.stats,
+                run_ids=[UUID(str(r)) for r in v.run_ids],
+                experiments=[str(e) for e in v.experiments],
+                notes=[str(n) for n in v.notes],
+                fidelity=v.fidelity,
+                fitted=v.fitted,
+                policy_version=v.policy_version,
+                evidence=ref,
+                reused_runs=sum(
+                    bool(used_runs[u].reused_from_run_id)
+                    for u in (UUID(str(r)) for r in v.run_ids)
+                    if u in used_runs
+                ),
+                provenance=[provenance(UUID(str(r))) for r in v.run_ids],
+            )
+        )
+    diagnosis = await session.scalar(
+        select(DiagnosisRow).where(DiagnosisRow.revision_id == revision.id)
+    )
+    hypotheses = [HypothesisOut(**h) for h in (diagnosis.hypotheses if diagnosis else [])]
+    settings: Counter[str] = Counter()
+    for r in used_runs.values():  # only the runs the verdicts used
+        for raw in r.config_diff or []:
+            if raw.get("run_label"):  # never invent a label
+                settings[str(raw["run_label"])] += 1
+    reasons = [r for r in revision.reasons if not str(r).startswith("warning: ")]
+    warnings = [
+        str(r).removeprefix("warning: ") for r in revision.reasons if str(r).startswith("warning: ")
+    ]
+    return ComparisonOut(
+        study_id=study.id,
+        revision_id=revision.id,
+        revision_number=revision.number,
+        title=study.title,
+        classification=StudyClassName(revision.classification) if revision.classification else None,
+        reasons=[str(r) for r in reasons],
+        warnings=warnings,
+        verdicts=verdicts,
+        hypotheses=hypotheses,
+        policy_version=load_policy().version,
+        settings=dict(settings),
+        generated_at=datetime.now(UTC),
+    )
+
+
+__all__ = ["Classification", "Comparison", "StudyClass", "build_report", "evidence_location"]

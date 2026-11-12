@@ -1703,6 +1703,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pymupdf" },
     { name = "python-multipart" },
+    { name = "pyyaml" },
     { name = "rapidfuzz" },
     { name = "redis" },
     { name = "scipy" },
@@ -1726,6 +1727,7 @@ dev = [
     { name = "scipy-stubs" },
     { name = "types-aioboto3" },
     { name = "types-docker" },
+    { name = "types-pyyaml" },
 ]
 eval = [
     { name = "matplotlib" },
@@ -1753,6 +1755,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.6,<3.0" },
     { name = "pymupdf", specifier = ">=1.26,<2" },
     { name = "python-multipart", specifier = ">=0.0.33" },
+    { name = "pyyaml", specifier = ">=6" },
     { name = "rapidfuzz", specifier = ">=3.10,<4" },
     { name = "redis", specifier = ">=5.2,<7.0" },
     { name = "scipy", specifier = ">=1.18.1" },
@@ -1776,6 +1779,7 @@ dev = [
     { name = "scipy-stubs", specifier = ">=1.18.1.1" },
     { name = "types-aioboto3", specifier = ">=15.5.0" },
     { name = "types-docker", specifier = ">=7.2.0.20261102" },
+    { name = "types-pyyaml", specifier = ">=6.0.12.20261111" },
 ]
 eval = [
     { name = "matplotlib", specifier = ">=3.11.2" },
@@ -2045,6 +2049,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/fa/67/8d93779ea6562cc34c264dbbf98019958e6c788ba631a126401cab2b4613/types_docker-7.2.0.20261102.tar.gz", hash = "sha256:af141295dfc2760f2452fed89988ecfd86e2a66411206eb7c190aadc41d10e12", size = 37461, upload-time = "2026-11-02T08:32:04.415Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bb/f5/28cee3a471bf9ead6d2cefc2c9b27c6ac8dc19bd8c8077731487101b9457/types_docker-7.2.0.20261102-py3-none-any.whl", hash = "sha256:a5fda816dfc909be4a65892c87983ca007e461cb6fb46aba6481547304de0ebe", size = 51418, upload-time = "2026-11-02T08:32:02.96Z" },
+]
+
+[[package]]
+name = "types-pyyaml"
+version = "6.0.12.20261111"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/80/49/96041fdb54de08a5b47bcfcbb4881873b25bae367d1e4dec79d19dfeb84b/types_pyyaml-6.0.12.20261111.tar.gz", hash = "sha256:c511f563eaf820b948c4ff6f43fe0b9d48b227be442a69058d9f68f139cae1fb", size = 18970, upload-time = "2026-11-11T08:32:30.036Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/54/ec/b23dd6911cd0e870e9396b48929ef7c92b58a551c3651d184bb573f371eb/types_pyyaml-6.0.12.20261111-py3-none-any.whl", hash = "sha256:b7e46cbc847dc235305e95e3e3570792d72e6ccf64bf9b831306f48da490322d", size = 21317, upload-time = "2026-11-11T08:32:29.148Z" },
 ]
 
 [[package]]

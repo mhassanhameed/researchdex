@@ -1,5 +1,5 @@
 """A real Study goes PLANNING -> GENERATING -> (approval) -> EXECUTING on recordings and the
-FakeBackend, stops before COMPARING, and a repeat of the same runs is reused and labelled."""
+FakeBackend, then COMPARING classifies it, and a repeat of the same runs is reused and labelled."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.compare.policy import load_policy
 from app.compute.fake import FakeBackend, Outcome, Script
 from app.compute.parser_runner import ParserLimits
 from app.compute.runtime import FakeRuntime
@@ -31,10 +32,13 @@ from app.db.models import (
     Implementation,
     MetricSeries,
     Paper,
+    Report,
+    Revision,
     Run,
     Study,
     User,
 )
+from app.db.models import Verdict as VerdictRow
 from app.studies.execution import Execution, decide_plan
 from app.studies.execution_views import load_execution, load_run
 from app.studies.pipeline import Pipeline
@@ -144,7 +148,7 @@ async def _runs(pipeline: Pipeline, study_id: UUID) -> list[Run]:
 async def _drive(pipeline: Pipeline, study_id: UUID, *, ticks: int = 80) -> Study:
     for _ in range(ticks):
         study = await _get(pipeline, study_id)
-        if study.execution_complete or study.status != "EXECUTING":
+        if study.status not in {"EXECUTING", "COMPARING", "DIAGNOSING"}:
             return study
         await pipeline.advance(study_id)
     return await _get(pipeline, study_id)
@@ -188,7 +192,7 @@ async def test_cc1_is_generated_planned_approved_and_executed(
 
     await _approve(pipeline, settings, study_id, owner)
     study = await _drive(pipeline, study_id)
-    assert study.status == "EXECUTING" and study.execution_complete
+    assert study.status == "CLASSIFIED" and study.execution_complete
 
     runs = await _runs(pipeline, study_id)
     assert len(runs) == 10  # 2 widths x 5 seeds at L3 (C0: no pilot)
@@ -215,7 +219,15 @@ async def test_cc1_is_generated_planned_approved_and_executed(
 
     async with pipeline.sessions() as session:
         view = await load_execution(session, owner_id=owner, study_id=study_id)
-    assert view.notice and "Stage 4" in view.notice
+    assert view.notice is None  # Stage 4: a finished execution goes on to comparison
+    async with pipeline.sessions() as session:
+        revision = await session.scalar(select(Revision).where(Revision.study_id == study_id))
+        verdicts = (await session.scalars(select(VerdictRow))).all()
+        reports = (await session.scalars(select(Report))).all()
+    assert revision is not None and revision.classification and revision.reasons
+    assert revision.reasons[0].startswith(revision.classification)
+    assert verdicts and all(v.policy_version == load_policy().version for v in verdicts)
+    assert len(reports) == 1 and reports[0].snapshot["classification"] == revision.classification
     assert view.implementation is not None and view.plan is not None
     events = await pipeline.events.read(study_id, after_seq=0, limit=500)
     kinds = [e.type for e in events]
@@ -223,7 +235,7 @@ async def test_cc1_is_generated_planned_approved_and_executed(
     assert kinds.count(EventType.STUDY_RUN_STARTED) == 10
     assert kinds.count(EventType.STUDY_RUN_FINISHED) == 10
     assert EventType.STUDY_RUN_METRIC in kinds
-    assert "COMPARING" not in [e.payload.get("to_status") for e in events]
+    assert "COMPARING" in [e.payload.get("to_status") for e in events]  # Stage 4 step
 
     # The same paper again: every run is an identical earlier execution, reused and labelled.
     second, _ = await _study(pipeline, "cc1_mlp", sha="c" * 64)
@@ -358,7 +370,7 @@ async def test_a_transient_poll_error_does_not_fail_the_study(
 
     monkeypatch.setattr(backend, "poll", flaky)
     study = await _drive(pipeline, study_id)
-    assert study.status == "EXECUTING" and study.execution_complete
+    assert study.status == "CLASSIFIED" and study.execution_complete
     assert all(r.status == "DONE" and r.infra_errors == 0 for r in await _runs(pipeline, study_id))
 
 
@@ -437,8 +449,15 @@ async def test_a_rerun_is_guarded_and_audited(pipeline: Pipeline, settings: Sett
     study_id, owner = await _study(pipeline, "cc5_fabricated", sha="m" * 64)
     await pipeline.advance(study_id)
     await _approve(pipeline, settings, study_id, owner)
-    await _drive(pipeline, study_id)
-    done = (await _runs(pipeline, study_id))[0]
+    # A re-run is allowed while the Study executes (after classification it is Stage 5's
+    # "revise and re-run"): take the first finished run while others are still going.
+    for _ in range(40):
+        await pipeline.advance(study_id)
+        finished = [r for r in await _runs(pipeline, study_id) if r.status == "DONE"]
+        if finished:
+            break
+    assert (await _get(pipeline, study_id)).status == "EXECUTING"
+    done = finished[0]
     async with pipeline.sessions() as session:
         fresh = await rerun(
             session, pipeline.events, owner_id=owner, study_id=study_id, run_id=done.id
@@ -452,7 +471,14 @@ async def test_a_rerun_is_guarded_and_audited(pipeline: Pipeline, settings: Sett
     assert rows[fresh.id].status == "DONE" and rows[fresh.id].reused_from_run_id is None
     async with pipeline.sessions() as session:
         audit = await session.scalar(select(AuditLog).where(AuditLog.action == "run.rerun"))
+        verdicts = (await session.scalars(select(VerdictRow))).all()
     assert audit is not None
+    # One sample per seed (reviewer M3): the re-run supersedes the original in every verdict.
+    used = {str(r) for v in verdicts for r in v.run_ids}
+    assert str(fresh.id) in used and str(done.id) not in used
+    for v in verdicts:
+        if v.stats.get("n") is not None and v.run_ids:
+            assert v.stats["n"] <= len({rows[UUID(str(r))].seed for r in v.run_ids})
 
 
 # ---------------------------------------------------------------- reviewer re-check (Stage 3)

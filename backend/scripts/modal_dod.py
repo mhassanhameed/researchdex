@@ -35,7 +35,8 @@ from app.core.audit import record_audit
 from app.core.config import LlmModeName, Settings, get_settings
 from app.core.events import EventBus, EventStore
 from app.core.llm.gateway import build_gateway
-from app.db.models import Paper, Run, Study, User
+from app.db.models import Paper, Revision, Run, Study, User
+from app.db.models import Verdict as VerdictRow
 from app.db.redis import create_redis
 from app.db.session import create_engine, create_session_factory
 from app.studies.execution import decide_plan
@@ -184,7 +185,8 @@ async def study_case(settings: Settings, case: str, repeat: bool) -> None:
                         target=str(study.id),
                         data={
                             "by": "modal_dod script",
-                            "basis": "pre-approved Stage 3 Modal budget ($5.00)",
+                            "basis": "pre-approved stage compute budget (Modal cap $5.00; "
+                            "local Docker is free)",
                         },
                     )
                     await decide_plan(
@@ -200,7 +202,7 @@ async def study_case(settings: Settings, case: str, repeat: bool) -> None:
             if row.status in {"FAILED", "BLOCKED", "CANCELLED"}:
                 say(f"study ended {row.status}: {row.failure_reason}")
                 break
-            if row.status == "EXECUTING" and row.execution_complete:
+            if row.status == "CLASSIFIED":
                 break
             await pipeline.advance(study.id)
             await asyncio.sleep(2)
@@ -219,6 +221,24 @@ async def study_case(settings: Settings, case: str, repeat: bool) -> None:
                 f"{run.failure_class or ''} wall {run.wall_s or 0:.1f}s ${run.cost_usd} "
                 f"({run.cost_basis}){reused} sandbox {run.sandbox_ref}"
             )
+        async with sessions() as session:
+            row = await session.get(Study, study.id)
+            revision = await session.get(Revision, row.current_revision_id) if row else None
+            verdicts = (
+                (
+                    await session.scalars(
+                        select(VerdictRow).where(VerdictRow.revision_id == revision.id)
+                    )
+                ).all()
+                if revision
+                else []
+            )
+        if revision is not None and revision.classification:
+            say(f"CLASSIFICATION {revision.classification} (revision {revision.number})")
+            for reason in revision.reasons:
+                say(f"  - {reason}")
+            for v in verdicts:
+                say(f"  verdict {'P' if v.primary else ' '} {v.outcome}: {v.reason[:160]}")
     finally:
         await redis.aclose()
         await engine.dispose()
@@ -226,8 +246,13 @@ async def study_case(settings: Settings, case: str, repeat: bool) -> None:
 
 async def run(case: str, repeat: bool) -> None:
     settings = get_settings()
-    if settings.resolved_compute_backend is not ComputeBackendName.MODAL:
-        raise SystemExit("needs COMPUTE_BACKEND=modal (use make modal-dod)")
+    backend = settings.resolved_compute_backend
+    if backend is ComputeBackendName.DOCKER and case in {"gpu_smoke", "parser"}:
+        raise SystemExit(f"{case} runs on Modal only (make modal-dod)")
+    if backend not in {ComputeBackendName.MODAL, ComputeBackendName.DOCKER}:
+        raise SystemExit(
+            "needs COMPUTE_BACKEND=modal (make modal-dod) or docker (make compare-dod)"
+        )
     if settings.llm_mode is not LlmModeName.REPLAY:
         raise SystemExit("DoD runs replay every LLM call; set LLM_MODE=replay")
     spend = _spend(settings)

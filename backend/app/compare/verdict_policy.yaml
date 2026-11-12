@@ -1,0 +1,49 @@
+# verdict_policy.yaml v1: pre-registered margins and thresholds (blueprint §5.2, §5.3, ADR 0011).
+# Changing anything here is a new version: every verdict and report is stamped with it.
+version: "1.2"  # 1.1: Welch t orderings, error family; 1.2: proportion families convert units
+level: 0.90            # a 90% t interval = TOST at alpha 0.05
+n_min: 3               # seeds needed before a target can support Strong
+curve:
+  grid_points: 25      # shared grid over the overlapping x range
+  point_share: 0.80    # share of grid points that must be equivalent
+ordering:
+  method: welch_t_one_sided
+  confirm: 0.95        # one-sided t confidence in the claimed order at or above this confirms it
+  contradict: 0.05     # at or below this contradicts it
+families:
+  accuracy:            # accuracy / error, in percentage points of the paper's scale
+    match: [accuracy, acc, top1, top5, f1, auc, precision, recall]
+    unit: points
+    proportion: true     # a fraction or a percent: converted to the paper's scale
+    higher_is_better: true
+    strict: 0.5
+    approx: 1.5
+  error:              # error rates: lower is better, same point margins as accuracy
+    match: [error, err, wer, cer]
+    unit: points
+    proportion: true
+    higher_is_better: false
+    strict: 0.5
+    approx: 1.5
+  loss:
+    match: [loss, perplexity, ppl, nll, mse, rmse, mae, cost]
+    unit: relative
+    higher_is_better: false
+    strict: 0.03
+    approx: 0.10
+  return:
+    match: [return, reward]
+    unit: sigma_paper
+    higher_is_better: true
+    strict: 0.5
+    approx: 1.0
+  fitted_parameter:
+    match: []
+    unit: relative
+    strict: 0.05
+    approx: 0.15
+  default:             # no family matched: the verdict says so
+    match: []
+    unit: relative
+    strict: 0.03
+    approx: 0.10

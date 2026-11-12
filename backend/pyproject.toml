@@ -29,6 +29,7 @@ dependencies = [
     "docker>=7.1",
     "packaging>=24",
     "modal>=1.0",
+    "pyyaml>=6",
 ]
 
 [dependency-groups]
@@ -46,6 +47,7 @@ dev = [
     "types-aioboto3>=15.5.0",
     "scipy-stubs>=1.18.1.1",
     "types-docker>=7.2.0.20261102",
+    "types-pyyaml>=6.0.12.20261111",
 ]
 eval = [
     "matplotlib>=3.11.2",

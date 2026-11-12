@@ -19,6 +19,7 @@ from app.api.deps import (
     Store,
 )
 from app.api.event_stream import serve_event_stream
+from app.contracts.comparison import ReportOut, ShareLinkOut
 from app.contracts.execution import (
     ApprovePlanRequest,
     ExecutionOut,
@@ -33,7 +34,7 @@ from app.core.errors import AppError, PayloadTooLargeError
 from app.core.events import EventStore, get_event_store
 from app.db.models import Study
 from app.ingest.service import PdfSource
-from app.studies import execution, execution_views, service, understanding
+from app.studies import execution, execution_views, reports, service, understanding
 
 router = APIRouter(prefix="/studies", tags=["studies"])
 
@@ -268,6 +269,26 @@ async def rerun_run(
     return await execution_views.rerun(
         session, events, owner_id=principal.user_id, study_id=study_id, run_id=run_id
     )
+
+
+@router.get("/{study_id}/report", response_model=ReportOut)
+async def get_report(study_id: UUID, principal: CurrentUser, session: DbSession) -> ReportOut:
+    return await reports.load_report(session, owner_id=principal.user_id, study_id=study_id)
+
+
+@router.post("/{study_id}/report/share", response_model=ShareLinkOut)
+async def share_report(
+    study_id: UUID, principal: CsrfProtectedUser, session: DbSession
+) -> ShareLinkOut:
+    return await reports.share(session, owner_id=principal.user_id, study_id=study_id)
+
+
+@router.delete("/{study_id}/report/share", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_report_share(
+    study_id: UUID, principal: CsrfProtectedUser, session: DbSession
+) -> Response:
+    await reports.revoke(session, owner_id=principal.user_id, study_id=study_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 AfterSeq = Annotated[int, Query(ge=0, description="Return events with seq greater than this.")]

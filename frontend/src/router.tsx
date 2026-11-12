@@ -16,6 +16,7 @@ import { NewStudyScreen } from "@/screens/NewStudyScreen";
 import { Shell } from "@/screens/Shell";
 import { StudyListScreen } from "@/screens/StudyListScreen";
 import { StudyScreen } from "@/screens/StudyScreen";
+import { SharedReportScreen } from "@/report/ReportPanel";
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 5_000 } },
@@ -110,9 +111,16 @@ const run = createRoute({
   component: RunScreen,
 });
 
+const shared = createRoute({
+  getParentRoute: () => root,
+  path: "/r/$token",
+  component: SharedReportScreen,
+});
+
 const routeTree = root.addChildren([
   login,
   register,
+  shared,
   app.addChildren([studies, newStudy, study, evidence, run]),
 ]);
 

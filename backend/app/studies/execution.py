@@ -7,8 +7,7 @@ USER_CONFIRMED) or denies it.
 
 EXECUTING (a short leased step on every tick, never a long wait): runs are created from the plan,
 reused from the cache when an identical earlier run exists, submitted, polled and collected. When
-every run has ended the Study stays in EXECUTING with `execution_complete`: comparison arrives in
-Stage 4.
+every run has ended the Study moves on to COMPARING (`app/studies/comparison.py`).
 """
 
 from __future__ import annotations
@@ -105,7 +104,6 @@ MAX_INFRA_ERRORS: Final = 5
 UNVERIFIED: Final = "data integrity not verified"
 ACTIVE_STATUSES: Final = frozenset({RunStatus.QUEUED.value, RunStatus.RUNNING.value})
 BYPASS_CACHE: Final = "bypass-cache"
-NOTICE: Final = "All planned runs have ended. Comparison with the paper arrives in Stage 4."
 SIMULATE_REASON: Final = "simulator check, not a reproduction"
 
 OwnedFn = Callable[[AsyncSession, UUID, UUID], Awaitable[Study]]
@@ -1329,14 +1327,9 @@ class Execution:
             _release(study, study.failure_reason if status is not StudyStatus.EXECUTING else None)
             items = []
             if complete and status is StudyStatus.EXECUTING:
-                items.append(
-                    event(
-                        study,
-                        EventType.LEDGER_UPDATED,
-                        {"execution_complete": True, "notice": NOTICE},
-                        AgentName.ORCHESTRATOR,
-                    )
-                )
+                # Every run has ended: the comparison with the paper is the next step.
+                items.append(transition(study, StudyStatus.COMPARING))
+                study.next_step_at = None
             events = await self.publish(session, items)
         await self.events.publish_committed(events)
 

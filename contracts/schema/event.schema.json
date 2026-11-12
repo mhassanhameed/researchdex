@@ -68,7 +68,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.12.0/event.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.13.0/event.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "A stored, ordered event. `seq` is gap-free and starts at 1 within each run.",
@@ -102,7 +102,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "0.12.0",
+      "default": "0.13.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -133,5 +133,5 @@
   ],
   "title": "Event",
   "type": "object",
-  "x-schema-version": "0.12.0"
+  "x-schema-version": "0.13.0"
 }

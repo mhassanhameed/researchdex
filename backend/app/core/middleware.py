@@ -39,6 +39,12 @@ def _incoming_request_id(scope: Scope) -> str:
     return uuid.uuid4().hex
 
 
+def _loggable(path: str) -> str:
+    """The path as logged: share tokens are secrets and never reach a log line."""
+    prefix = "/api/v1/shared/"
+    return prefix + "<token>" if path.startswith(prefix) else path
+
+
 def _route_template(scope: Scope) -> str:
     route: Any = scope.get("route")
     path = getattr(route, "path", None)
@@ -58,7 +64,7 @@ class RequestContextMiddleware:
 
         request_id = _incoming_request_id(scope)
         method: str = scope["method"]
-        path: str = scope["path"]
+        path: str = _loggable(scope["path"])
         status_code = 500
         start = time.perf_counter()
 

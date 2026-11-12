@@ -1,5 +1,5 @@
 {
-  "$id": "https://researchdex.dev/contracts/0.12.0/study_transition_payload.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.13.0/study_transition_payload.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One change of a Study's state.",
@@ -50,5 +50,5 @@
   ],
   "title": "StudyTransitionPayload",
   "type": "object",
-  "x-schema-version": "0.12.0"
+  "x-schema-version": "0.13.0"
 }

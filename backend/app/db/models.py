@@ -85,6 +85,16 @@ FIGURE_KINDS: Final = ("vector", "raster")
 TARGET_KINDS: Final = ("scalar", "curve", "ordering", "trend", "qualitative")
 TARGET_ROLES: Final = ("calibration", "validation", "both", "display")
 # Blueprint §5.4 study-level classes.
+VERDICT_OUTCOMES: Final = (
+    "equivalent_strict",
+    "equivalent_approximate",
+    "not_equivalent",
+    "undetermined",
+    "confirmed",
+    "contradicted",
+    "partial",
+    "not_testable",
+)
 CLASSIFICATIONS: Final = ("STRONG", "APPROXIMATE", "PARTIAL", "FAILED", "INCONCLUSIVE", "BLOCKED")
 
 
@@ -660,6 +670,66 @@ class ComputeLedgerEntry(Base):
     basis: Mapped[str] = mapped_column(Text)
     detail: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
     at: Mapped[datetime] = created_at()
+
+
+# --------------------------------------------------------------------------- comparison (Stage 4)
+class Verdict(Base):
+    """One target's verdict for one revision (blueprint §5.2). Append-only: never updated."""
+
+    __tablename__ = "verdicts"
+    __table_args__ = (
+        UniqueConstraint("revision_id", "target_id"),
+        CheckConstraint(one_of("outcome", VERDICT_OUTCOMES), name="outcome"),
+        Index("ix_verdicts_revision_id", "revision_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    revision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("revisions.id", ondelete="CASCADE"))
+    target_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("targets.id", ondelete="CASCADE"))
+    outcome: Mapped[str] = mapped_column(Text)
+    primary: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str] = mapped_column(Text)
+    # The numbers that decided it: d, CI, margins, n, sigma source, p for orderings, ...
+    stats: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    run_ids: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    experiments: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    notes: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    fidelity: Mapped[str | None] = mapped_column(Text)
+    fitted: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    policy_version: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+
+
+class Diagnosis(Base):
+    """Diagnosis v1 for one revision: code-checked hypotheses with their runs."""
+
+    __tablename__ = "diagnoses"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    revision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("revisions.id", ondelete="CASCADE"), unique=True
+    )
+    hypotheses: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    created_at: Mapped[datetime] = created_at()
+
+
+class Report(Base):
+    """A frozen snapshot of a classified revision. A share link reads only this snapshot."""
+
+    __tablename__ = "reports"
+    __table_args__ = (Index("ix_reports_study_id", "study_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    study_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"))
+    revision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("revisions.id", ondelete="CASCADE"), unique=True
+    )
+    snapshot: Mapped[dict[str, Any]] = mapped_column()
+    # SHA-256 of the share token; the token itself is shown once and never stored.
+    share_token_hash: Mapped[str | None] = mapped_column(Text, unique=True)
+    shared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at()
 
 
 # --------------------------------------------------------------------------- events

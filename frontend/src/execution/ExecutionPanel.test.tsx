@@ -130,15 +130,15 @@ describe("ExecutionView", () => {
     await waitFor(() => expect(deny).toHaveBeenCalledWith("s1"));
   });
 
-  it("shows the Stage 4 notice once every run has ended", () => {
+  it("shows a notice from the backend word for word", () => {
     const done = {
       ...EXECUTION,
       status: "EXECUTING",
       execution_complete: true,
-      notice: "All planned runs have ended. Comparison with the paper arrives in Stage 4.",
+      notice: "All planned runs have ended.",
     };
     wrap(<ExecutionView studyId="s1" execution={done} events={[]} />);
-    expect(screen.getByText(/arrives in Stage 4/)).toBeInTheDocument();
+    expect(screen.getByText("All planned runs have ended.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve plan" })).toBeNull();
   });
 });

@@ -87,6 +87,10 @@ modal-dod: ## SPENDS MODAL CREDIT (stage cap $5.00). DoD run: make modal-dod cas
 	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
 	COMPUTE_BACKEND=modal LLM_MODE=replay $(UV) run python -m scripts.modal_dod $(case) $(args)
 
+compare-dod: ## Stage 4 DoD on local Docker (free): make compare-dod case=cc1_mlp|cc5_fabricated|cc2_sir|cc3_adam
+	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
+	COMPUTE_BACKEND=docker LLM_MODE=replay $(UV) run python -m scripts.modal_dod $(case) $(args)
+
 synthpapers: ## Run the SynthPaper experiments and write eval/synthpapers/out (changes recordings' keys)
 	$(UV) run --group eval python ../eval/synthpapers/generate.py
 

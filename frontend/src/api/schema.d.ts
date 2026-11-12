@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shared/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Shared Report */
+        get: operations["get_shared_report_api_v1_shared__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies": {
         parameters: {
             query?: never;
@@ -257,6 +274,41 @@ export interface paths {
         /** Deny Plan */
         post: operations["deny_plan_api_v1_studies__study_id__plan_deny_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Report */
+        get: operations["get_report_api_v1_studies__study_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/report/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Share Report */
+        post: operations["share_report_api_v1_studies__study_id__report_share_post"];
+        /** Revoke Report Share */
+        delete: operations["revoke_report_share_api_v1_studies__study_id__report_share_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -421,6 +473,49 @@ export interface components {
             sha256: string;
         };
         /**
+         * ComparisonOut
+         * @description The report body. A share link serves a frozen copy of this.
+         */
+        ComparisonOut: {
+            classification: components["schemas"]["StudyClassName"] | null;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Hypotheses */
+            hypotheses: components["schemas"]["HypothesisOut"][];
+            /** Policy Version */
+            policy_version: string;
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Revision Number */
+            revision_number: number;
+            /**
+             * Settings
+             * @description Counts of each provenance label among the parameters the runs used.
+             */
+            settings: {
+                [key: string]: number;
+            };
+            /**
+             * Study Id
+             * Format: uuid
+             */
+            study_id: string;
+            /** Title */
+            title: string;
+            /** Verdicts */
+            verdicts: components["schemas"]["VerdictOut"][];
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
          * ComputeBackendName
          * @enum {string}
          */
@@ -520,7 +615,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.12.0
+             * @default 0.13.0
              */
             schema_version: string;
             /** Seq */
@@ -576,6 +671,23 @@ export interface components {
             text: string;
             /** Verified */
             verified: boolean;
+        };
+        /** EvidenceRef */
+        EvidenceRef: {
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+            /**
+             * Location
+             * @description Table or figure named near the quote, found by code.
+             */
+            location: string | null;
+            /** Page */
+            page: number;
+            /** Quote */
+            quote: string;
         };
         /** ExecutionOut */
         ExecutionOut: {
@@ -715,6 +827,21 @@ export interface components {
              * Format: date-time
              */
             ts: string;
+        };
+        /** HypothesisOut */
+        HypothesisOut: {
+            /** Detail */
+            detail: string;
+            /** Kind */
+            kind: string;
+            /** Refuting Runs */
+            refuting_runs: string[];
+            /** Supporting Runs */
+            supporting_runs: string[];
+            /** Target Ids */
+            target_ids: string[];
+            /** Title */
+            title: string;
         };
         /** ImplementationChoiceOut */
         ImplementationChoiceOut: {
@@ -993,6 +1120,14 @@ export interface components {
              */
             last_seq: number;
         };
+        /** ReportOut */
+        ReportOut: {
+            report: components["schemas"]["ComparisonOut"];
+            /** Revisions */
+            revisions: components["schemas"]["RevisionSummary"][];
+            /** Shared */
+            shared: boolean;
+        };
         /** ReproducibilityProfile */
         ReproducibilityProfile: {
             /** Code Availability */
@@ -1036,6 +1171,26 @@ export interface components {
              * Format: uuid
              */
             revision_id: string;
+        };
+        /** RevisionSummary */
+        RevisionSummary: {
+            classification: components["schemas"]["StudyClassName"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: number;
+            /** Reason */
+            reason: string;
+            /** Status */
+            status: string;
         };
         /** RunDetailOut */
         RunDetailOut: {
@@ -1243,6 +1398,16 @@ export interface components {
             /** Ys */
             ys: number[];
         };
+        /** ShareLinkOut */
+        ShareLinkOut: {
+            /** Token */
+            token: string;
+            /**
+             * Url Path
+             * @description `/r/<token>`; the token is shown only once.
+             */
+            url_path: string;
+        };
         /** SpecItem */
         SpecItem: {
             /** Evidence Ids */
@@ -1269,6 +1434,11 @@ export interface components {
          * @description Any message on the run-events WebSocket. `kind` tells the client which one.
          */
         StreamMessage: components["schemas"]["StreamEvent"] | components["schemas"]["ReplayComplete"] | components["schemas"]["Heartbeat"];
+        /**
+         * StudyClassName
+         * @enum {string}
+         */
+        StudyClassName: "STRONG" | "APPROXIMATE" | "PARTIAL" | "FAILED" | "INCONCLUSIVE" | "BLOCKED";
         /** StudyClassifiedPayload */
         StudyClassifiedPayload: {
             /** Classification */
@@ -1412,6 +1582,60 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VerdictOut */
+        VerdictOut: {
+            evidence: components["schemas"]["EvidenceRef"] | null;
+            /** Experiments */
+            experiments: string[];
+            /** Fidelity */
+            fidelity: string | null;
+            /** Fitted */
+            fitted: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Notes */
+            notes: string[];
+            outcome: components["schemas"]["VerdictOutcome"];
+            /** Policy Version */
+            policy_version: string;
+            /** Primary */
+            primary: boolean;
+            /**
+             * Provenance
+             * @description Per run: seed, date, hardware; a reused run names its source run (§5.5).
+             */
+            provenance: string[];
+            /** Reason */
+            reason: string;
+            /**
+             * Reused Runs
+             * @description How many of its runs were reused from the cache.
+             */
+            reused_runs: number;
+            /** Run Ids */
+            run_ids: string[];
+            /** Stats */
+            stats: {
+                [key: string]: unknown;
+            };
+            /** Target */
+            target: string;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+        };
+        /**
+         * VerdictOutcome
+         * @enum {string}
+         */
+        VerdictOutcome: "equivalent_strict" | "equivalent_approximate" | "not_equivalent" | "undetermined" | "confirmed" | "contradicted" | "partial" | "not_testable";
     };
     responses: never;
     parameters: never;
@@ -1580,6 +1804,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_shared_report_api_v1_shared__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonOut"];
                 };
             };
             /** @description Validation Error */
@@ -1856,6 +2111,97 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlanOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_api_v1_studies__study_id__report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_report_api_v1_studies__study_id__report_share_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_report_share_api_v1_studies__study_id__report_share_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

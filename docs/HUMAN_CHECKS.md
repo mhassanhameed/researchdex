@@ -25,4 +25,15 @@ blocking the work. Tick them off and note anything wrong next to the item.
 
 ## Stage 4: comparison, classification, diagnosis v1, report
 
-(Added when Stage 4 lands.)
+- [ ] **Read the reason list of each classification** (CC1, CC5). Every sentence must carry a
+  number you can check against its verdict card (d, CI, τ, seeds, or bootstrap P).
+- [ ] **Open a share link logged out on your phone.** Use a private window. You should see the
+  frozen report, no PDF, and nothing that needs a login. Revoke the link, reload, and check that
+  it stops working.
+- [ ] **Review the decisions marked PROVISIONAL** in `docs/stages/stage-4-plan.md`
+  (U1–U14), especially U4 (ordering direction from the paper's own numbers) and U7 (assumed
+  values cap a Study at Approximate).
+- [ ] **CC1's learning rate.** The report should list it as a sensitivity candidate with the
+  value the runs used. The answer key's hidden value is 0.0032.
+- [ ] **Visual check of the report** at 375×812 and 1440×900. The e2e screenshots are in
+  `frontend/test-results/screens/*-report.png` and `*-shared-phone.png`.

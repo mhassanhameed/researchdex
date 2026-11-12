@@ -68,7 +68,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.12.0/event_in.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.13.0/event_in.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "An event as emitted by a producer, before the store assigns `seq`.",
@@ -102,7 +102,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "0.12.0",
+      "default": "0.13.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -127,5 +127,5 @@
   ],
   "title": "EventIn",
   "type": "object",
-  "x-schema-version": "0.12.0"
+  "x-schema-version": "0.13.0"
 }

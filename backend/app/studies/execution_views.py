@@ -47,7 +47,7 @@ from app.db.models import (
     RunArtifact,
     Study,
 )
-from app.studies.execution import BYPASS_CACHE, NOTICE
+from app.studies.execution import BYPASS_CACHE
 from app.studies.states import StudyStatus
 
 LOG_TAIL_BYTES: Final = 16_000
@@ -60,7 +60,7 @@ async def _owned_study(session: AsyncSession, owner_id: UUID, study_id: UUID) ->
     return study
 
 
-def _hardware_summary(hardware: dict[str, Any], backend: str | None) -> str:
+def hardware_summary(hardware: dict[str, Any], backend: str | None) -> str:
     parts = [backend or "unknown backend"]
     cpu = hardware.get("cpu_limit") or hardware.get("cpu")
     if cpu:
@@ -76,7 +76,7 @@ def _reused_from(origin: Run | None) -> ReusedFrom | None:
     when = (
         origin.ended_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if origin.ended_at else "?"
     )
-    hardware = _hardware_summary(origin.hardware or {}, origin.backend)
+    hardware = hardware_summary(origin.hardware or {}, origin.backend)
     return ReusedFrom(
         run_id=origin.id,
         ended_at=origin.ended_at,
@@ -162,12 +162,11 @@ async def load_execution(session: AsyncSession, *, owner_id: UUID, study_id: UUI
             if wanted:
                 found = await session.scalars(select(Run).where(Run.id.in_(wanted)))
                 origins = {r.id: r for r in found.all()}
-    executing = StudyStatus(study.status) is StudyStatus.EXECUTING
     return ExecutionOut(
         study_id=study.id,
         status=study.status,
         execution_complete=study.execution_complete,
-        notice=NOTICE if executing and study.execution_complete else None,
+        notice=None,
         run_scope=study.run_scope,
         budget_usd=study.budget_usd,
         spent_usd=study.spent_usd,

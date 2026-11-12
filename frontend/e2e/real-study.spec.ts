@@ -26,11 +26,17 @@ async function capture(page: Page, name: string): Promise<void> {
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
+  // WebKit refuses screenshots taller than 32767 px; a full Study page on a phone can be.
+  // The limit is in device pixels: CSS height times devicePixelRatio (3 on the phone profile).
+  const pixels = await page.evaluate(
+    () => document.documentElement.scrollHeight * window.devicePixelRatio,
+  );
+  await page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: pixels < 32_000 });
 }
 
-test("a real paper is understood, planned, approved and executed up to Stage 4", async ({
+test("a real paper is understood, planned, executed, classified and shared", async ({
   page,
+  browser,
 }, info) => {
   test.setTimeout(240_000);
   const project = info.project.name;
@@ -102,12 +108,30 @@ test("a real paper is understood, planned, approved and executed up to Stage 4",
   await capture(page, `${project}-plan`);
   await page.getByRole("button", { name: "Approve plan" }).click();
 
-  await expect(page.getByText(/Comparison with the paper arrives in Stage 4/)).toBeVisible({
-    timeout: 150_000,
-  });
-  await expect(page.getByTestId("study-status")).toHaveText("EXECUTING");
+  await expect(page.getByTestId("study-status")).toHaveText("CLASSIFIED", { timeout: 150_000 });
+  await expect(page.getByTestId("classification")).toHaveText(
+    /^(STRONG|APPROXIMATE|PARTIAL|FAILED|INCONCLUSIVE|BLOCKED)$/,
+  );
+  await expect(page.getByTestId("reasons").getByRole("listitem").first()).toBeVisible();
+  await expect(page.getByTestId("verdict").first()).toBeVisible();
   await expect(page.getByText(/reproduced/i)).toHaveCount(0);
-  await capture(page, `${project}-executed`);
+  await capture(page, `${project}-report`);
+
+  // A share link opens the frozen report logged out, with no PDF.
+  await page.getByRole("button", { name: "Create share link" }).click();
+  const shareUrl = await page.getByLabel("Share link").inputValue();
+  expect(shareUrl).toContain("/r/");
+  const anonymous = await browser.newContext({ viewport: { width: 375, height: 812 } });
+  const shared = await anonymous.newPage();
+  await shared.goto(shareUrl);
+  await expect(shared.getByTestId("classification")).toHaveText(
+    /^(STRONG|APPROXIMATE|PARTIAL|FAILED|INCONCLUSIVE|BLOCKED)$/,
+    { timeout: 20_000 }, // a cold public fetch under a loaded dev server
+  );
+  await expect(shared.getByText(/read-only snapshot/)).toBeVisible();
+  await expect(shared.getByText(/open in the PDF/)).toHaveCount(0);
+  await capture(shared, `${project}-shared-phone`);
+  await anonymous.close();
 
   await page.getByTestId("run-list").getByRole("link").first().click();
   await expect(page.getByTestId("run-status")).toHaveText("DONE");

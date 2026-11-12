@@ -39,6 +39,7 @@ from app.ingest.figures import digitise_page
 from app.ingest.store import store_paper_structure
 from app.spec.extractor import MAX_RETRIES, extract
 from app.spec.store import store_extraction
+from app.studies.comparison import Comparison
 from app.studies.execution import Execution
 from app.studies.leases import LeaseLostError
 from app.studies.states import StudyStatus, assert_transition
@@ -53,7 +54,11 @@ _STEPS: Final = (
     StudyStatus.PLANNING,
     StudyStatus.GENERATING,
     StudyStatus.EXECUTING,
+    StudyStatus.COMPARING,
+    StudyStatus.DIAGNOSING,
 )
+# Comparison runs after every run has ended (`execution_complete` is then True).
+_COMPARISON_STEPS: Final = (StudyStatus.COMPARING, StudyStatus.DIAGNOSING)
 _EXECUTION_STEPS: Final = (StudyStatus.PLANNING, StudyStatus.GENERATING, StudyStatus.EXECUTING)
 # Not steps, but while runs are active their sandboxes must still be polled (waiting) or
 # cancelled and settled (ended): never left running unpaid or unrecorded.
@@ -90,6 +95,7 @@ async def due_real_studies(
                         Study.status.in_([status.value for status in _STEPS]),
                         Study.execution_complete.is_(False),
                     ),
+                    Study.status.in_([status.value for status in _COMPARISON_STEPS]),
                     and_(
                         Study.status.in_([status.value for status in _SETTLING]),
                         exists().where(Run.study_id == Study.id, Run.status.in_(_ACTIVE_RUNS)),
@@ -219,6 +225,9 @@ class Pipeline:
                 if status in _EXECUTION_STEPS:
                     await self._execution_step(study_id, token, status)
                     return
+                if status in _COMPARISON_STEPS:
+                    await self._comparison_step(study_id, token)
+                    return
                 if status is StudyStatus.INGESTING:
                     await self._ingest(study_id, token)
                 await self._extract(study_id, token)
@@ -256,6 +265,23 @@ class Pipeline:
         study.failure_reason = reason
         study.lease_expires_at = None
         study.lease_token = None
+
+    async def _comparison_step(self, study_id: UUID, token: UUID) -> None:
+        comparison = Comparison(self.sessions, self.events, self._commit_events, self._owned)
+        parsed = None
+        try:  # table names are a courtesy; never block a verdict, but never hide the fault
+            async with self.sessions() as session:
+                study = await session.get(Study, study_id)
+                paper = await session.get(Paper, study.paper_id) if study else None
+            if paper is None:
+                raise LookupError("no paper")
+            stored = await self.artifacts.get_bytes(_parsed_key(paper))
+            parsed = await asyncio.to_thread(ParsedPaper.model_validate_json, stored)
+        except Exception as error:
+            logger.warning(
+                "parsed_paper_unavailable", study_id=str(study_id), error=type(error).__name__
+            )
+        await comparison.run(study_id, token, parsed)
 
     async def _execution_step(self, study_id: UUID, token: UUID, status: StudyStatus) -> None:
         if self.execution is None:

@@ -3,6 +3,14 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.13.0 (2026-11-12)
+
+Additions only, so a minor bump.
+
+- New comparison contracts (Stage 4): `VerdictOut`, `HypothesisOut`, `ComparisonOut` (the report
+  body), `ReportOut`, `RevisionSummary`, `ShareLinkOut`, `EvidenceRef`, and the enums
+  `VerdictOutcome` and `StudyClassName` (API responses; events reuse `StudyClassifiedPayload`).
+
 ## 0.12.0 (2026-11-11)
 
 Additions only, so a minor bump.
