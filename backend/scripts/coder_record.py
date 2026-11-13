@@ -118,7 +118,8 @@ async def run(case: str) -> int:
     finally:
         after = spend.stage_total()
         say(f"this conversation: ${after - before:.4f}")
-        say(f"STAGE 3 ANTHROPIC SPEND: ${after:.4f} of ${settings.llm_stage_cap_usd:.2f}")
+        cap = settings.llm_stage_cap_usd
+        say(f"{settings.llm_stage.upper()} ANTHROPIC SPEND: ${after:.4f} of ${cap:.2f}")
         await engine.dispose()
 
 

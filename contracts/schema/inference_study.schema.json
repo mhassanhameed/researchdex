@@ -1,0 +1,476 @@
+{
+  "$defs": {
+    "Identifiability": {
+      "enum": [
+        "identified",
+        "weakly_identified",
+        "not_identifiable",
+        "not_identifiable_from_this_evidence"
+      ],
+      "title": "Identifiability",
+      "type": "string"
+    },
+    "InferenceDecision": {
+      "enum": [
+        "accepted",
+        "rejected",
+        "not_possible",
+        "misspecified"
+      ],
+      "title": "InferenceDecision",
+      "type": "string"
+    },
+    "InferenceStatus": {
+      "enum": [
+        "screening",
+        "round0",
+        "round1",
+        "heldout",
+        "predictive",
+        "validating",
+        "decided",
+        "failed"
+      ],
+      "title": "InferenceStatus",
+      "type": "string"
+    },
+    "PosteriorParameterOut": {
+      "additionalProperties": false,
+      "properties": {
+        "category_probabilities": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Category Probabilities"
+        },
+        "contraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contraction"
+        },
+        "identifiability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifiability"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ledger_value": {
+          "default": null,
+          "title": "Ledger Value"
+        },
+        "map_category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Map Category"
+        },
+        "median": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Median"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "prior": {
+          "additionalProperties": true,
+          "title": "Prior",
+          "type": "object"
+        },
+        "q05": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q05"
+        },
+        "q25": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q25"
+        },
+        "q75": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q75"
+        },
+        "q95": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q95"
+        },
+        "screen_index": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Screen Index"
+        }
+      },
+      "required": [
+        "path",
+        "name",
+        "prior",
+        "ledger_value",
+        "identifiability",
+        "screen_index",
+        "contraction",
+        "median",
+        "q05",
+        "q25",
+        "q75",
+        "q95",
+        "map_category",
+        "category_probabilities"
+      ],
+      "title": "PosteriorParameterOut",
+      "type": "object"
+    },
+    "RoleOut": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "target_id": {
+          "format": "uuid",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "description",
+        "kind",
+        "role",
+        "reason"
+      ],
+      "title": "RoleOut",
+      "type": "object"
+    },
+    "ValidationChangeOut": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After"
+        },
+        "after_ci_width": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Ci Width"
+        },
+        "after_d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After D"
+        },
+        "before": {
+          "title": "Before",
+          "type": "string"
+        },
+        "before_d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before D"
+        },
+        "change": {
+          "title": "Change",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "target_id": {
+          "format": "uuid",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "description",
+        "before",
+        "after",
+        "before_d",
+        "after_d",
+        "after_ci_width",
+        "change",
+        "reason"
+      ],
+      "title": "ValidationChangeOut",
+      "type": "object"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.14.0/inference_study.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cost_usd": {
+      "title": "Cost Usd",
+      "type": "string"
+    },
+    "created_revision_number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created Revision Number"
+    },
+    "decision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InferenceDecision"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "decision_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Decision Reason"
+    },
+    "diagnostics": {
+      "additionalProperties": true,
+      "title": "Diagnostics",
+      "type": "object"
+    },
+    "fidelity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Fidelity"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "k": {
+      "title": "K",
+      "type": "integer"
+    },
+    "k_close_to_m": {
+      "title": "K Close To M",
+      "type": "boolean"
+    },
+    "m": {
+      "title": "M",
+      "type": "integer"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "n_sims": {
+      "title": "N Sims",
+      "type": "integer"
+    },
+    "parameters": {
+      "items": {
+        "$ref": "#/$defs/PosteriorParameterOut"
+      },
+      "title": "Parameters",
+      "type": "array"
+    },
+    "revision_number": {
+      "title": "Revision Number",
+      "type": "integer"
+    },
+    "robustness": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Robustness",
+      "type": "array"
+    },
+    "roles": {
+      "items": {
+        "$ref": "#/$defs/RoleOut"
+      },
+      "title": "Roles",
+      "type": "array"
+    },
+    "roles_confirmed": {
+      "title": "Roles Confirmed",
+      "type": "boolean"
+    },
+    "skipped": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Skipped",
+      "type": "object"
+    },
+    "status": {
+      "$ref": "#/$defs/InferenceStatus"
+    },
+    "validation": {
+      "items": {
+        "$ref": "#/$defs/ValidationChangeOut"
+      },
+      "title": "Validation",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "revision_number",
+    "status",
+    "decision",
+    "decision_reason",
+    "method",
+    "roles",
+    "roles_confirmed",
+    "parameters",
+    "skipped",
+    "k",
+    "m",
+    "k_close_to_m",
+    "n_sims",
+    "fidelity",
+    "cost_usd",
+    "diagnostics",
+    "validation",
+    "robustness",
+    "created_revision_number"
+  ],
+  "title": "InferenceStudyOut",
+  "type": "object",
+  "x-schema-version": "0.14.0"
+}

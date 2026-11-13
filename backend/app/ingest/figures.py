@@ -45,6 +45,8 @@ _LOG_PREFERENCE: Final = 3.0
 _NUMBER: Final = re.compile(r"[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?")
 _REFERENCE: Final = re.compile(r"^(Fig(?:ure|\.)\s*\d+)", re.IGNORECASE)
 _MINUS: Final = {0x2212: "-", 0x2013: "-"}
+# A log-axis label "2 x 10" (multiplication sign) with a raised exponent: 2 * 10^exponent.
+_TIMES_TEN: Final = re.compile(r"(\d+(?:\.\d+)?)\s*[\u00d7x]\s*10")
 
 type Scale = Literal["linear", "log"]
 
@@ -121,30 +123,26 @@ def _major(ticks: list[tuple[float, float]]) -> list[float]:
     return sorted(position for position, length in ticks if length >= longest - 0.1)
 
 
-def _x_ticks(segments: list[list[float]], frame: _Frame) -> list[float]:
-    return _major(
-        [
-            (s[0], _length(s))
-            for s in segments
-            if _is_vertical(s)
-            and _length(s) <= _MAX_TICK
-            and frame.x0 - _ALIGN <= s[0] <= frame.x1 + _ALIGN
-            and abs(min(s[1], s[3]) - frame.y1) <= _ALIGN
-        ]
-    )
+def _x_ticks(segments: list[list[float]], frame: _Frame) -> list[tuple[float, float]]:
+    return [
+        (s[0], _length(s))
+        for s in segments
+        if _is_vertical(s)
+        and _length(s) <= _MAX_TICK
+        and frame.x0 - _ALIGN <= s[0] <= frame.x1 + _ALIGN
+        and abs(min(s[1], s[3]) - frame.y1) <= _ALIGN
+    ]
 
 
-def _y_ticks(segments: list[list[float]], frame: _Frame) -> list[float]:
-    return _major(
-        [
-            (s[1], _length(s))
-            for s in segments
-            if _is_horizontal(s)
-            and _length(s) <= _MAX_TICK
-            and frame.y0 - _ALIGN <= s[1] <= frame.y1 + _ALIGN
-            and abs(max(s[0], s[2]) - frame.x0) <= _ALIGN
-        ]
-    )
+def _y_ticks(segments: list[list[float]], frame: _Frame) -> list[tuple[float, float]]:
+    return [
+        (s[1], _length(s))
+        for s in segments
+        if _is_horizontal(s)
+        and _length(s) <= _MAX_TICK
+        and frame.y0 - _ALIGN <= s[1] <= frame.y1 + _ALIGN
+        and abs(max(s[0], s[2]) - frame.x0) <= _ALIGN
+    ]
 
 
 def _number(text: str) -> float | None:
@@ -167,11 +165,13 @@ def _with_exponents(spans: list[ParsedSpan]) -> list[tuple[float, ParsedSpan, bo
     labels = []
     exponents: list[ParsedSpan] = []
     for span in spans:
-        if _number(span.text) == 10.0 and (exponent := _exponent_of(span, spans)) is not None:
+        times = _TIMES_TEN.fullmatch(span.text.strip())
+        mantissa = float(times.group(1)) if times else 1.0 if _number(span.text) == 10.0 else None
+        if mantissa is not None and (exponent := _exponent_of(span, spans)) is not None:
             power = _number(exponent.text)
             if power is not None:
                 exponents.append(exponent)
-                labels.append((10.0**power, span, True))
+                labels.append((mantissa * 10.0**power, span, True))
     for span in spans:
         value = _number(span.text)
         is_power_base = any(label[1] is span for label in labels)
@@ -222,14 +222,25 @@ def _nearest(target: float, candidates: list[float]) -> float | None:
 
 
 def _axis_fit(
-    labels: list[tuple[float, ParsedSpan, bool]], ticks: list[float], axis: Literal["x", "y"]
+    labels: list[tuple[float, ParsedSpan, bool]],
+    ticks: list[tuple[float, float]],
+    axis: Literal["x", "y"],
 ) -> _Fit | None:
-    pairs = []
-    for value, span, _ in labels:
-        low, high = (span.bbox[0], span.bbox[2]) if axis == "x" else (span.bbox[1], span.bbox[3])
-        tick = _nearest((low + high) / 2, ticks)
-        if tick is not None:
-            pairs.append((tick, value))
+    """Labels are matched to the major ticks. A log axis spanning less than a decade has one
+    labelled major tick, and its other labels ("2 x 10^0") sit on minor ticks: those are used
+    only when the major ticks alone give fewer than two labelled points."""
+    pairs: list[tuple[float, float]] = []
+    for candidates in (_major(ticks), sorted(position for position, _ in ticks)):
+        pairs = []
+        for value, span, _ in labels:
+            low, high = (
+                (span.bbox[0], span.bbox[2]) if axis == "x" else (span.bbox[1], span.bbox[3])
+            )
+            tick = _nearest((low + high) / 2, candidates)
+            if tick is not None:
+                pairs.append((tick, value))
+        if len(dict(pairs)) >= 2:
+            break
     return _calibrate(pairs, any(power for *_, power in labels))
 
 

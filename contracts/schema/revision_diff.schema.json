@@ -1,0 +1,190 @@
+{
+  "$defs": {
+    "LedgerChangeOut": {
+      "additionalProperties": false,
+      "properties": {
+        "after_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Label"
+        },
+        "after_value": {
+          "default": null,
+          "title": "After Value"
+        },
+        "before_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before Label"
+        },
+        "before_value": {
+          "default": null,
+          "title": "Before Value"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "before_value",
+        "before_label",
+        "after_value",
+        "after_label"
+      ],
+      "title": "LedgerChangeOut",
+      "type": "object"
+    },
+    "VerdictChangeOut": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Before"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "fitted": {
+          "default": false,
+          "title": "Fitted",
+          "type": "boolean"
+        },
+        "target_id": {
+          "format": "uuid",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "description",
+        "before",
+        "after",
+        "fitted"
+      ],
+      "title": "VerdictChangeOut",
+      "type": "object"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.14.0/revision_diff.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "classification_after": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Classification After"
+    },
+    "classification_before": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Classification Before"
+    },
+    "inference_study_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Inference Study Id"
+    },
+    "ledger": {
+      "items": {
+        "$ref": "#/$defs/LedgerChangeOut"
+      },
+      "title": "Ledger",
+      "type": "array"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "parent_number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parent Number"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "verdicts": {
+      "items": {
+        "$ref": "#/$defs/VerdictChangeOut"
+      },
+      "title": "Verdicts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "number",
+    "parent_number",
+    "reason",
+    "classification_before",
+    "classification_after",
+    "ledger",
+    "verdicts",
+    "inference_study_id"
+  ],
+  "title": "RevisionDiffOut",
+  "type": "object",
+  "x-schema-version": "0.14.0"
+}

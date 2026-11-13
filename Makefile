@@ -91,6 +91,10 @@ compare-dod: ## Stage 4 DoD on local Docker (free): make compare-dod case=cc1_ml
 	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
 	COMPUTE_BACKEND=docker LLM_MODE=replay $(UV) run python -m scripts.modal_dod $(case) $(args)
 
+infer-dod: ## SPENDS MODAL CREDIT (Stage 5 cap $5.00). Inference DoD: make infer-dod case=cc1_mlp [backend=modal|docker] [args="--study <id>"]
+	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
+	COMPUTE_BACKEND=$(or $(backend),modal) COMPUTE_STAGE=stage-5 COMPUTE_STAGE_CAP_USD=5.00 LLM_MODE=replay $(UV) run python -m scripts.infer_dod $(case) $(args)
+
 synthpapers: ## Run the SynthPaper experiments and write eval/synthpapers/out (changes recordings' keys)
 	$(UV) run --group eval python ../eval/synthpapers/generate.py
 
@@ -100,16 +104,22 @@ contracts: ## Regenerate contracts/schema/*.json from the Pydantic contracts
 contracts-check: ## Fail if committed contract schemas are stale
 	$(UV) run python -m scripts.export_contracts --check
 
+infer-check: ## rdx-infer (Stage 5 NPE engine): lint, format, types and the toy analytic-posterior tests
+	uv --directory infer run ruff check .
+	uv --directory infer run ruff format --check .
+	uv --directory infer run mypy
+	OMP_NUM_THREADS=2 uv --directory infer run pytest -q
+
 harness-check: ## rdx-harness: lint, format, types and tests (installed in experiment images)
 	uv --directory harness run ruff check .
 	uv --directory harness run ruff format --check .
 	uv --directory harness run mypy
 	uv --directory harness run pytest -q
 
-check: lint typecheck contracts-check test harness-check ## Everything CI runs on the backend
+check: lint typecheck contracts-check test harness-check infer-check ## Everything CI runs on the backend
 
 # ---------------------------------------------------------------- housekeeping
-.PHONY: harness-check images images-lock test-sandbox
+.PHONY: harness-check infer-check images images-lock test-sandbox
 
 BASE_CPU := infra/images/base-cpu
 images-lock: ## Re-resolve the base image lock (wheels only, hashed). Commit the result.

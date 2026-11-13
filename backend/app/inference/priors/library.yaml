@@ -1,0 +1,32 @@
+# The prior library (blueprint §12.3 step 1; EVALUATION_PLAN v1.2 item 2).
+# Pre-registered before any inference run. A study may narrow a prior inside its hard bounds,
+# never widen it. `match` lists ledger leaf names (the last path segment, case-insensitive);
+# `paper_classes` limits a prior to those paper classes (empty: any class).
+version: 1
+priors:
+  - name: learning_rate
+    match: [learning_rate, lr, step_size, learning_rate_init]
+    paper_classes: []
+    kind: log_uniform
+    low: 1.0e-5
+    high: 1.0e-1
+    hard: [1.0e-6, 1.0]
+  - name: weight_decay
+    match: [weight_decay, l2, l2_penalty, l2_weight_decay, weight_decay_l2]
+    paper_classes: [ml_training, classical_ml]
+    kind: log_uniform
+    low: 1.0e-7
+    high: 1.0e-1
+    hard: [1.0e-9, 1.0]
+  - name: init_scheme
+    match: [scheme, init, init_scheme, initialization, initialisation, weight_init]
+    paper_classes: []
+    kind: categorical
+    categories: [glorot_uniform, glorot_normal, kaiming_uniform, kaiming_normal, pytorch_default]
+  - name: epidemic_rate
+    match: [transmission_rate, infection_rate, contact_rate, recovery_rate, removal_rate, beta, gamma]
+    paper_classes: [scientific_simulation]
+    kind: log_uniform
+    low: 0.01
+    high: 2.0
+    hard: [1.0e-3, 10.0]

@@ -1,76 +1,74 @@
-# Status after the overnight run (12 Nov 2026)
+# Status after the Stage 5 run (13 Nov 2026)
 
-You asked me to finish Stage 3, run Stage 4 without review stops, then stop and write this file.
+You approved the Stage 5 plan (D1–D10) and asked me to run slices 1+ without review stops, finish with
+`/verify`, the three audits, the report, the PR and the merge once CI is green, then stop. Stage 6
+is **not started**.
 
 ## Where things stand
 
 | | State |
 |---|---|
-| **Stage 3** | **Merged** as PR #6 (squash 752501b) after CI was green on all 7 PR jobs and the final audits passed (security PASS, reviewer APPROVE, science PASS). Report: `docs/stages/stage-3-report.md`. |
-| **Stage 4** | **PR #7**, merged by squash once CI was green. Audits: science PASS (third round), security PASS, reviewer APPROVE (fourth round). Report: `docs/stages/stage-4-report.md`. If PR #7 is still open when you read this, CI failed and the last section says why. |
-| **Next** | Stage 5 (inference and the closed loop). Not started, as instructed. |
+| **Stage 5** | **PR #8** from `stage/5-inference`, to be merged by squash once CI is green. If it is still open when you read this, CI failed and the last section says why. Audits: reviewer APPROVE (round 3), security PASS (round 2), science PASS (round 2). Report: `docs/stages/stage-5-report.md`. |
+| **Next** | Stage 6 (scale and depth). Not started, as instructed. |
 
 ## Spend (hard limits respected)
 
-| | Stage 3 | Stage 4 | All stages | Limit |
-|---|---|---|---|---|
-| Anthropic | $0.5691 | $0 | **$1.1078** | $4.50 of the $5 credit |
-| Modal (estimated from rates) | $0.2014 | $0 | $0.2014 | $5 per stage |
+| | Stage 5 | All stages | Limit |
+|---|---|---|---|
+| Anthropic | $0.2167 | **$1.3245** | Stage $1.00; all stages $4.50 |
+| Modal (estimated from rates) | **$3.2291** | $3.4305 | $5.00 per stage |
 
-## Results you should know first
+Modal is the total of the JSONL spend log (`backend/tests/recordings/modal_spend.jsonl`): every
+sandbox, including the engine runs and the first CC1 run that was cut off overnight. No
+sandbox was left open; I checked the log and listed live sandboxes on Modal.
 
-1. **CC5 fabricated → PARTIAL**, with the inflated Table 1 scalar not equivalent (d = −7.98
-   points) and the 8 > 6 ordering confirmed. This matches the answer key. One gap: the 6-unit
-   scalar is dropped by the Stage 2 extraction check, so only one inflated scalar has a verdict.
-2. **CC1 defaults → INCONCLUSIVE, not "Not equivalent".** This Stage 4 DoD item is **not met**.
-   Both point estimates (+0.33 and −0.69 points) lie inside τ_approx = 1.5, so no amount of
-   seeds makes them Not equivalent. The assumed learning rate (0.001) simply lands close to the
-   paper's accuracies. I reported this as is rather than tuning anything. The options are yours:
-   regenerate CC1 so that the default learning rate is far enough from the hidden 0.0032 to
-   matter (an eval change plus a re-record of about $0.05), or let Stage 5 infer the learning
-   rate, which is CC1's purpose in the blueprint.
-3. **CC2 and CC3 reproductions are Blocked** on unstated, inferable values (β/γ; L2 weight
-   decay). Their simulator checks ran on Modal. Stage 5 inference is what unblocks them.
+## DoD results (pre-registered criteria, EVALUATION_PLAN v1.2 item 11)
 
-## Decisions waiting for your review
+| Case | Result |
+|---|---|
+| Toy analytic posterior | **Met** (6 tests) |
+| CC1: hidden lr in the 90% interval, and validation improves | **Met** (third run): lr 8.18e-5, 90% [7.84e-5, 8.53e-5] (truth 8e-5). Accepted. Revision 2 has lr INFERRED and is INCONCLUSIVE (Revision 1 was FAILED) |
+| CC2: β and γ recovered | **Met on recovery** (β 0.290, γ 0.122, both inside the 90% intervals, log error < 0.1). **But** the decision was "misspecified": a false alarm on a correct model |
+| CC5: misspecified, never "reproduced" | **Partly met.** CC5-fabricated: misspecified and stays PARTIAL. CC5-structural: **not met**, because the engine failed, so the run ended "not possible" |
+| CC3: loop runs, honest result | **Met**: "not possible: no calibration evidence", nothing spent |
 
-Every Stage 4 choice I made without you is in `docs/stages/stage-4-plan.md` as "PROVISIONAL,
-review" (U1–U14), each with the alternatives. The ones that matter most:
-- **U1:** code maps targets to experiments and metrics, and overrides the Coder's links when the
-  target's text names the experiment's parameter values.
-- **U4:** the claimed direction of an ordering is DERIVED from the paper's own reported numbers.
-- **U7:** any assumed (inferable or high-impact) value caps a Study at Approximate.
-- **U11:** share links are revocable snapshots; the token is stored hashed.
-- **U13:** CC1's DoD is reported honestly.
+## Read these first
 
-## Audit history (Stage 4)
+1. **Integrity:** v1.3 was written before any inference result. v1.4, v1.5 and v1.6 came after
+   results and disclose them. A `git diff` shows that no prior, threshold, budget or acceptance rule
+   changed after a result. The re-runs were caused by bugs:
+   - Modal output truncation, which lost about a third of the simulations;
+   - an invalid INFERRED label from an ad-hoc categorical rule.
 
-Three science rounds, four review rounds and one security round found and fixed real problems
-before the merge:
-- an ordering test that confirmed non-existent orders 10–16% of the time;
-- a unit-conversion bug that called a 2-point gap "strictly equivalent";
-- negated sentences read as claims;
-- share links on older revisions that could not be revoked.
-
-The verdict policy went 1.0 → 1.1 → 1.2, changing methods only; no margin moved (ADR 0013).
+   The CC1 third run broke v1.5's "re-run once"; v1.6 says so. Every attempt is reported.
+2. **CC1 attempt 2's Revision 2** recorded the init scheme as INFERRED from a uniform posterior. It
+   stays in the dev database as documented history and is reported as invalid.
+3. **Negative results:**
+   - false misspecification on CC2 (and possibly CC5-fabricated);
+   - the engine failure on CC5-structural;
+   - SBC failures in the first attempt.
+4. **`sbc` was not used.** It is not installable wheels-only, so NPE is in-house in `infer/`
+   (U-S5-1). Please review the "PROVISIONAL" list in `stage-5-plan.md`.
 
 ## Things I did that you may want to check
 
-- **I cancelled 3 stale GitHub Actions runs** for superseded Stage 3 commits. The runners were
-  backed up, and the PR's own run then went green.
-- **The local tool settings have changes I did not make** (more permissions allowed, and
-  `modal token` denied). I left them uncommitted and untouched; during a rebase I stashed and
-  restored them unchanged.
-- **The remote branch `stage/3-execution` still exists** after the merge. `--delete-branch` removed
-  the local one only. Deleting it is safe; I left it.
-- **The Stage 2 timing test** (`test_hostile_geometry_is_refused_quickly`) now measures CPU time
-  with a 5 s limit, so CI load cannot make it flaky (commit 3f70733, Stage 3).
-- **Local e2e is flaky under load:** a different 5 s or 30 s wait failed on each run (the Stage 1
-  login, the Stage 2 PDF canvas). Every journey passed in at least one run, and CI decides.
-- **Each pytest session now gets its own test database** (`researchdex_test_p<pid>`), so
-  parallel sessions no longer break each other.
+- **Local tool permissions (security audit M4):** your Slice-0 permissions allow `modal *`,
+  `uv run modal *`, `uv run alembic downgrade *`, `gh *`, `git merge *`, `git rebase *` and
+  `docker compose down*` without asking. The auditor recommends moving the money-spending and
+  data-destroying ones back to "ask". I did not change it.
+- **The first CC1 Modal run was cut off overnight.** I closed it as `failed`, with an audit log
+  entry, and re-ran it.
+- **Migration 0010 was edited on the branch** (it is not on main) to add a partial unique index. The
+  dev database got the same index by hand, because a downgrade would have dropped live DoD records.
+- **Local Docker now runs at most 2 experiment containers** per plan.
+- **The local e2e test "watch the study finish live" is flaky under load.** It times out waiting 5 s
+  for a heading on Chromium only. It passed on WebKit and in other runs; CI decides.
 
 ## Human checks
 
-`docs/HUMAN_CHECKS.md` lists them all: phone tests, the Modal dashboard against the ledger, the
-share link logged out, and reading the reasons.
+`docs/HUMAN_CHECKS.md`, section Stage 5:
+- follow CC1 from Revision 1 to Revision 2 in the UI;
+- confirm the validation targets were not used by inference;
+- check the phone layout;
+- compare the Modal dashboard with the spend log;
+- decide on `settings.json`.

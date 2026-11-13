@@ -84,6 +84,33 @@ class Script:
                 return None
 
 
+def batch_output(config: dict[str, object], steps: int = 10) -> bytes:
+    """A simulation batch (Stage 5): each item's loss decays at a rate set by its parameters.
+
+    rate = 0.3 * prod(sqrt(v / 0.001)) over numeric params whose name contains "rate", so a
+    test inference has something real to recover. Never used outside tests.
+    """
+    base = config.get("params") or {}
+    parts = [line("start", harness="0.1.0", seed=0, seeded=["python"], fidelity="L3")]
+    items = config.get("batch") or []
+    if not isinstance(base, dict) or not isinstance(items, list):
+        raise TypeError("a batch config needs params and batch")
+    for item in items:
+        params = {**base, **item["params"]}
+        rate = 0.3
+        for name, value in params.items():
+            if "rate" in name and isinstance(value, int | float) and value > 0:
+                rate *= math.sqrt(value / 0.001)
+        prefix = f"sim/{item['point']}/{item['seed']}/"
+        noise = 1.0 + 0.01 * ((item["seed"] * 7919) % 13 - 6)
+        for step in range(steps):
+            loss = 2.0 * math.exp(-rate * step) * noise
+            parts.append(line("metric", name=f"{prefix}loss", value=loss, step=step, split="train"))
+        parts.append(line("metric", name=f"{prefix}accuracy", value=0.9, step=steps, split="test"))
+    parts.append(line("end", status="ok", metrics=len(items) * (steps + 1), wall_s=1.5))
+    return b"".join(parts)
+
+
 @dataclass
 class _Sandbox:
     spec: RunSpec
@@ -123,7 +150,9 @@ class FakeBackend:
             script.seed = int(json.loads(spec.run_config).get("seed", 0))
         ref = f"fake-{len(self.submitted) + 1}"
         self.submitted.append(spec)
-        self.sandboxes[ref] = _Sandbox(spec, script, script.output())
+        config = json.loads(spec.run_config) if spec.run_config else {}
+        output = batch_output(config) if config.get("batch") else script.output()
+        self.sandboxes[ref] = _Sandbox(spec, script, output)
         result = SubmitResult(
             ref=ref,
             hardware={

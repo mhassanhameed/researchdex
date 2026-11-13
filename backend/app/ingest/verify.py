@@ -205,6 +205,23 @@ def verify_quote(quote: str, page: PageIndex) -> QuoteMatch:
     return QuoteMatch(True, score, rects=_rects(page, start, end), text=matched)
 
 
+_SENTENCE_END: Final = re.compile(r"[.!?](?=\s|$)")
+MAX_COMPLETION_CHARS: Final = 160
+
+
+def complete_sentence(quote: str, page: PageIndex) -> str | None:
+    """The page's own words from a verified quote to the end of its sentence, when the quote
+    stops mid-sentence (models often stop at a line break). None if it already ends a sentence,
+    is not found verbatim, or no sentence end follows within MAX_COMPLETION_CHARS."""
+    wanted = normalise(quote)
+    start = page.text.find(wanted)
+    if start < 0 or _SENTENCE_END.search(wanted[-1:] + " "):
+        return None
+    end = start + len(wanted)
+    found = _SENTENCE_END.search(page.text, end, end + MAX_COMPLETION_CHARS)
+    return None if found is None else page.text[start : found.end()]
+
+
 def _negated_before(text: str, start: int) -> bool:
     """ "we did not use x" must not verify the quote "use x"."""
     sentence = re.split(r"[.!?;:]\s", text[:start])[-1]  # a negation never crosses a sentence

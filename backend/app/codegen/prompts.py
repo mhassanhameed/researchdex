@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from app.codegen.params import ResolvedParameter
+from app.codegen.vocabulary import INIT_SCHEMES
 from app.core.llm.conversation import ToolSpec
 
 HARNESS: Final = """\
@@ -133,11 +134,19 @@ class CoderInput:
     allowed_extras: list[str] = field(default_factory=list)
 
 
-def _parameter_note(p: ResolvedParameter) -> dict[str, Any]:
+def parameter_note(p: ResolvedParameter) -> dict[str, Any]:
     if p.choices:
         return {"choose_one_of": list(p.choices), "required": True}
     if not p.required:
         return {"default": p.value}
+    if p.inferable and isinstance(p.value, str) and p.value in INIT_SCHEMES:
+        # Inference may supply any scheme, so the code must implement every one and refuse others.
+        return {
+            "required": True,
+            "note": "inferable; ResearchDex supplies one of implement_values. Implement each one "
+            "exactly as described, and raise ValueError for any other value.",
+            "implement_values": dict(INIT_SCHEMES),
+        }
     if p.inferable:
         return {"required": True, "note": "inferable; ResearchDex supplies the value"}
     if p.value is not None:
@@ -154,7 +163,7 @@ def opening(item: CoderInput) -> str:
                 "name": p.name,
                 "path": p.path,
                 "label": p.label.value,
-                **_parameter_note(p),
+                **parameter_note(p),
             }
             for p in item.parameters
             if p.config_field

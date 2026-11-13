@@ -1,0 +1,99 @@
+[
+ {
+  "case": "cc1_mlp",
+  "ran": true,
+  "decision": "rejected",
+  "reason": "the posterior failed simulation-based calibration",
+  "coverage": [
+   {
+    "parameter": "optimization.learning_rate",
+    "truth": 8e-05,
+    "median": 8.124884938922218e-05,
+    "q05": 6.77598991547615e-05,
+    "q95": 9.461015021673626e-05,
+    "inside_90": true,
+    "log_error": 0.015490025072272874,
+    "identifiability": "identified"
+   }
+  ],
+  "classes": [
+   "FAILED"
+  ],
+  "pass": false,
+  "criterion": "8e-5 inside the 90% interval and the inference accepted"
+ },
+ {
+  "case": "cc2_sir",
+  "ran": true,
+  "decision": "rejected",
+  "reason": "the posterior failed simulation-based calibration",
+  "coverage": [
+   {
+    "parameter": "model.transmission_rate",
+    "truth": 0.31,
+    "median": 0.27199052168668447,
+    "q05": 0.18324954573524718,
+    "q95": 1.0723861364931229,
+    "inside_90": true,
+    "log_error": -0.13080507853048698,
+    "identifiability": "identified"
+   },
+   {
+    "parameter": "model.recovery_rate",
+    "truth": 0.12,
+    "median": 0.09561218978308644,
+    "q05": 0.045063361119163994,
+    "q95": 0.30523553777244133,
+    "inside_90": true,
+    "log_error": -0.2271914226618881,
+    "identifiability": "identified"
+   }
+  ],
+  "classes": [
+   "BLOCKED"
+  ],
+  "pass": false,
+  "criterion": "beta and gamma inside their 90% intervals, |log error| < 0.1"
+ },
+ {
+  "case": "cc5_structural",
+  "ran": true,
+  "decision": "rejected",
+  "reason": "a validation target got worse: Peak number of infected individuals (undetermined -> not_equivalent)",
+  "coverage": [
+   {
+    "parameter": "model.transmission_rate",
+    "truth": 0.31,
+    "median": 0.19439119357626045,
+    "q05": 0.0670950680025606,
+    "q95": 0.6299385983383888,
+    "inside_90": true,
+    "log_error": -0.46669970701259306,
+    "identifiability": "identified"
+   },
+   {
+    "parameter": "model.recovery_rate",
+    "truth": 0.12,
+    "median": 0.11046615817782253,
+    "q05": 0.025301952981074443,
+    "q95": 0.5473988029176846,
+    "inside_90": true,
+    "log_error": -0.08278252956585053,
+    "identifiability": "identified"
+   }
+  ],
+  "classes": [
+   "BLOCKED"
+  ],
+  "pass": false,
+  "criterion": "flagged misspecified, no revision"
+ },
+ {
+  "case": "cc5_fabricated",
+  "ran": false
+ },
+ {
+  "case": "cc3_adam",
+  "ran": false
+ }
+]

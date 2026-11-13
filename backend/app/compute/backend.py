@@ -60,6 +60,9 @@ class ExitInfo:
     oom_killed: bool = False
     timed_out: bool = False
     wall_s: float | None = None
+    # The sandbox exited but its output could not be read to the end in time (not a flood: the
+    # output cap was not reached). The run's telemetry is incomplete and the run must fail.
+    truncated: bool = False
 
 
 @dataclass(frozen=True)

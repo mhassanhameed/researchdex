@@ -25,7 +25,14 @@ SPLIT_WORDS: Final = {
     "eval": "val",
     "dev": "val",
 }
-SYNONYMS: Final = {"acc": "accuracy", "err": "error", "ppl": "perplexity", "cost": "loss"}
+# "removed": the R compartment of SIR models is "removed" or "recovered" (Stage 5).
+SYNONYMS: Final = {
+    "acc": "accuracy",
+    "err": "error",
+    "ppl": "perplexity",
+    "cost": "loss",
+    "removed": "recovered",
+}
 # Words that describe when or how a value is read, not what it measures.
 NOISE: Final = {"final", "best", "last", "per", "epoch", "epochs", "step", "steps", "mean", "avg"}
 PERCENT_HINTS: Final = {"percent", "%", "pct", "percentage"}

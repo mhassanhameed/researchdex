@@ -145,3 +145,48 @@ def test_an_exception_becomes_an_error_record(tmp_path: Path) -> None:
     assert code == Exit.EXPERIMENT_FAILED
     assert got[-1]["kind"] == "error" and got[-1]["type"] == "RuntimeError"
     assert "boom" in got[-1]["traceback"]
+
+
+# ------------------------------------------------------------------ simulation batches (Stage 5)
+def test_a_batch_runs_every_point_and_names_its_metrics(tmp_path: Path) -> None:
+    batch = [
+        {"point": 0, "seed": 11, "params": {"learning_rate": 0.1}},
+        {"point": 0, "seed": 12, "params": {"learning_rate": 0.1}},
+        {"point": 7, "seed": 11, "params": {"learning_rate": 0.3}},
+    ]
+    code, out = run(tmp_path, "ok", params={"steps": 4}, batch=batch)
+    assert code == Exit.OK
+    names = {r["name"] for r in out if r["kind"] == "metric"}
+    assert names == {
+        f"sim/{p}/{s}/{m}" for p, s in ((0, 11), (0, 12), (7, 11)) for m in ("loss", "accuracy")
+    }
+    # Each point used its own learning rate on top of the shared params.
+    first = [r["value"] for r in out if r["kind"] == "metric" and r["name"] == "sim/0/11/loss"]
+    other = [r["value"] for r in out if r["kind"] == "metric" and r["name"] == "sim/7/11/loss"]
+    assert len(first) == 4 and first != other
+    assert out[0]["kind"] == "start" and out[-1]["kind"] == "end"
+
+
+def test_a_failing_point_is_marked_and_the_batch_goes_on(tmp_path: Path) -> None:
+    batch = [
+        {"point": 1, "seed": 1, "params": {"learning_rate": "not a number"}},
+        {"point": 2, "seed": 1, "params": {"learning_rate": 0.1}},
+    ]
+    code, out = run(tmp_path, "ok", params={"steps": 2}, batch=batch)
+    assert code == Exit.OK
+    names = {r["name"] for r in out if r["kind"] == "metric"}
+    assert "sim/1/1/_failed" in names and "sim/2/1/loss" in names
+    assert not any(n.startswith("sim/1/1/loss") for n in names)
+
+
+def test_a_batch_refuses_unknown_parameters(tmp_path: Path) -> None:
+    batch = [{"point": 1, "seed": 1, "params": {"nope": 1}}]
+    code, out = run(tmp_path, "ok", params={}, batch=batch)
+    assert code == Exit.OK
+    assert {r["name"] for r in out if r["kind"] == "metric"} == {"sim/1/1/_failed"}
+
+
+def test_a_batch_is_bounded(tmp_path: Path) -> None:
+    batch = [{"point": i, "seed": 1, "params": {}} for i in range(2000)]
+    code, _ = run(tmp_path, "ok", params={}, batch=batch)
+    assert code == Exit.CONFIG_INVALID

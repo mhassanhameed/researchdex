@@ -130,6 +130,16 @@ jobs:
       - run: uv python install 3.12
       - run: make harness-check
 
+  infer:
+    name: rdx-infer (lint, types, toy analytic-posterior tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.12
+      - run: make infer-check
+
   sandbox:
     name: Sandbox security suite (real containers)
     runs-on: ubuntu-latest
@@ -246,6 +256,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: backend
+          build-contexts: infer=infer/src/rdx_infer
           target: runtime
           push: false
           load: true

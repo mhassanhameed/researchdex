@@ -6,6 +6,7 @@ from typing import Annotated, Any, Final
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response, WebSocket, status
+from fastapi import Path as FastApiPath
 from starlette.datastructures import FormData, UploadFile
 from starlette.types import Message
 
@@ -27,12 +28,19 @@ from app.contracts.execution import (
     RunDetailOut,
     RunOut,
 )
+from app.contracts.inference import (
+    InferencePreviewOut,
+    InferenceStartRequest,
+    InferenceStudyOut,
+    RevisionDiffOut,
+)
 from app.contracts.stream import EventPage
 from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut
 from app.contracts.understanding import ConfirmTargetsRequest, StudyUnderstanding
 from app.core.errors import AppError, PayloadTooLargeError
 from app.core.events import EventStore, get_event_store
 from app.db.models import Study
+from app.inference import views as inference_views
 from app.ingest.service import PdfSource
 from app.studies import execution, execution_views, reports, service, understanding
 
@@ -289,6 +297,50 @@ async def revoke_report_share(
 ) -> Response:
     await reports.revoke(session, owner_id=principal.user_id, study_id=study_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------- inference (Stage 5)
+@router.get("/{study_id}/inference/preview", response_model=InferencePreviewOut)
+async def preview_inference(
+    study_id: UUID, principal: CurrentUser, session: DbSession, settings: AppSettings
+) -> InferencePreviewOut:
+    return await inference_views.preview(
+        session, settings, owner_id=principal.user_id, study_id=study_id
+    )
+
+
+@router.post("/{study_id}/inference", response_model=InferenceStudyOut)
+async def start_inference(
+    study_id: UUID,
+    body: InferenceStartRequest,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    events: Annotated[EventStore, Depends(get_event_store)],
+) -> InferenceStudyOut:
+    return await inference_views.start(
+        session, events, owner_id=principal.user_id, study_id=study_id, request=body
+    )
+
+
+@router.get("/{study_id}/inference", response_model=list[InferenceStudyOut])
+async def list_inferences(
+    study_id: UUID, principal: CurrentUser, session: DbSession
+) -> list[InferenceStudyOut]:
+    return await inference_views.list_inferences(
+        session, owner_id=principal.user_id, study_id=study_id
+    )
+
+
+@router.get("/{study_id}/revisions/{number}/diff", response_model=RevisionDiffOut)
+async def revision_diff(
+    study_id: UUID,
+    number: Annotated[int, FastApiPath(ge=1, le=10_000)],
+    principal: CurrentUser,
+    session: DbSession,
+) -> RevisionDiffOut:
+    return await inference_views.revision_diff(
+        session, owner_id=principal.user_id, study_id=study_id, number=number
+    )
 
 
 AfterSeq = Annotated[int, Query(ge=0, description="Return events with seq greater than this.")]

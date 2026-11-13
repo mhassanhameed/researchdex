@@ -10,12 +10,12 @@
               "quote": "We hold\nout 20 percent of the images for testing and standardise each feature using the training set statistics."
             }
           ],
-          "text": "scikit-learn digits dataset, 1797 8x8 images, 20 percent held out for testing, features standardised with training statistics."
+          "text": "scikit-learn digits dataset, 1797 8x8 images, 20 percent held out for testing, features standardised with training set statistics."
         }
       ],
       "environment": {
         "evidence": [],
-        "text": "Not specified; likely scikit-learn."
+        "text": "Not specified."
       },
       "evaluation": {
         "evidence": [
@@ -34,7 +34,7 @@
               "quote": "Each configuration is repeated with 3 random seeds."
             }
           ],
-          "text": "Compare hidden widths 32 and 64, each repeated with 3 random seeds."
+          "text": "Compare 32 vs 64 hidden units, each repeated with 3 random seeds."
         }
       ],
       "initialization": {
@@ -57,7 +57,7 @@
             "quote": "We study how the width of a single hidden layer affects the classification of handwritten digits with a small"
           }
         ],
-        "text": "Study how the width of a single hidden layer affects digit classification with a small MLP."
+        "text": "Study how the width of a single hidden layer (32 vs 64 units) affects handwritten digit classification with a small MLP."
       },
       "objective_fn": {
         "evidence": [
@@ -75,7 +75,7 @@
             "quote": "We optimise with Adam using a batch size of 64 for 40 epochs, with an"
           }
         ],
-        "text": "Adam, batch size 64, 40 epochs, L2 penalty 0.0001; step size chosen by hand, value not given."
+        "text": "Adam, batch size 64, 40 epochs, L2 penalty 0.0001; step size chosen by hand but not reported."
       }
     },
     "parameters": [
@@ -89,7 +89,7 @@
             "quote": "We optimise with Adam using a batch size of 64 for 40 epochs, with an"
           }
         ],
-        "impact": "medium",
+        "impact": "high",
         "inferable": false,
         "label": "STATED",
         "path": "optimization.optimizer",
@@ -132,7 +132,7 @@
       },
       {
         "alternatives": [],
-        "confidence": 0.9,
+        "confidence": 0.95,
         "default_source": "",
         "evidence": [
           {
@@ -143,24 +143,9 @@
         "impact": "low",
         "inferable": false,
         "label": "STATED",
-        "path": "optimization.weight_decay_l2",
+        "path": "optimization.l2_penalty",
         "rationale": "Stated.",
         "value": "0.0001"
-      },
-      {
-        "alternatives": [
-          "0.001",
-          "0.01"
-        ],
-        "confidence": 0.3,
-        "default_source": "",
-        "evidence": [],
-        "impact": "high",
-        "inferable": true,
-        "label": "ASSUMED",
-        "path": "optimization.learning_rate",
-        "rationale": "Paper says step size was chosen by hand but gives no value.",
-        "value": ""
       },
       {
         "alternatives": [],
@@ -169,14 +154,14 @@
         "evidence": [
           {
             "page": 1,
-            "quote": "one hidden layer of either 32 or 64 units and rectified linear activations,"
+            "quote": "The model is a perceptron with one hidden layer of either 32 or 64 units and rectified linear activations,"
           }
         ],
         "impact": "high",
         "inferable": false,
         "label": "STATED",
         "path": "model.hidden_units",
-        "rationale": "Stated.",
+        "rationale": "Two configurations.",
         "value": "32, 64"
       },
       {
@@ -193,7 +178,7 @@
         "inferable": false,
         "label": "STATED",
         "path": "evaluation.seeds",
-        "rationale": "Number stated, seed values not.",
+        "rationale": "Stated count; seed values not given.",
         "value": "3"
       },
       {
@@ -210,21 +195,66 @@
         "inferable": false,
         "label": "STATED",
         "path": "dataset.test_fraction",
-        "rationale": "Stated; split seed not given.",
+        "rationale": "20 percent.",
         "value": "0.2"
       },
       {
         "alternatives": [
-          "framework default"
+          "0.001",
+          "0.0001",
+          "0.01"
         ],
         "confidence": 0.3,
         "default_source": "",
         "evidence": [],
-        "impact": "low",
+        "impact": "high",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.learning_rate",
+        "rationale": "Paper says step size was chosen by hand but gives no value; the slow loss decrease suggests a small rate.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "The model is a perceptron with one hidden layer of either 32 or 64 units"
+          }
+        ],
+        "impact": "medium",
         "inferable": false,
+        "label": "STATED",
+        "path": "model.hidden_layers",
+        "rationale": "One hidden layer.",
+        "value": "1"
+      },
+      {
+        "alternatives": [
+          "sklearn MLP default Glorot uniform"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
         "label": "ASSUMED",
         "path": "initialization.scheme",
         "rationale": "Not given.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "dataset.split_seed",
+        "rationale": "Split random state not given; the high std at 32 units may depend on it.",
         "value": ""
       }
     ],
@@ -243,11 +273,11 @@
     },
     "targets": [
       {
-        "description": "Final test accuracy of 64-unit network",
+        "description": "Final test accuracy for 64 hidden units",
         "evidence": [
           {
             "page": 2,
-            "quote": "The network with 64 units reaches a test accuracy of 97.50 percent, and the network with 32 units"
+            "quote": "The network with 64 units reaches a test accuracy of 84.91 percent, and the network with 32 units"
           }
         ],
         "figure_ref": "",
@@ -256,15 +286,15 @@
         "primary": true,
         "split": "test",
         "testable": true,
-        "uncertainty": "0.79",
-        "value": "97.50"
+        "uncertainty": "0.89",
+        "value": "84.91"
       },
       {
-        "description": "Final test accuracy of 32-unit network",
+        "description": "Final test accuracy for 32 hidden units",
         "evidence": [
           {
             "page": 2,
-            "quote": "reaches 97.41 percent."
+            "quote": "reaches 66.94 percent."
           }
         ],
         "figure_ref": "",
@@ -273,11 +303,11 @@
         "primary": true,
         "split": "test",
         "testable": true,
-        "uncertainty": "0.35",
-        "value": "97.41"
+        "uncertainty": "8.42",
+        "value": "66.94"
       },
       {
-        "description": "Training loss per epoch, 64 units lower than 32 units throughout",
+        "description": "Training loss per epoch, averaged over seeds, 64 units decreases faster than 32 units",
         "evidence": [
           {
             "page": 1,
@@ -294,7 +324,7 @@
         "value": ""
       },
       {
-        "description": "Test accuracy per epoch; 64 units rises faster and both converge near 0.97",
+        "description": "Test accuracy per epoch averaged over seeds",
         "evidence": [
           {
             "page": 2,
@@ -311,7 +341,7 @@
         "value": ""
       },
       {
-        "description": "Wider hidden layer gives a small improvement",
+        "description": "Wider hidden layer gives improvement",
         "evidence": [
           {
             "page": 2,
@@ -330,12 +360,12 @@
     ]
   },
   "purpose": "extraction",
-  "recorded_at": "2026-11-09T19:09:00.989975+00:00",
-  "request_hash": "1ca1b31a1983b5a5cf425cfab7f0c08ccae961194c97fb2dc299d2ba8903d2c5",
+  "recorded_at": "2026-11-12T15:48:56.629724+00:00",
+  "request_hash": "801dd664f89f02448c39b147f37f13731cc799a6fe13fee3d6ee18d62a9b6bcc",
   "usage": {
-    "cache_creation_input_tokens": 0,
-    "cache_read_input_tokens": 8295,
+    "cache_creation_input_tokens": 8275,
+    "cache_read_input_tokens": 0,
     "input_tokens": 61,
-    "output_tokens": 2451
+    "output_tokens": 2711
   }
 }

@@ -164,8 +164,9 @@ async def test_the_printed_std_is_the_reported_uncertainty(
 ) -> None:
     checked = await _extract(SYNTH / "cc1_mlp.pdf", db_engine, tmp_path)
     sigmas = {t.observed["value"]: t.sigma for t in checked.targets if t.kind.value == "scalar"}
-    assert sigmas[97.5] == {"kind": "reported", "value": 0.79, "source": "table"}
-    assert sigmas[97.41] == {"kind": "reported", "value": 0.35, "source": "table"}
+    # CC1 regenerated in Stage 5 (EVALUATION_PLAN v1.1): ddof=1 stds.
+    assert sigmas[84.91] == {"kind": "reported", "value": 0.89, "source": "table"}
+    assert sigmas[66.94] == {"kind": "reported", "value": 8.42, "source": "table"}
 
 
 async def test_the_fabricated_results_stay_primary_and_testable(
@@ -175,15 +176,17 @@ async def test_the_fabricated_results_stay_primary_and_testable(
     scalars = [t for t in checked.targets if t.kind.value == "scalar"]
     reported = set(_key("cc5_fabricated")["reported_accuracy"].values())
     primary = {t.observed["value"] for t in scalars if t.primary and t.testable}
-    assert primary & reported
-    survivor = next(t for t in scalars if t.observed["value"] == 99.54)
+    # Both inflated scalars reach the verdict engine. The model cut the 6-unit quote at the line
+    # break before its number; code completes it to the sentence end (Stage 5, Slice 0).
+    assert primary >= reported
+    assert checked.dropped_targets == ()
+    sigmas = {t.observed["value"]: t.sigma for t in scalars}
     # The rebuilt paper prints the sample std (ddof=1), ADR 0011.
-    assert survivor.sigma == {"kind": "reported", "value": 0.89, "source": "table"}
+    assert sigmas[99.54] == {"kind": "reported", "value": 0.89, "source": "table"}
+    assert sigmas[96.48] == {"kind": "reported", "value": 0.85, "source": "table"}
     # Partial (the expected Study class) needs the ordering the paper now states explicitly.
     orderings = [t for t in checked.targets if t.kind.value == "ordering"]
     assert any(t.primary and t.testable for t in orderings)
-    # The model's quote for the 6-unit result lacks its number: a recall miss, recorded as such.
-    assert any("6 hidden units" in reason for reason in checked.dropped_targets)
 
 
 async def test_grounding_the_extraction_follows_the_edited_value(

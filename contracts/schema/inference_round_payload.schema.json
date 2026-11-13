@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "InferenceStatus": {
+      "enum": [
+        "screening",
+        "round0",
+        "round1",
+        "heldout",
+        "predictive",
+        "validating",
+        "decided",
+        "failed"
+      ],
+      "title": "InferenceStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.14.0/inference_round_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "inference_study_id": {
+      "format": "uuid",
+      "title": "Inference Study Id",
+      "type": "string"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "points": {
+      "minimum": 0,
+      "title": "Points",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/InferenceStatus"
+    }
+  },
+  "required": [
+    "inference_study_id",
+    "status",
+    "points",
+    "message"
+  ],
+  "title": "InferenceRoundPayload",
+  "type": "object",
+  "x-schema-version": "0.14.0"
+}

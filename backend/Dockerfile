@@ -46,6 +46,9 @@ COPY --chown=researchdex:researchdex app ./app
 COPY --chown=researchdex:researchdex scripts ./scripts
 COPY --chown=researchdex:researchdex alembic.ini ./
 COPY --chown=researchdex:researchdex migrations ./migrations
+# The Stage 5 inference engine: trusted files copied into a sandbox per job, never imported here.
+# Built with the named context `infer` (= infer/src/rdx_infer; compose and CI provide it).
+COPY --from=infer --chown=researchdex:researchdex . ./infer/rdx_infer
 
 USER researchdex
 EXPOSE 8000

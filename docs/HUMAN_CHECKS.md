@@ -37,3 +37,19 @@ blocking the work. Tick them off and note anything wrong next to the item.
   value the runs used. The answer key's hidden value is 0.0032.
 - [ ] **Visual check of the report** at 375×812 and 1440×900. The e2e screenshots are in
   `frontend/test-results/screens/*-report.png` and `*-shared-phone.png`.
+
+## Stage 5 — inference and the closed loop
+
+- [ ] Open the CC1 DoD Study (title "DoD cc1_mlp", the newest one) and follow it from Revision 1
+      (FAILED) to Revision 2 (INCONCLUSIVE) in the UI. Explain each step aloud, as in the demo:
+      roles, screen, posterior (lr 8.18e-5, 90% [7.84e-5, 8.53e-5]), SBC, predictive check,
+      validation before → after, decision, revision diff.
+- [ ] Confirm the validation targets (Table 1 scalars, Figure 2, the ordering) were not used by
+      inference: the panel's "Calibration" list shows only Figure 1 (training loss).
+- [ ] On your phone, open the inference panel of any Study: no horizontal scroll; "reproduced"
+      appears nowhere.
+- [ ] Compare the Modal dashboard for 12–13 Nov with `backend/tests/recordings/modal_spend.jsonl`
+      (Stage 5 total $3.2291).
+- [ ] Decide on the local tool permissions (security audit M4): `modal *`, `uv run modal *`,
+      `uv run alembic downgrade *`, `gh *`, `git merge *`, `git rebase *`, `docker compose down*`
+      are allowed without asking. Keep or move back to "ask".

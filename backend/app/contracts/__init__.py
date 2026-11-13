@@ -31,6 +31,14 @@ from app.contracts.extraction import (
     ProvenanceLabel,
     ReproducibilityProfile,
 )
+from app.contracts.inference import (
+    InferenceDecidedPayload,
+    InferencePreviewOut,
+    InferenceRoundPayload,
+    InferenceStartRequest,
+    InferenceStudyOut,
+    RevisionDiffOut,
+)
 from app.contracts.stream import (
     EventPage,
     Heartbeat,
@@ -67,6 +75,12 @@ CONTRACT_MODELS: Final[dict[str, type[BaseModel]]] = {
     "run_finished_payload": RunFinishedPayload,
     "telemetry_line": TelemetryLine,
     "experiment_plan_entries": ExperimentPlanEntries,
+    "inference_round_payload": InferenceRoundPayload,
+    "inference_decided_payload": InferenceDecidedPayload,
+    "inference_study": InferenceStudyOut,
+    "inference_preview": InferencePreviewOut,
+    "inference_start_request": InferenceStartRequest,
+    "revision_diff": RevisionDiffOut,
 }
 
 __all__ = [

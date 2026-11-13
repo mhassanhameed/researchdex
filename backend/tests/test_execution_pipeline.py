@@ -188,7 +188,17 @@ async def test_cc1_is_generated_planned_approved_and_executed(
     assert implementation.generator["replayed"] is True
     assert plan is not None and plan.approval_state == "pending"
     choices = [r for r in plan.approval_reasons if r["kind"] == "choice"]
-    assert choices and {c["label"] for c in choices} <= {"DEFAULTED", "ASSUMED"}
+    assert {c["label"] for c in choices} <= {"DEFAULTED", "ASSUMED"}
+    # Every unstated value a run uses is shown at the gate with its weak label (the re-recorded
+    # CC1 resolves lr and the init scheme from the ledger's first alternative, not as choices).
+    diffs = {d["path"]: d for e in plan.entries for d in e["config_diff"]}
+    assert diffs["optimization.learning_rate"]["run_value"] == 0.001
+    assert {d["run_label"] for d in diffs.values()} <= {"DEFAULTED", "ASSUMED", "STATED"}
+    assert diffs["optimization.learning_rate"]["run_label"] == "ASSUMED"
+    # The ledger's phrase is read into a scheme token; the label stays ASSUMED (Stage 5, Slice 0).
+    scheme = diffs["initialization.scheme"]
+    assert scheme["run_value"] == "glorot_uniform" and scheme["run_label"] == "ASSUMED"
+    assert "sklearn MLP default Glorot uniform" in scheme["reason"]
 
     await _approve(pipeline, settings, study_id, owner)
     study = await _drive(pipeline, study_id)
@@ -264,8 +274,10 @@ async def test_an_override_at_the_gate_is_user_confirmed_on_every_run(
     async with pipeline.sessions() as session:
         plan = await session.scalar(select(ExperimentPlan))
     assert plan is not None
-    path = next(r["path"] for r in plan.approval_reasons if r["kind"] == "choice")
-    await _approve(pipeline, settings, study_id, owner, overrides={path: "xavier"})
+    # Any ASSUMED value shown at the gate can be overridden (here the scheme read from the ledger).
+    path = "initialization.scheme"
+    assert any(d["path"] == path for e in plan.entries for d in e["config_diff"])
+    await _approve(pipeline, settings, study_id, owner, overrides={path: "kaiming_uniform"})
     await _drive(pipeline, study_id)
     runs = await _runs(pipeline, study_id)
     assert runs and all(

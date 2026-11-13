@@ -27,6 +27,8 @@ LINES = [
     "Training ran for 40 steps in total, with a duration of 30 seconds.",
     "The full simulation had a duration of 30 minutes on one machine.",
     "The learning rate was 0.5 percent of its initial value after warm up.",
+    "The network with 8 units reaches 99.54 percent, and the network with 6 units reaches",
+    "96.48 percent. The network with 4 units is not reported here at all.",
 ]
 QUOTE_BATCH = {"quote": "using a batch size of 64", "page": 1}
 QUOTE_EPOCHS = {"quote": "of 64 for 40 epochs in total", "page": 1}
@@ -232,6 +234,29 @@ def test_a_target_needs_verified_evidence() -> None:
 
 def test_a_scalar_target_must_match_its_quote() -> None:
     checked = _check(targets=[_target(value="99.9")])
+    assert checked.targets == ()
+    assert "not in its verified quote" in checked.dropped_targets[0]
+
+
+def test_a_quote_cut_at_a_line_end_is_completed_to_its_sentence_by_code() -> None:
+    """CC5 regression: the model stopped its quote at the line break before the number."""
+    cut = {"quote": "and the network with 6 units reaches", "page": 1}
+    checked = _check(
+        targets=[_target(description="Accuracy with 6 units", value="96.48", evidence=[cut])]
+    )
+    assert checked.dropped_targets == ()
+    target = checked.targets[0]
+    assert target.observed == {"value": 96.48}
+    quote = next(q for q in checked.evidence if q.id == target.evidence_id)
+    # The page's own words, up to the end of the sentence and no further.
+    assert quote.quote.endswith("6 units reaches 96.48 percent.")
+    assert "4 units" not in quote.quote
+    assert any("completed to the end of its sentence" in w for w in checked.warnings)
+
+
+def test_completing_a_quote_never_crosses_into_the_next_sentence() -> None:
+    cut = {"quote": "There are 1437 training samples", "page": 1}
+    checked = _check(targets=[_target(evidence=[cut])])  # 97.50 is in the next sentence
     assert checked.targets == ()
     assert "not in its verified quote" in checked.dropped_targets[0]
 

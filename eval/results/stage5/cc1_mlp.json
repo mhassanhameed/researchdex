@@ -1,0 +1,1234 @@
+{
+ "case": "cc1_mlp",
+ "study_id": "4bfc41bf-6a54-4b5a-a586-b4eb068fe700",
+ "inference_study_id": "11b119cd-a624-4845-942c-26a67b804103",
+ "status": "CLASSIFIED",
+ "decision": "accepted",
+ "decision_reason": "validation improved and nothing got worse: Final test accuracy for 64 hidden units (not_equivalent -> undetermined); Final test accuracy for 32 hidden units (not_equivalent -> undetermined); Test accuracy per epoch averaged over seeds (not_equivalent -> undetermined)",
+ "parameters": [
+  {
+   "name": "scheme",
+   "path": "initialization.scheme",
+   "prior": {
+    "low": 0.0,
+    "hard": [
+     0.0,
+     0.0
+    ],
+    "high": 0.0,
+    "kind": "categorical",
+    "name": "init_scheme",
+    "categories": [
+     "glorot_uniform",
+     "glorot_normal",
+     "kaiming_uniform",
+     "kaiming_normal",
+     "pytorch_default"
+    ]
+   },
+   "default": "glorot_uniform"
+  },
+  {
+   "name": "learning_rate",
+   "path": "optimization.learning_rate",
+   "prior": {
+    "low": 1e-05,
+    "hard": [
+     1e-06,
+     1.0
+    ],
+    "high": 0.1,
+    "kind": "log_uniform",
+    "name": "learning_rate",
+    "categories": []
+   },
+   "default": 0.001
+  }
+ ],
+ "skipped": {
+  "dataset.split_seed": "no prior in the library"
+ },
+ "roles": {
+  "1627162d-6163-46f8-a054-1bdee6abb491": {
+   "role": "calibration",
+   "reason": "a training curve calibrates"
+  },
+  "4065af20-56ac-4682-a975-08037b6dbb7d": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "80138072-3adc-41f9-9a70-bb8283e6cb1d": {
+   "role": "validation",
+   "reason": "a ordering is held out to validate"
+  },
+  "802cca51-2e7c-456a-b396-4bbc1c631344": {
+   "role": "validation",
+   "reason": "a held-out (test) curve validates"
+  },
+  "a82a298c-f343-4be1-81f6-052cfba3a537": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  }
+ },
+ "k": 1,
+ "m": 2,
+ "n_sims": 470,
+ "screen": {
+  "kept": [
+   "optimization.learning_rate"
+  ],
+  "notes": [],
+  "points": 48,
+  "indices": {
+   "initialization.scheme": 0.0,
+   "optimization.learning_rate": 0.9372062277295095
+  },
+  "channels": [
+   {
+    "label": "32 hidden units",
+    "metric": [
+     "loss",
+     "train"
+    ],
+    "target_id": "1627162d-6163-46f8-a054-1bdee6abb491",
+    "transform": "log",
+    "experiment": "mlp_h32"
+   },
+   {
+    "label": "64 hidden units",
+    "metric": [
+     "loss",
+     "train"
+    ],
+    "target_id": "1627162d-6163-46f8-a054-1bdee6abb491",
+    "transform": "log",
+    "experiment": "mlp_h64"
+   }
+  ],
+  "threshold": 0.05,
+  "seconds_per_simulation": 1.489
+ },
+ "posterior": {
+  "leakage": 0.0,
+  "n_train": 350,
+  "parameters": {
+   "optimization.learning_rate": {
+    "q05": 7.837857043462188e-05,
+    "q25": 8.034828000767752e-05,
+    "q75": 8.314778247870653e-05,
+    "q95": 8.530075716477142e-05,
+    "median": 8.175341239569957e-05,
+    "contraction": 0.99960021281151,
+    "identifiability": "identified"
+   }
+  }
+ },
+ "diagnostics": {
+  "sbc": {
+   "n": 100,
+   "passed": true,
+   "samples": 100,
+   "parameters": [
+    {
+     "ks_p": 0.046804747201247464,
+     "name": "optimization.learning_rate",
+     "passed": true,
+     "coverage50": 0.53,
+     "coverage90": 0.9,
+     "rank_histogram": [
+      12,
+      16,
+      9,
+      15,
+      6,
+      13,
+      7,
+      10,
+      6,
+      6
+     ]
+    }
+   ],
+   "thresholds": {
+    "ks_p_min": 0.01,
+    "coverage90": [
+     0.8,
+     0.97
+    ]
+   }
+  },
+  "round0": {
+   "n_train": 200,
+   "proposal": [
+    [
+     -10.663180624226657
+    ],
+    [
+     -9.438157488479131
+    ],
+    [
+     -9.40074118046357
+    ],
+    [
+     -9.457275694949423
+    ],
+    [
+     -8.896392339470477
+    ],
+    [
+     -9.561093001166773
+    ],
+    [
+     -9.033783674966333
+    ],
+    [
+     -9.00465264483455
+    ],
+    [
+     -10.660698294589501
+    ],
+    [
+     -10.664673625650419
+    ],
+    [
+     -9.30638599435203
+    ],
+    [
+     -10.740512791024178
+    ],
+    [
+     -8.982609486514619
+    ],
+    [
+     -10.764552389204454
+    ],
+    [
+     -9.698416763258193
+    ],
+    [
+     -10.829610004189067
+    ],
+    [
+     -10.772752940226045
+    ],
+    [
+     -10.660647623151782
+    ],
+    [
+     -9.417311167914349
+    ],
+    [
+     -9.766490147606392
+    ],
+    [
+     -9.41848395880478
+    ],
+    [
+     -9.487802570487254
+    ],
+    [
+     -8.782724488947421
+    ],
+    [
+     -9.700899842737718
+    ],
+    [
+     -9.396701837492152
+    ],
+    [
+     -9.714342182158404
+    ],
+    [
+     -9.873261137732744
+    ],
+    [
+     -9.052271048466586
+    ],
+    [
+     -8.98520537736517
+    ],
+    [
+     -10.967118124938105
+    ],
+    [
+     -8.976745065715424
+    ],
+    [
+     -9.673431695956356
+    ],
+    [
+     -10.861206938430868
+    ],
+    [
+     -9.458345858819555
+    ],
+    [
+     -9.942710417939004
+    ],
+    [
+     -8.859873821519484
+    ],
+    [
+     -8.821846964330103
+    ],
+    [
+     -9.078225416971309
+    ],
+    [
+     -10.746737183720276
+    ],
+    [
+     -10.905227299615605
+    ],
+    [
+     -11.005856633028607
+    ],
+    [
+     -10.826157465487132
+    ],
+    [
+     -9.004651136385709
+    ],
+    [
+     -9.493367270126651
+    ],
+    [
+     -10.786545721146457
+    ],
+    [
+     -10.802501607298142
+    ],
+    [
+     -9.058526213363391
+    ],
+    [
+     -9.885801961150037
+    ],
+    [
+     -10.957652257883872
+    ],
+    [
+     -9.146284153816449
+    ],
+    [
+     -9.784689578895312
+    ],
+    [
+     -11.020220110955352
+    ],
+    [
+     -10.972233138225006
+    ],
+    [
+     -8.765256538659619
+    ],
+    [
+     -9.399215280565603
+    ],
+    [
+     -10.826045499421271
+    ],
+    [
+     -9.916440018742893
+    ],
+    [
+     -10.992661845075615
+    ],
+    [
+     -9.61680649805924
+    ],
+    [
+     -10.678491504094186
+    ],
+    [
+     -10.759042143008786
+    ],
+    [
+     -9.078270019747379
+    ],
+    [
+     -9.925002475581854
+    ],
+    [
+     -10.897878605163813
+    ],
+    [
+     -9.729313283143876
+    ],
+    [
+     -8.984475211776592
+    ],
+    [
+     -9.849192858820743
+    ],
+    [
+     -10.834085763897576
+    ],
+    [
+     -9.79898691468385
+    ],
+    [
+     -9.010021649603601
+    ],
+    [
+     -9.148305612889708
+    ],
+    [
+     -8.971458528528775
+    ],
+    [
+     -9.60057874214468
+    ],
+    [
+     -9.252842489730035
+    ],
+    [
+     -9.44011962148282
+    ],
+    [
+     -9.671367189767096
+    ],
+    [
+     -10.64530537426159
+    ],
+    [
+     -9.136274087239128
+    ],
+    [
+     -9.357959655106516
+    ],
+    [
+     -9.688671540384476
+    ],
+    [
+     -9.562521274021009
+    ],
+    [
+     -9.251987834027927
+    ],
+    [
+     -9.003598505348856
+    ],
+    [
+     -10.954263553628806
+    ],
+    [
+     -9.525193251141888
+    ],
+    [
+     -10.842541074638328
+    ],
+    [
+     -9.821262620597059
+    ],
+    [
+     -10.894810750712312
+    ],
+    [
+     -9.119257170919958
+    ],
+    [
+     -9.543055052899154
+    ],
+    [
+     -9.896410240207231
+    ],
+    [
+     -9.25779238881209
+    ],
+    [
+     -10.893051233996832
+    ],
+    [
+     -9.829134587242931
+    ],
+    [
+     -9.476650861968679
+    ],
+    [
+     -8.885910029834884
+    ],
+    [
+     -9.835271238172558
+    ],
+    [
+     -9.00934513991731
+    ],
+    [
+     -10.90158986952819
+    ],
+    [
+     -9.302229494008118
+    ],
+    [
+     -9.943014205249906
+    ],
+    [
+     -9.669577580668273
+    ],
+    [
+     -8.78031085775456
+    ],
+    [
+     -9.267064524735877
+    ],
+    [
+     -8.899938995807274
+    ],
+    [
+     -9.575619575909814
+    ],
+    [
+     -9.83469096441962
+    ],
+    [
+     -9.255965264663777
+    ],
+    [
+     -10.921496602697818
+    ],
+    [
+     -8.968794349601328
+    ],
+    [
+     -9.949312132661134
+    ],
+    [
+     -9.441243965656394
+    ],
+    [
+     -10.72965910573297
+    ],
+    [
+     -10.991508938040031
+    ],
+    [
+     -10.956420905912179
+    ],
+    [
+     -8.80367850250807
+    ],
+    [
+     -10.943827131956509
+    ],
+    [
+     -9.761104100407023
+    ],
+    [
+     -9.36804979161975
+    ],
+    [
+     -9.254263323784304
+    ],
+    [
+     -9.621648491373103
+    ],
+    [
+     -9.057243060880541
+    ],
+    [
+     -8.981568401968875
+    ],
+    [
+     -9.181605659728895
+    ],
+    [
+     -8.84704106508513
+    ],
+    [
+     -8.864476729710008
+    ],
+    [
+     -8.888599856312357
+    ],
+    [
+     -11.021551500521918
+    ],
+    [
+     -10.694765408563397
+    ],
+    [
+     -9.171528113373995
+    ],
+    [
+     -11.004607917146732
+    ],
+    [
+     -9.9418060041744
+    ],
+    [
+     -9.183490868810608
+    ],
+    [
+     -9.434923597452695
+    ],
+    [
+     -10.927435887120584
+    ],
+    [
+     -9.08401389647349
+    ],
+    [
+     -9.22626988451181
+    ],
+    [
+     -9.843976079597256
+    ],
+    [
+     -9.194505936904568
+    ],
+    [
+     -8.88956367201494
+    ],
+    [
+     -11.000259027575268
+    ],
+    [
+     -10.959504190280477
+    ],
+    [
+     -9.186922810084997
+    ],
+    [
+     -9.037808117292606
+    ],
+    [
+     -9.536599412464492
+    ],
+    [
+     -9.823107893923243
+    ],
+    [
+     -9.965962972871717
+    ],
+    [
+     -9.53586111130804
+    ],
+    [
+     -9.431280604273356
+    ],
+    [
+     -10.851902066485026
+    ],
+    [
+     -9.451039330977576
+    ],
+    [
+     -9.788255897708227
+    ],
+    [
+     -10.975982609378352
+    ],
+    [
+     -10.789925911364497
+    ],
+    [
+     -9.406780479296321
+    ],
+    [
+     -9.388388615223475
+    ],
+    [
+     -9.365592028598027
+    ],
+    [
+     -9.66380530089905
+    ],
+    [
+     -8.996838488943308
+    ],
+    [
+     -9.270817598288811
+    ],
+    [
+     -9.812258716038277
+    ],
+    [
+     -9.506379274048383
+    ],
+    [
+     -8.86777553481939
+    ],
+    [
+     -9.85319303212606
+    ],
+    [
+     -9.078086951732422
+    ],
+    [
+     -8.964506688201517
+    ],
+    [
+     -10.657464466583747
+    ],
+    [
+     -9.19459554538924
+    ],
+    [
+     -8.765212431746184
+    ],
+    [
+     -9.774888408005292
+    ],
+    [
+     -8.957647594814462
+    ],
+    [
+     -10.780312835651596
+    ],
+    [
+     -8.852398426486113
+    ],
+    [
+     -10.67850843904069
+    ],
+    [
+     -9.367453587414067
+    ],
+    [
+     -9.893484650982456
+    ],
+    [
+     -10.67681729975175
+    ],
+    [
+     -9.667105437893031
+    ],
+    [
+     -9.617835656460135
+    ],
+    [
+     -10.847959727506353
+    ],
+    [
+     -9.958440210419996
+    ],
+    [
+     -9.786000171256248
+    ],
+    [
+     -10.657152960404417
+    ],
+    [
+     -9.821503160274803
+    ],
+    [
+     -10.932099425661447
+    ],
+    [
+     -10.907536123300513
+    ],
+    [
+     -9.049646231021276
+    ],
+    [
+     -9.216804527661614
+    ],
+    [
+     -9.582846816750255
+    ],
+    [
+     -9.437569232406783
+    ],
+    [
+     -10.717085022930526
+    ],
+    [
+     -9.453744013756756
+    ],
+    [
+     -10.62263277374902
+    ],
+    [
+     -9.038113269857279
+    ],
+    [
+     -10.808135914784662
+    ],
+    [
+     -9.896715278304681
+    ],
+    [
+     -8.98404854518392
+    ],
+    [
+     -9.821273875471725
+    ],
+    [
+     -9.963852692391143
+    ],
+    [
+     -10.960402308887794
+    ],
+    [
+     -9.09360205815227
+    ],
+    [
+     -9.77159540918193
+    ],
+    [
+     -9.824324304367249
+    ],
+    [
+     -9.821674641200753
+    ],
+    [
+     -8.93811603019918
+    ],
+    [
+     -9.482706889433079
+    ],
+    [
+     -9.830430943077769
+    ],
+    [
+     -9.571367380732719
+    ],
+    [
+     -10.869963511282034
+    ],
+    [
+     -9.763418448783325
+    ],
+    [
+     -9.722989758580495
+    ],
+    [
+     -10.718218623335735
+    ],
+    [
+     -9.393060338401925
+    ],
+    [
+     -8.85298339210133
+    ],
+    [
+     -9.253663236246593
+    ],
+    [
+     -9.211103714131383
+    ],
+    [
+     -9.34292859593939
+    ],
+    [
+     -9.325391939266183
+    ],
+    [
+     -8.950903670894387
+    ],
+    [
+     -9.605896731103961
+    ],
+    [
+     -10.832636020665769
+    ],
+    [
+     -10.65814060937426
+    ],
+    [
+     -9.423627531847641
+    ],
+    [
+     -9.025957378797653
+    ],
+    [
+     -9.185836116173363
+    ],
+    [
+     -10.735435512794295
+    ],
+    [
+     -9.677920455659194
+    ],
+    [
+     -9.833970320790902
+    ],
+    [
+     -9.087002710570736
+    ],
+    [
+     -11.013826149418882
+    ],
+    [
+     -8.872518147437242
+    ],
+    [
+     -9.118676507502139
+    ],
+    [
+     -11.010141922302436
+    ],
+    [
+     -10.671019172130206
+    ],
+    [
+     -9.781879023543807
+    ],
+    [
+     -9.449517464301138
+    ],
+    [
+     -9.82038669379531
+    ],
+    [
+     -8.95440967381253
+    ],
+    [
+     -8.92464739700951
+    ],
+    [
+     -8.816830655145655
+    ],
+    [
+     -9.914855129155004
+    ],
+    [
+     -10.978257277778937
+    ],
+    [
+     -9.269965507446244
+    ],
+    [
+     -9.441540668443585
+    ],
+    [
+     -10.744118614854694
+    ],
+    [
+     -8.915243666990028
+    ],
+    [
+     -9.359886562910724
+    ],
+    [
+     -10.90766297987944
+    ],
+    [
+     -10.837818204331489
+    ],
+    [
+     -9.643141001224594
+    ]
+   ],
+   "training": {
+    "epochs": 196,
+    "n_train": 180,
+    "val_loss": -2.2124671936035156
+   },
+   "acceptance": 0.17525
+  },
+  "training": {
+   "epochs": 1070,
+   "n_train": 315,
+   "val_loss": -2.8844587802886963
+  },
+  "return_to": "CLASSIFIED",
+  "predictive": {
+   "draws": 20,
+   "coverage": 1.0,
+   "threshold": 0.8,
+   "misspecified": false
+  },
+  "predictive_draws": [
+   [
+    -9.425228714395564
+   ],
+   [
+    -9.413719117792903
+   ],
+   [
+    -9.411320095913721
+   ],
+   [
+    -9.410746727008775
+   ],
+   [
+    -9.399219960556874
+   ],
+   [
+    -9.429325990454185
+   ],
+   [
+    -9.401414059170442
+   ],
+   [
+    -9.384314301565444
+   ],
+   [
+    -9.432536826590535
+   ],
+   [
+    -9.389363575152524
+   ],
+   [
+    -9.39674006943105
+   ],
+   [
+    -9.462148201307343
+   ],
+   [
+    -9.392110602374323
+   ],
+   [
+    -9.382870993632308
+   ],
+   [
+    -9.38210942534088
+   ],
+   [
+    -9.3893800760466
+   ],
+   [
+    -9.436857682331041
+   ],
+   [
+    -9.431181374769096
+   ],
+   [
+    -9.442062302173156
+   ],
+   [
+    -9.35706196007461
+   ]
+  ]
+ },
+ "validation": {
+  "q05": [
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 1.329554882049564,
+    "before_d": 12.471614446640018,
+    "target_id": "4065af20-56ac-4682-a975-08037b6dbb7d",
+    "description": "Final test accuracy for 64 hidden units",
+    "after_ci_width": 6.112088846988289
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 0.023788270950319657,
+    "before_d": 29.43882947921753,
+    "target_id": "a82a298c-f343-4be1-81f6-052cfba3a537",
+    "description": "Final test accuracy for 32 hidden units",
+    "after_ci_width": 46.339798493639194
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "802cca51-2e7c-456a-b396-4bbc1c631344",
+    "description": "Test accuracy per epoch averaged over seeds",
+    "after_ci_width": null
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "80138072-3adc-41f9-9a70-bb8283e6cb1d",
+    "description": "Wider hidden layer gives improvement",
+    "after_ci_width": null
+   }
+  ],
+  "q95": [
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 2.388049926757816,
+    "before_d": 12.471614446640018,
+    "target_id": "4065af20-56ac-4682-a975-08037b6dbb7d",
+    "description": "Final test accuracy for 64 hidden units",
+    "after_ci_width": 5.317374259651743
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 3.81208902359009,
+    "before_d": 29.43882947921753,
+    "target_id": "a82a298c-f343-4be1-81f6-052cfba3a537",
+    "description": "Final test accuracy for 32 hidden units",
+    "after_ci_width": 46.866938051986516
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "802cca51-2e7c-456a-b396-4bbc1c631344",
+    "description": "Test accuracy per epoch averaged over seeds",
+    "after_ci_width": null
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "80138072-3adc-41f9-9a70-bb8283e6cb1d",
+    "description": "Wider hidden layer gives improvement",
+    "after_ci_width": null
+   }
+  ],
+  "median": [
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 1.8309479618072544,
+    "before_d": 12.471614446640018,
+    "target_id": "4065af20-56ac-4682-a975-08037b6dbb7d",
+    "description": "Final test accuracy for 64 hidden units",
+    "after_ci_width": 5.4833850896594125
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 2.0293582057952904,
+    "before_d": 29.43882947921753,
+    "target_id": "a82a298c-f343-4be1-81f6-052cfba3a537",
+    "description": "Final test accuracy for 32 hidden units",
+    "after_ci_width": 46.635993797795926
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "802cca51-2e7c-456a-b396-4bbc1c631344",
+    "description": "Test accuracy per epoch averaged over seeds",
+    "after_ci_width": null
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "80138072-3adc-41f9-9a70-bb8283e6cb1d",
+    "description": "Wider hidden layer gives improvement",
+    "after_ci_width": null
+   }
+  ]
+ },
+ "cost_usd": "0.004408",
+ "runs": {
+  "total": 74,
+  "done": 74,
+  "usd": "0.295755"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": "FAILED",
+   "reasons": [
+    "FAILED because at least one primary target fails and none passes (diagnosis v1 proposes no validated fix)",
+    "[not_equivalent] Final test accuracy for 64 hidden units: d = 12.47, 90% CI [10.12, 14.82] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]",
+    "[not_equivalent] Final test accuracy for 32 hidden units: d = 29.44, 90% CI [4.917, 53.96] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]",
+    "[undetermined] Wider hidden layer gives improvement: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.929 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+   ],
+   "verdicts": [
+    {
+     "target_id": "4065af20-56ac-4682-a975-08037b6dbb7d",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Final test accuracy for 64 hidden units: d = 12.47, 90% CI [10.12, 14.82] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "a82a298c-f343-4be1-81f6-052cfba3a537",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Final test accuracy for 32 hidden units: d = 29.44, 90% CI [4.917, 53.96] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "1627162d-6163-46f8-a054-1bdee6abb491",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Training loss per epoch, averaged over seeds, 64 units decreases faster than 32 units: mlp_h32: not_equivalent (final not_equivalent, 0% of 25 points); mlp_h64: not_equivalent (final not_equivalent, 0% of 25 points) [evidence: p. 1, Figure 1]"
+    },
+    {
+     "target_id": "802cca51-2e7c-456a-b396-4bbc1c631344",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Test accuracy per epoch averaged over seeds: mlp_h32: not_equivalent (final not_equivalent, 0% of 25 points); mlp_h64: not_equivalent (final not_equivalent, 0% of 25 points) [evidence: p. 2, Figure 2]"
+    },
+    {
+     "target_id": "80138072-3adc-41f9-9a70-bb8283e6cb1d",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Wider hidden layer gives improvement: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.929 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+    }
+   ]
+  },
+  {
+   "number": 2,
+   "reason": "inference",
+   "classification": "INCONCLUSIVE",
+   "reasons": [
+    "INCONCLUSIVE because no primary target fails but some are undetermined or not run",
+    "[undetermined] Final test accuracy for 64 hidden units: d = 1.831, 90% CI [-0.9107, 4.573] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]",
+    "[undetermined] Final test accuracy for 32 hidden units: d = 2.029, 90% CI [-21.29, 25.35] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]",
+    "[confirmed] Wider hidden layer gives improvement: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 1.000 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]",
+    "'Wider hidden layer gives improvement' rests on initialization.scheme = 'glorot_uniform' (ASSUMED, ledger has no value; its first alternative ('sklearn MLP default Glorot uniform', read as glorot_uniform) is used and the label stays ASSUMED (inferable: a value Stage 5 can infer)): at most APPROXIMATE",
+    "'Wider hidden layer gives improvement' rests on model.hidden_units = 32 (ASSUMED, one of the values the ledger gives [32, 64], read as alternatives by code (to be confirmed at the approval gate)): at most APPROXIMATE",
+    "'Wider hidden layer gives improvement' rests on model.hidden_units = 64 (ASSUMED, one of the values the ledger gives [32, 64], read as alternatives by code (to be confirmed at the approval gate)): at most APPROXIMATE",
+    "'Wider hidden layer gives improvement' rests on optimization.learning_rate = 8.181620165954982e-05 (INFERRED, INFERRED by an accepted inference study, validated on held-out targets): at most APPROXIMATE"
+   ],
+   "verdicts": [
+    {
+     "target_id": "4065af20-56ac-4682-a975-08037b6dbb7d",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Final test accuracy for 64 hidden units: d = 1.831, 90% CI [-0.9107, 4.573] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "a82a298c-f343-4be1-81f6-052cfba3a537",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Final test accuracy for 32 hidden units: d = 2.029, 90% CI [-21.29, 25.35] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "1627162d-6163-46f8-a054-1bdee6abb491",
+     "outcome": "undetermined",
+     "fitted": true,
+     "reason": "Training loss per epoch, averaged over seeds, 64 units decreases faster than 32 units: mlp_h32: undetermined (final undetermined, 0% of 25 points); mlp_h64: equivalent_approximate (final equivalent_approximate, 100% of 25 points) [evidence: p. 1, Figure 1]"
+    },
+    {
+     "target_id": "802cca51-2e7c-456a-b396-4bbc1c631344",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Test accuracy per epoch averaged over seeds: mlp_h32: undetermined (final undetermined, 0% of 25 points); mlp_h64: undetermined (final undetermined, 0% of 25 points) [evidence: p. 2, Figure 2]"
+    },
+    {
+     "target_id": "80138072-3adc-41f9-9a70-bb8283e6cb1d",
+     "outcome": "confirmed",
+     "fitted": false,
+     "reason": "Wider hidden layer gives improvement: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 1.000 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+    }
+   ]
+  }
+ ]
+}

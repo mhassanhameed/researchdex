@@ -8,6 +8,7 @@ import { useLiveState } from "@/live/liveStore";
 import { latestStatus } from "@/live/timeline";
 import { useStudyStream } from "@/live/useStudyStream";
 import { ExecutionPanel } from "@/execution/ExecutionPanel";
+import { InferencePanel } from "@/inference/InferencePanel";
 import { ReportPanel } from "@/report/ReportPanel";
 import { StudyUnderstanding } from "@/understanding/StudyUnderstanding";
 
@@ -17,6 +18,7 @@ const EXECUTION_STATES = new Set([
   "EXECUTING",
   "COMPARING",
   "DIAGNOSING",
+  "INFERRING",
   "CLASSIFIED",
   "FAILED",
   "BLOCKED",
@@ -62,6 +64,9 @@ export function StudyScreen() {
         <ExecutionPanel studyId={studyId} events={live.events} />
       )}
       {!study.is_fake && status === "CLASSIFIED" ? <ReportPanel studyId={studyId} /> : null}
+      {!study.is_fake && (status === "CLASSIFIED" || status === "INFERRING") ? (
+        <InferencePanel studyId={studyId} canStart={status === "CLASSIFIED"} />
+      ) : null}
       <div className="grid gap-3">
         <h2 className="text-sm font-semibold">Timeline</h2>
         <Timeline events={live.events} />

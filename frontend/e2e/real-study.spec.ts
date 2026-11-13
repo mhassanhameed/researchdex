@@ -103,7 +103,9 @@ test("a real paper is understood, planned, executed, classified and shared", asy
     timeout: 120_000,
   });
   await expect(page.getByTestId("plan-approval")).toHaveText("pending");
-  await expect(page.getByText("Implementation choices not stated in the paper")).toBeVisible();
+  // Stage 5: the re-recorded CC1 reads its unstated values from the ledger's alternatives (ASSUMED),
+  // so the gate asks to confirm that reading rather than listing implementation choices.
+  await expect(page.getByText(/values the ledger lists, read as alternatives/)).toBeVisible();
   await expect(page.getByText(/reproduced/i)).toHaveCount(0);
   await capture(page, `${project}-plan`);
   await page.getByRole("button", { name: "Approve plan" }).click();
@@ -132,6 +134,20 @@ test("a real paper is understood, planned, executed, classified and shared", asy
   await expect(shared.getByText(/open in the PDF/)).toHaveCount(0);
   await capture(shared, `${project}-shared-phone`);
   await anonymous.close();
+
+  // Stage 5: "Infer missing details" previews the unknowns and the code-assigned roles, then starts.
+  const start = page.getByTestId("infer-start");
+  await expect(start).toBeVisible({ timeout: 20_000 });
+  await expect(start.getByText("optimization.learning_rate")).toBeVisible();
+  await expect(start.getByRole("combobox").first()).toBeVisible();
+  await capture(page, `${project}-infer-preview`);
+  await start.getByRole("button", { name: "Confirm roles and start" }).click();
+  await expect(page.getByTestId("study-status")).toHaveText("INFERRING", { timeout: 20_000 });
+  const card = page.getByTestId("inference").first();
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByText(/Roles confirmed by you/)).toBeVisible();
+  await expect(page.getByText(/reproduced/i)).toHaveCount(0);
+  await capture(page, `${project}-inferring`);
 
   await page.getByTestId("run-list").getByRole("link").first().click();
   await expect(page.getByTestId("run-status")).toHaveText("DONE");

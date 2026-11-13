@@ -98,6 +98,8 @@ from app.studies.states import StudyStatus, assert_transition
 log = get_logger(__name__)
 
 MAX_ACTIVE: Final = 4
+MAX_ACTIVE_LOCAL: Final = 2  # local Docker containers at once (a low-RAM developer machine)
+CAP_REFUSED: Final = "stage cap: "  # marks a run the stage's hard compute cap refused
 POLL_SECONDS: Final = 3.0
 MAX_EVENT_POINTS: Final = 200
 MAX_INFRA_ERRORS: Final = 5
@@ -559,7 +561,14 @@ class Execution:
 
     # ================================================================ EXECUTING
     async def tick(
-        self, study_id: UUID, token: UUID, *, starts: bool = True, cancel: bool = False
+        self,
+        study_id: UUID,
+        token: UUID,
+        *,
+        starts: bool = True,
+        cancel: bool = False,
+        plan_id: UUID | None = None,
+        settle: bool = True,
     ) -> None:
         """One short pass over the Study's runs. Never waits for a run to finish.
 
@@ -569,19 +578,31 @@ class Execution:
         `cancel=True` (the Study ended): active runs are cancelled, collected and settled.
         An infrastructure error on one run never fails the Study: it is retried on later ticks
         and only that run fails after MAX_INFRA_ERRORS in a row.
+        `plan_id` drives another plan of the Study (an inference's simulations, Stage 5), and
+        `settle=False` leaves the Study's state and lease to the caller.
         """
         async with self.sessions() as session:
             study = await session.get(Study, study_id)
             if study is None:
                 return
-            plan = await _current_plan(session, study)
-            implementation = (
-                await _current_implementation(session, study) if plan is not None else None
-            )
+            if plan_id is not None:
+                plan = await session.get(ExperimentPlan, plan_id)
+                revision = await session.get(Revision, plan.revision_id) if plan else None
+                implementation = (
+                    await session.get(Implementation, revision.implementation_id)
+                    if revision is not None and revision.implementation_id is not None
+                    else None
+                )
+            else:
+                plan = await _current_plan(session, study)
+                implementation = (
+                    await _current_implementation(session, study) if plan is not None else None
+                )
         if plan is None or implementation is None:
             if starts:
                 raise AppError("the Study has no plan")
-            await self._finish_tick(study_id, token, None)
+            if settle:
+                await self._finish_tick(study_id, token, None)
             return
         if starts:
             await self._ensure_runs(study_id, token, plan, implementation)
@@ -595,7 +616,8 @@ class Execution:
                     RunStatus.PLANNED.value,
                 }:
                     await self._safely(run.id, self._cancel_run(run.id, implementation))
-            await self._finish_tick(study_id, token, plan.id)
+            if settle:
+                await self._finish_tick(study_id, token, plan.id)
             return
         for run in submitted:
             await self._safely(run.id, self._poll(run.id, implementation))
@@ -609,7 +631,7 @@ class Execution:
             # submitting again is idempotent by run id, so it is reconciled first.
             queued = [r for r in runs if r.status == RunStatus.QUEUED.value]
             waiting = [r for r in runs if r.status == RunStatus.PLANNED.value]
-            room = MAX_ACTIVE - len(submitted)
+            room = self.max_active - len(submitted)
             for run in [*queued, *waiting]:
                 if room <= 0:
                     break
@@ -622,7 +644,15 @@ class Execution:
                     break  # the Study now waits for approval or is blocked: start nothing else
                 if outcome == "started":
                     room -= 1
-        await self._finish_tick(study_id, token, plan.id)
+        if settle:
+            await self._finish_tick(study_id, token, plan.id)
+
+    @property
+    def max_active(self) -> int:
+        """Runs in flight per plan. Local Docker shares this machine's RAM: at most 2."""
+        if self.runtime.name is ComputeBackendName.DOCKER:
+            return min(MAX_ACTIVE, MAX_ACTIVE_LOCAL)
+        return MAX_ACTIVE
 
     async def _runs(self, plan_id: UUID) -> list[Run]:
         async with self.sessions() as session:
@@ -682,6 +712,9 @@ class Execution:
             row = await session.get(Run, run_id)
             study = await session.get(Study, row.study_id) if row and row.study_id else None
             if study is None or StudyStatus(study.status) is not StudyStatus.EXECUTING:
+                if row is not None and row.sandbox_ref is None and row.inference_study_id:
+                    # An inference run (Stage 5): the caller reads this and ends the inference.
+                    row.failure_detail = f"{CAP_REFUSED}{reason}"[:2000]
                 return "gate"
             items = [transition(study, StudyStatus.BLOCKED, reason=reason[:500])]
             study.failure_reason = reason[:500]
@@ -940,6 +973,9 @@ class Execution:
         await self.events.publish_committed(events)
         return True
 
+    async def affordable(self, study_id: UUID, run: Run) -> tuple[bool, str, bool]:
+        return await self._affordable(study_id, run)
+
     async def _affordable(self, study_id: UUID, run: Run) -> tuple[bool, str, bool]:
         """(ok, reason, hard). The study budget asks for approval; the stage cap is a hard stop."""
         if not self.runtime.bills:
@@ -1123,17 +1159,22 @@ class Execution:
         errored = parsed.error is not None or earlier_error is not None
         # Time and timeouts come from the backend's trusted clock only: the run's own end
         # record is telemetry the experiment code can forge, so it never lowers cost.
+        truncated = exit_info is not None and exit_info.truncated
         ok = (
             not lost
             and exit_info is not None
             and exit_info.code == 0
             and not errored
             and unchanged is not False
+            and not truncated
         )
         failure = None
         detail = None
         if not ok:
-            if unchanged is False:
+            if truncated:
+                failure = FailureClass.TELEMETRY_INVALID
+                detail = "the sandbox exited but its output could not be read to the end"
+            elif unchanged is False:
                 failure, detail = FailureClass.INFRA, "a dataset volume changed during the run"
             else:
                 failure = failure_of(
@@ -1470,6 +1511,7 @@ def _parameter_json(p: ResolvedParameter) -> dict[str, Any]:
         "required": p.required,
         "inferable": p.inferable,
         "choices": list(p.choices),
+        "read_from": p.read_from,
     }
 
 
@@ -1485,6 +1527,7 @@ def _parameter_from(data: dict[str, Any]) -> ResolvedParameter:
         required=data["required"],
         inferable=data["inferable"],
         choices=tuple(data.get("choices", [])),
+        read_from=data.get("read_from"),  # absent in plans stored before Stage 5
     )
 
 
@@ -1580,7 +1623,10 @@ async def _current_plan(session: AsyncSession, study: Study) -> ExperimentPlan |
         return None
     plan: ExperimentPlan | None = await session.scalar(
         select(ExperimentPlan)
-        .where(ExperimentPlan.revision_id == study.current_revision_id)
+        .where(
+            ExperimentPlan.revision_id == study.current_revision_id,
+            ExperimentPlan.inference_study_id.is_(None),  # not an inference plan
+        )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)
     )

@@ -46,8 +46,11 @@ _PIPELINE: Final[Mapping[StudyStatus, frozenset[StudyStatus]]] = {
     S.EXECUTING: frozenset({S.COMPARING}),
     S.COMPARING: frozenset({S.DIAGNOSING, S.CLASSIFIED}),
     S.DIAGNOSING: frozenset({S.INFERRING, S.REVISING, S.CLASSIFIED}),
-    S.INFERRING: frozenset({S.REVISING}),
-    S.REVISING: frozenset({S.GENERATING}),
+    # Stage 5: an inference ends in Revision n+1 (REVISING) or, when it is rejected, not possible
+    # or misspecified, back where it started (CLASSIFIED; BLOCKED is in _ENDED_EARLY).
+    S.INFERRING: frozenset({S.REVISING, S.CLASSIFIED}),
+    # Revision n+1 reuses the implementation (inferred values are Config inputs): no Coder call.
+    S.REVISING: frozenset({S.GENERATING, S.EXECUTING}),
 }
 
 TRANSITIONS: Final[Mapping[StudyStatus, frozenset[StudyStatus]]] = {
@@ -55,6 +58,10 @@ TRANSITIONS: Final[Mapping[StudyStatus, frozenset[StudyStatus]]] = {
     # A waiting Study resumes in the pipeline state its cause allows, or ends.
     **dict.fromkeys(WAITING, ACTIVE | _ENDED_EARLY),
     **{state: frozenset() for state in TERMINAL},
+    # "Infer missing details" / "revise and re-run" (Stage 5): the only exits from an ended
+    # Study, taken by an explicit user action, never by the pipeline itself.
+    S.CLASSIFIED: frozenset({S.INFERRING}),
+    S.BLOCKED: frozenset({S.INFERRING}),
 }
 
 

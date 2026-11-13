@@ -1,0 +1,308 @@
+{
+ "case": "cc2_sir",
+ "study_id": "872365b9-26e1-40b2-bbc8-a091104963f6",
+ "inference_study_id": "1a479994-2821-433c-bd0d-63b191388619",
+ "status": "CLASSIFIED",
+ "decision": "rejected",
+ "decision_reason": "the posterior failed simulation-based calibration",
+ "parameters": [
+  {
+   "name": "transmission_rate",
+   "path": "model.transmission_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  },
+  {
+   "name": "recovery_rate",
+   "path": "model.recovery_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  }
+ ],
+ "skipped": {},
+ "roles": {
+  "0d4f9e73-fa2a-4767-a997-f7ef5c243bf9": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  },
+  "0ffbd167-9575-4230-9bb4-4bf10aeb8415": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  },
+  "4607805c-62a0-42b0-8ca2-d145f5d4f794": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "776a1191-605f-4591-af08-f6323235168c": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  }
+ },
+ "k": 2,
+ "m": 1,
+ "n_sims": 470,
+ "screen": {
+  "kept": [
+   "model.transmission_rate",
+   "model.recovery_rate"
+  ],
+  "notes": [
+   "S, I, R trajectories over 160 days: no logged metric measures 'individuals per compartment'"
+  ],
+  "points": 48,
+  "indices": {
+   "model.recovery_rate": 0.4454753502371432,
+   "model.transmission_rate": 0.16658372134239005
+  },
+  "channels": [
+   {
+    "label": "Infected",
+    "metric": [
+     "infected",
+     "train"
+    ],
+    "target_id": "0d4f9e73-fa2a-4767-a997-f7ef5c243bf9",
+    "transform": "identity",
+    "experiment": "sir_single"
+   }
+  ],
+  "threshold": 0.05,
+  "seconds_per_simulation": 0.412
+ },
+ "posterior": {
+  "leakage": 0.019750000000000045,
+  "n_train": 350,
+  "parameters": {
+   "model.recovery_rate": {
+    "q05": 0.0489958320104015,
+    "q25": 0.07600283063005585,
+    "q75": 0.13826543219283524,
+    "q95": 0.23835990283766031,
+    "median": 0.10293155601368366,
+    "contraction": 0.8707939075692424,
+    "identifiability": "identified"
+   },
+   "model.transmission_rate": {
+    "q05": 0.1392859510646037,
+    "q25": 0.2112242232305481,
+    "q75": 0.3263510600835778,
+    "q95": 0.4649512761385318,
+    "median": 0.2622321482366241,
+    "contraction": 0.9026318091076062,
+    "identifiability": "identified"
+   }
+  }
+ },
+ "diagnostics": {
+  "sbc": {
+   "n": 100,
+   "passed": false,
+   "samples": 100,
+   "parameters": [
+    {
+     "ks_p": 0.2563914481393516,
+     "name": "model.transmission_rate",
+     "passed": false,
+     "coverage50": 0.47,
+     "coverage90": 0.76,
+     "rank_histogram": [
+      19,
+      6,
+      11,
+      14,
+      3,
+      6,
+      13,
+      6,
+      8,
+      14
+     ]
+    },
+    {
+     "ks_p": 0.006776396829715543,
+     "name": "model.recovery_rate",
+     "passed": false,
+     "coverage50": 0.65,
+     "coverage90": 0.83,
+     "rank_histogram": [
+      7,
+      3,
+      9,
+      12,
+      12,
+      9,
+      16,
+      13,
+      5,
+      14
+     ]
+    }
+   ],
+   "thresholds": {
+    "ks_p_min": 0.01,
+    "coverage90": [
+     0.8,
+     0.97
+    ]
+   }
+  },
+  "round0": {
+   "n_train": 200,
+   "training": {
+    "epochs": 179,
+    "n_train": 180,
+    "val_loss": -0.5257856845855713
+   },
+   "acceptance": 0.96095
+  },
+  "training": {
+   "epochs": 381,
+   "n_train": 315,
+   "val_loss": 0.05557546019554138
+  },
+  "return_to": "CLASSIFIED",
+  "predictive": {
+   "draws": 20,
+   "coverage": 1.0,
+   "threshold": 0.8,
+   "misspecified": false
+  }
+ },
+ "validation": {
+  "q05": [
+   {
+    "after": "not_equivalent",
+    "before": "undetermined",
+    "change": "worse",
+    "reason": "undetermined -> not_equivalent",
+    "after_d": -201.69071640752108,
+    "before_d": null,
+    "target_id": "776a1191-605f-4591-af08-f6323235168c",
+    "description": "Peak number of infected individuals",
+    "after_ci_width": 0.21318467863267188
+   },
+   {
+    "after": "not_equivalent",
+    "before": "undetermined",
+    "change": "worse",
+    "reason": "undetermined -> not_equivalent",
+    "after_d": 61.0,
+    "before_d": null,
+    "target_id": "4607805c-62a0-42b0-8ca2-d145f5d4f794",
+    "description": "Day of infection peak",
+    "after_ci_width": 2.1318467863266477
+   }
+  ],
+  "q95": [
+   {
+    "after": "not_equivalent",
+    "before": "undetermined",
+    "change": "worse",
+    "reason": "undetermined -> not_equivalent",
+    "after_d": 191.38091797146572,
+    "before_d": null,
+    "target_id": "776a1191-605f-4591-af08-f6323235168c",
+    "description": "Peak number of infected individuals",
+    "after_ci_width": 0.1644853626951317
+   },
+   {
+    "after": "not_equivalent",
+    "before": "undetermined",
+    "change": "worse",
+    "reason": "undetermined -> not_equivalent",
+    "after_d": -11.0,
+    "before_d": null,
+    "target_id": "4607805c-62a0-42b0-8ca2-d145f5d4f794",
+    "description": "Day of infection peak",
+    "after_ci_width": 2.1318467863266477
+   }
+  ],
+  "median": [
+   {
+    "after": "equivalent_strict",
+    "before": "undetermined",
+    "change": "improved",
+    "reason": "undetermined -> equivalent_strict",
+    "after_d": -2.1886160969501987,
+    "before_d": null,
+    "target_id": "776a1191-605f-4591-af08-f6323235168c",
+    "description": "Peak number of infected individuals",
+    "after_ci_width": 0.21318467863266477
+   },
+   {
+    "after": "not_equivalent",
+    "before": "undetermined",
+    "change": "worse",
+    "reason": "undetermined -> not_equivalent",
+    "after_d": 6.0,
+    "before_d": null,
+    "target_id": "4607805c-62a0-42b0-8ca2-d145f5d4f794",
+    "description": "Day of infection peak",
+    "after_ci_width": 2.1318467863266495
+   }
+  ]
+ },
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 37,
+  "done": 37,
+  "usd": "0"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": "BLOCKED",
+   "reasons": [
+    "BLOCKED because no primary target could be run",
+    "not run: sir_single: model.recovery_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value); model.transmission_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value)"
+   ],
+   "verdicts": [
+    {
+     "target_id": "776a1191-605f-4591-af08-f6323235168c",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "4607805c-62a0-42b0-8ca2-d145f5d4f794",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "0ffbd167-9575-4230-9bb4-4bf10aeb8415",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 1, Figure 1]"
+    },
+    {
+     "target_id": "0d4f9e73-fa2a-4767-a997-f7ef5c243bf9",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 1, Figure 2]"
+    }
+   ]
+  }
+ ]
+}

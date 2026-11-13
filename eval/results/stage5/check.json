@@ -1,0 +1,120 @@
+[
+ {
+  "case": "cc1_mlp",
+  "ran": true,
+  "decision": "accepted",
+  "reason": "validation improved and nothing got worse: Final test accuracy for 64 hidden units (not_equivalent -> undetermined); Final test accuracy for 32 hidden units (not_equivalent -> undetermined); Test accuracy per epoch averaged over seeds (not_equivalent -> undetermined)",
+  "coverage": [
+   {
+    "parameter": "optimization.learning_rate",
+    "truth": 8e-05,
+    "median": 8.175341239569957e-05,
+    "q05": 7.837857043462188e-05,
+    "q95": 8.530075716477142e-05,
+    "inside_90": true,
+    "log_error": 0.021680916075734386,
+    "identifiability": "identified"
+   }
+  ],
+  "classes": [
+   "FAILED",
+   "INCONCLUSIVE"
+  ],
+  "pass": true,
+  "criterion": "8e-5 inside the 90% interval and the inference accepted"
+ },
+ {
+  "case": "cc2_sir",
+  "ran": true,
+  "decision": "misspecified",
+  "reason": "the posterior predictive check failed: 71% of the paper's calibration points lie inside the 90% band (needs 80%): no value of these parameters makes our implementation produce the paper's curves",
+  "coverage": [
+   {
+    "parameter": "model.transmission_rate",
+    "truth": 0.31,
+    "median": 0.28992295538934054,
+    "q05": 0.269654529410432,
+    "q95": 0.3139386516907538,
+    "inside_90": true,
+    "log_error": -0.06695708086672243,
+    "identifiability": "identified"
+   },
+   {
+    "parameter": "model.recovery_rate",
+    "truth": 0.12,
+    "median": 0.12221909263407697,
+    "q05": 0.10850844100074945,
+    "q95": 0.13039456982722333,
+    "inside_90": true,
+    "log_error": 0.01832353261917615,
+    "identifiability": "identified"
+   }
+  ],
+  "classes": [
+   "BLOCKED"
+  ],
+  "pass": true,
+  "criterion": "beta and gamma inside their 90% intervals, |log error| < 0.1"
+ },
+ {
+  "case": "cc5_structural",
+  "ran": true,
+  "decision": "not_possible",
+  "reason": "the inference engine failed: the engine failed: RuntimeError: the posterior puts almost no mass inside the prior box",
+  "coverage": [
+   {
+    "parameter": "model.transmission_rate",
+    "truth": 0.31,
+    "inferred": false
+   },
+   {
+    "parameter": "model.recovery_rate",
+    "truth": 0.12,
+    "inferred": false
+   }
+  ],
+  "classes": [
+   "BLOCKED"
+  ],
+  "pass": false,
+  "criterion": "flagged misspecified, no revision"
+ },
+ {
+  "case": "cc5_fabricated",
+  "ran": true,
+  "decision": "misspecified",
+  "reason": "the posterior predictive check failed: 49% of the paper's calibration points lie inside the 90% band (needs 80%): no value of these parameters makes our implementation produce the paper's curves",
+  "coverage": [
+   {
+    "parameter": "optimization.learning_rate",
+    "truth": 0.0032,
+    "median": 0.002081770990790223,
+    "q05": 0.0017732967218376488,
+    "q95": 0.002514552751111206,
+    "inside_90": false,
+    "log_error": -0.4299318404801533,
+    "identifiability": "identified"
+   }
+  ],
+  "classes": [
+   "PARTIAL"
+  ],
+  "inflated_after": [
+   "not_equivalent",
+   "not_equivalent"
+  ],
+  "pass": true,
+  "criterion": "both inflated scalars Not equivalent, never Strong/Approximate"
+ },
+ {
+  "case": "cc3_adam",
+  "ran": true,
+  "decision": "not_possible",
+  "reason": "no calibration evidence: no digitised training or trajectory curve to infer from",
+  "classes": [
+   "BLOCKED"
+  ],
+  "pass": true,
+  "criterion": "not inferable from this evidence; no simulation spent"
+ }
+]

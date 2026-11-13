@@ -1,0 +1,132 @@
+{
+ "case": "cc3_adam",
+ "study_id": "aa2fc8f3-f078-4345-87eb-283904a993a1",
+ "inference_study_id": "a00bcd5e-45b9-4082-b6e9-ac67505a9828",
+ "status": "CLASSIFIED",
+ "decision": "not_possible",
+ "decision_reason": "no calibration evidence: no digitised training or trajectory curve to infer from",
+ "parameters": [
+  {
+   "name": "learning_rate",
+   "path": "optimization.learning_rate",
+   "prior": {
+    "low": 1e-05,
+    "hard": [
+     1e-06,
+     1.0
+    ],
+    "high": 0.1,
+    "kind": "log_uniform",
+    "name": "learning_rate",
+    "categories": []
+   },
+   "default": 0.001
+  },
+  {
+   "name": "l2_weight_decay",
+   "path": "regularization.l2_weight_decay",
+   "prior": {
+    "low": 1e-07,
+    "hard": [
+     1e-09,
+     1.0
+    ],
+    "high": 0.1,
+    "kind": "log_uniform",
+    "name": "weight_decay",
+    "categories": []
+   },
+   "default": null
+  }
+ ],
+ "skipped": {
+  "optimization.beta1": "no prior in the library",
+  "optimization.beta2": "no prior in the library",
+  "optimization.epochs": "no prior in the library",
+  "regularization.dropout_other": "no prior in the library",
+  "optimization.nesterov_momentum": "no prior in the library"
+ },
+ "roles": {
+  "2412d614-6aff-4f71-8171-52ae64433625": {
+   "role": "validation",
+   "reason": "a ordering is held out to validate"
+  },
+  "2c6f54cf-1f01-4f61-8c58-8ef52c5cf282": {
+   "role": "display",
+   "reason": "not testable by a run"
+  },
+  "d7141a34-d41e-4b75-89de-570ae7203b0f": {
+   "role": "validation",
+   "reason": "a ordering is held out to validate"
+  },
+  "f3ab8041-f87a-464a-85a6-8057963c0474": {
+   "role": "validation",
+   "reason": "a ordering is held out to validate"
+  },
+  "f8a24404-a731-4431-a016-212ee5c8dd92": {
+   "role": "validation",
+   "reason": "a ordering is held out to validate"
+  }
+ },
+ "k": 0,
+ "m": 0,
+ "n_sims": 0,
+ "screen": {},
+ "posterior": {},
+ "diagnostics": {
+  "return_to": "CLASSIFIED"
+ },
+ "validation": {},
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 0,
+  "done": 0,
+  "usd": "0"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": "BLOCKED",
+   "reasons": [
+    "BLOCKED because no primary target could be run",
+    "not run: T1: outside the approved scope (CNN on CIFAR-10)",
+    "not run: T3: outside the approved scope (MLP on MNIST, SFO comparison)",
+    "not run: imdb_adam: regularization.l2_weight_decay is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value)",
+    "not run: mnist_adam: regularization.l2_weight_decay is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value)"
+   ],
+   "verdicts": [
+    {
+     "target_id": "d7141a34-d41e-4b75-89de-570ae7203b0f",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 5]"
+    },
+    {
+     "target_id": "f8a24404-a731-4431-a016-212ee5c8dd92",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 6]"
+    },
+    {
+     "target_id": "f3ab8041-f87a-464a-85a6-8057963c0474",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 6]"
+    },
+    {
+     "target_id": "2412d614-6aff-4f71-8171-52ae64433625",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 7]"
+    },
+    {
+     "target_id": "2c6f54cf-1f01-4f61-8c58-8ef52c5cf282",
+     "outcome": "not_testable",
+     "fitted": false,
+     "reason": "not testable by a run [evidence: p. 8]"
+    }
+   ]
+  }
+ ]
+}

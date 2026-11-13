@@ -96,6 +96,11 @@ VERDICT_OUTCOMES: Final = (
     "not_testable",
 )
 CLASSIFICATIONS: Final = ("STRONG", "APPROXIMATE", "PARTIAL", "FAILED", "INCONCLUSIVE", "BLOCKED")
+# Stage 5: an inference study's phases (blueprint §12.3) and its decision.
+INFERENCE_STATUSES: Final = (
+    "screening", "round0", "round1", "heldout", "predictive", "validating", "decided", "failed",
+)  # fmt: skip
+INFERENCE_DECISIONS: Final = ("accepted", "rejected", "not_possible", "misspecified")
 
 
 def one_of(column: str, values: tuple[str, ...]) -> str:
@@ -524,6 +529,11 @@ class ExperimentPlan(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set for an inference study's simulation and validation plans (Stage 5); NULL for the
+    # revision's own reproduction plan.
+    inference_study_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("inference_studies.id", ondelete="CASCADE"), index=True
+    )
     created_at: Mapped[datetime] = created_at()
 
 
@@ -557,6 +567,9 @@ class Run(Base):
         ForeignKey("experiment_plans.id", ondelete="CASCADE")
     )
     entry_key: Mapped[str | None] = mapped_column(Text)  # the plan entry this run executes
+    inference_study_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("inference_studies.id", ondelete="CASCADE"), index=True
+    )
     implementation_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("implementations.id", ondelete="SET NULL")
     )
@@ -711,6 +724,69 @@ class Diagnosis(Base):
     )
     hypotheses: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
     created_at: Mapped[datetime] = created_at()
+
+
+class InferenceStudy(Base):
+    """One inference of a revision's unstated parameters (blueprint §12, §15). Kept when rejected.
+
+    `revision_id` is the revision whose unknowns are inferred; `created_revision_id` is the
+    Revision n+1 an accepted inference created. Roles are frozen here before any simulation.
+    """
+
+    __tablename__ = "inference_studies"
+    __table_args__ = (
+        CheckConstraint(one_of("status", INFERENCE_STATUSES), name="status"),
+        CheckConstraint(
+            f"decision IS NULL OR {one_of('decision', INFERENCE_DECISIONS)}", name="decision"
+        ),
+        Index("ix_inference_studies_study_id", "study_id"),
+        # At most one inference per Study is still running (two taps cannot start two).
+        Index(
+            "uq_inference_studies_one_open",
+            "study_id",
+            unique=True,
+            postgresql_where=sql_text("status NOT IN ('decided', 'failed')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    study_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"))
+    revision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("revisions.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(Text, server_default=sql_text("'screening'"))
+    method: Mapped[str] = mapped_column(Text)
+    # [{path, name, prior}] and {path: why not inferred}.
+    parameters: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    skipped: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    priors: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    # {target_id: {role, reason}}; who confirmed them (NULL: assigned by code, not confirmed).
+    roles: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    roles_confirmed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    calibration_target_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default=sql_text("'{}'::uuid[]")
+    )
+    validation_target_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default=sql_text("'{}'::uuid[]")
+    )
+    # Every simulated point: {id, round, theta (unconstrained), values (run values)}.
+    points: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    n_sims: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    fidelity: Mapped[str | None] = mapped_column(Text)
+    k: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    m: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    screen: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    posterior: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    diagnostics: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    validation: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    decision: Mapped[str | None] = mapped_column(Text)
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    created_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("revisions.id", ondelete="SET NULL")
+    )
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
+    created_at: Mapped[datetime] = created_at()
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Report(Base):

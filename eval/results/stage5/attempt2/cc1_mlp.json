@@ -1,0 +1,430 @@
+{
+ "case": "cc1_mlp",
+ "study_id": "5809f1db-b8fe-435b-b63f-802f5093b01f",
+ "inference_study_id": "a52da470-b576-4272-a75f-1885175cd9d4",
+ "status": "CLASSIFIED",
+ "decision": "accepted",
+ "decision_reason": "validation improved and nothing got worse: Final test accuracy for 64 hidden units (not_equivalent -> undetermined); Final test accuracy for 32 hidden units (not_equivalent -> undetermined); Test accuracy per epoch averaged over seeds (not_equivalent -> undetermined)",
+ "parameters": [
+  {
+   "name": "scheme",
+   "path": "initialization.scheme",
+   "prior": {
+    "low": 0.0,
+    "hard": [
+     0.0,
+     0.0
+    ],
+    "high": 0.0,
+    "kind": "categorical",
+    "name": "init_scheme",
+    "categories": [
+     "glorot_uniform",
+     "glorot_normal",
+     "kaiming_uniform",
+     "kaiming_normal",
+     "pytorch_default"
+    ]
+   },
+   "default": "glorot_uniform"
+  },
+  {
+   "name": "learning_rate",
+   "path": "optimization.learning_rate",
+   "prior": {
+    "low": 1e-05,
+    "hard": [
+     1e-06,
+     1.0
+    ],
+    "high": 0.1,
+    "kind": "log_uniform",
+    "name": "learning_rate",
+    "categories": []
+   },
+   "default": 0.001
+  }
+ ],
+ "skipped": {
+  "dataset.split_seed": "no prior in the library"
+ },
+ "roles": {
+  "35399aa8-1ae1-4a72-a2a0-9274e606747d": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "63c90a1f-cf43-4450-b20d-a286a548cf06": {
+   "role": "validation",
+   "reason": "a ordering is held out to validate"
+  },
+  "6456ecf8-3c65-41c8-92b6-0d62d0a79de5": {
+   "role": "calibration",
+   "reason": "a training curve calibrates"
+  },
+  "95aa3727-9b18-4146-b123-50a62afc9e68": {
+   "role": "validation",
+   "reason": "a held-out (test) curve validates"
+  },
+  "95bfc7fc-468b-4f42-90d3-b8e68c889dc3": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  }
+ },
+ "k": 2,
+ "m": 2,
+ "n_sims": 470,
+ "screen": {
+  "kept": [
+   "initialization.scheme",
+   "optimization.learning_rate"
+  ],
+  "notes": [],
+  "points": 48,
+  "indices": {
+   "initialization.scheme": 0.06446123990142932,
+   "optimization.learning_rate": 0.900445684318985
+  },
+  "channels": [
+   {
+    "label": "32 hidden units",
+    "metric": [
+     "loss",
+     "train"
+    ],
+    "target_id": "6456ecf8-3c65-41c8-92b6-0d62d0a79de5",
+    "transform": "log",
+    "experiment": "mlp_h32"
+   },
+   {
+    "label": "64 hidden units",
+    "metric": [
+     "loss",
+     "train"
+    ],
+    "target_id": "6456ecf8-3c65-41c8-92b6-0d62d0a79de5",
+    "transform": "log",
+    "experiment": "mlp_h64"
+   }
+  ],
+  "threshold": 0.05,
+  "seconds_per_simulation": 1.509
+ },
+ "posterior": {
+  "leakage": 0.0,
+  "n_train": 350,
+  "parameters": {
+   "initialization.scheme": {
+    "contraction": null,
+    "map_category": "pytorch_default",
+    "identifiability": "weakly_identified",
+    "category_probabilities": {
+     "glorot_normal": 0.18521170704294998,
+     "glorot_uniform": 0.19121161453654678,
+     "kaiming_normal": 0.19459030362425425,
+     "kaiming_uniform": 0.20904833322475355,
+     "pytorch_default": 0.21993804157149544
+    }
+   },
+   "optimization.learning_rate": {
+    "q05": 7.411590184096943e-05,
+    "q25": 8.093256284408823e-05,
+    "q75": 9.325121140295728e-05,
+    "q95": 0.00011080307984667969,
+    "median": 8.684606420783308e-05,
+    "contraction": 0.9972864596471408,
+    "identifiability": "identified"
+   }
+  }
+ },
+ "diagnostics": {
+  "sbc": {
+   "n": 100,
+   "passed": true,
+   "samples": 100,
+   "parameters": [
+    {
+     "ks_p": 0.04134931210984829,
+     "name": "optimization.learning_rate",
+     "passed": true,
+     "coverage50": 0.51,
+     "coverage90": 0.92,
+     "rank_histogram": [
+      4,
+      11,
+      5,
+      8,
+      15,
+      10,
+      13,
+      6,
+      15,
+      13
+     ]
+    }
+   ],
+   "thresholds": {
+    "ks_p_min": 0.01,
+    "coverage90": [
+     0.8,
+     0.97
+    ]
+   },
+   "categorical_accuracy": 0.22
+  },
+  "round0": {
+   "n_train": 200,
+   "training": {
+    "epochs": 119,
+    "n_train": 180,
+    "val_loss": 0.8256878852844238
+   },
+   "acceptance": 0.5341
+  },
+  "training": {
+   "epochs": 184,
+   "n_train": 315,
+   "val_loss": -0.4590206742286682
+  },
+  "return_to": "CLASSIFIED",
+  "predictive": {
+   "draws": 20,
+   "coverage": 1.0,
+   "threshold": 0.8,
+   "misspecified": false
+  }
+ },
+ "validation": {
+  "q05": [
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": -0.23033443450927393,
+    "before_d": 12.471614446640018,
+    "target_id": "95bfc7fc-468b-4f42-90d3-b8e68c889dc3",
+    "description": "Final test accuracy for 64 hidden units",
+    "after_ci_width": 8.41255466809857
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 12.280055341720583,
+    "before_d": 29.43882947921753,
+    "target_id": "35399aa8-1ae1-4a72-a2a0-9274e606747d",
+    "description": "Final test accuracy for 32 hidden units",
+    "after_ci_width": 45.91796822221819
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "95aa3727-9b18-4146-b123-50a62afc9e68",
+    "description": "Test accuracy per epoch averaged over seeds",
+    "after_ci_width": null
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "63c90a1f-cf43-4450-b20d-a286a548cf06",
+    "description": "Wider hidden layer gives improvement",
+    "after_ci_width": null
+   }
+  ],
+  "q95": [
+   {
+    "after": "not_equivalent",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "|d| 12.5 -> 5.4, by more than the CI width 6.05",
+    "after_d": 5.396407213211063,
+    "before_d": 12.471614446640018,
+    "target_id": "95bfc7fc-468b-4f42-90d3-b8e68c889dc3",
+    "description": "Final test accuracy for 64 hidden units",
+    "after_ci_width": 6.051733449905776
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 17.071142253875735,
+    "before_d": 29.43882947921753,
+    "target_id": "35399aa8-1ae1-4a72-a2a0-9274e606747d",
+    "description": "Final test accuracy for 32 hidden units",
+    "after_ci_width": 45.46264571007845
+   },
+   {
+    "after": "not_equivalent",
+    "before": "not_equivalent",
+    "change": "unchanged",
+    "reason": "not_equivalent -> not_equivalent",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "95aa3727-9b18-4146-b123-50a62afc9e68",
+    "description": "Test accuracy per epoch averaged over seeds",
+    "after_ci_width": null
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "63c90a1f-cf43-4450-b20d-a286a548cf06",
+    "description": "Wider hidden layer gives improvement",
+    "after_ci_width": null
+   }
+  ],
+  "median": [
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 1.886658039093021,
+    "before_d": 12.471614446640018,
+    "target_id": "95bfc7fc-468b-4f42-90d3-b8e68c889dc3",
+    "description": "Final test accuracy for 64 hidden units",
+    "after_ci_width": 7.646167323246175
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": 14.508467969894411,
+    "before_d": 29.43882947921753,
+    "target_id": "35399aa8-1ae1-4a72-a2a0-9274e606747d",
+    "description": "Final test accuracy for 32 hidden units",
+    "after_ci_width": 45.53937791752719
+   },
+   {
+    "after": "undetermined",
+    "before": "not_equivalent",
+    "change": "improved",
+    "reason": "not_equivalent -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "95aa3727-9b18-4146-b123-50a62afc9e68",
+    "description": "Test accuracy per epoch averaged over seeds",
+    "after_ci_width": null
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "63c90a1f-cf43-4450-b20d-a286a548cf06",
+    "description": "Wider hidden layer gives improvement",
+    "after_ci_width": null
+   }
+  ]
+ },
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 74,
+  "done": 74,
+  "usd": "0.468357"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": "FAILED",
+   "reasons": [
+    "FAILED because at least one primary target fails and none passes (diagnosis v1 proposes no validated fix)",
+    "[not_equivalent] Final test accuracy for 64 hidden units: d = 12.47, 90% CI [10.12, 14.82] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]",
+    "[not_equivalent] Final test accuracy for 32 hidden units: d = 29.44, 90% CI [4.917, 53.96] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]",
+    "[undetermined] Wider hidden layer gives improvement: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.929 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+   ],
+   "verdicts": [
+    {
+     "target_id": "95bfc7fc-468b-4f42-90d3-b8e68c889dc3",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Final test accuracy for 64 hidden units: d = 12.47, 90% CI [10.12, 14.82] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "35399aa8-1ae1-4a72-a2a0-9274e606747d",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Final test accuracy for 32 hidden units: d = 29.44, 90% CI [4.917, 53.96] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "6456ecf8-3c65-41c8-92b6-0d62d0a79de5",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Training loss per epoch, averaged over seeds, 64 units decreases faster than 32 units: mlp_h32: not_equivalent (final not_equivalent, 0% of 25 points); mlp_h64: not_equivalent (final not_equivalent, 0% of 25 points) [evidence: p. 1, Figure 1]"
+    },
+    {
+     "target_id": "95aa3727-9b18-4146-b123-50a62afc9e68",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Test accuracy per epoch averaged over seeds: mlp_h32: not_equivalent (final not_equivalent, 0% of 25 points); mlp_h64: not_equivalent (final not_equivalent, 0% of 25 points) [evidence: p. 2, Figure 2]"
+    },
+    {
+     "target_id": "63c90a1f-cf43-4450-b20d-a286a548cf06",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Wider hidden layer gives improvement: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.929 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+    }
+   ]
+  },
+  {
+   "number": 2,
+   "reason": "inference",
+   "classification": "INCONCLUSIVE",
+   "reasons": [
+    "INCONCLUSIVE because no primary target fails but some are undetermined or not run",
+    "[undetermined] Final test accuracy for 64 hidden units: d = 1.887, 90% CI [-1.936, 5.71] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]",
+    "[undetermined] Final test accuracy for 32 hidden units: d = 14.51, 90% CI [-8.261, 37.28] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]",
+    "[undetermined] Wider hidden layer gives improvement: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.914 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+   ],
+   "verdicts": [
+    {
+     "target_id": "95bfc7fc-468b-4f42-90d3-b8e68c889dc3",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Final test accuracy for 64 hidden units: d = 1.887, 90% CI [-1.936, 5.71] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "35399aa8-1ae1-4a72-a2a0-9274e606747d",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Final test accuracy for 32 hidden units: d = 14.51, 90% CI [-8.261, 37.28] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "6456ecf8-3c65-41c8-92b6-0d62d0a79de5",
+     "outcome": "partial",
+     "fitted": true,
+     "reason": "Training loss per epoch, averaged over seeds, 64 units decreases faster than 32 units: mlp_h32: equivalent_approximate (final equivalent_approximate, 100% of 25 points); mlp_h64: partial (final equivalent_approximate, 48% of 25 points) [evidence: p. 1, Figure 1]"
+    },
+    {
+     "target_id": "95aa3727-9b18-4146-b123-50a62afc9e68",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Test accuracy per epoch averaged over seeds: mlp_h32: not_equivalent (final not_equivalent, 0% of 25 points); mlp_h64: undetermined (final undetermined, 0% of 25 points) [evidence: p. 2, Figure 2]"
+    },
+    {
+     "target_id": "63c90a1f-cf43-4450-b20d-a286a548cf06",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Wider hidden layer gives improvement: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.914 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+    }
+   ]
+  }
+ ]
+}

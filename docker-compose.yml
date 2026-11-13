@@ -19,6 +19,8 @@ x-logging: &default-logging
 x-backend: &backend
   build:
     context: ./backend
+    additional_contexts:
+      infer: ./infer/src/rdx_infer
     target: runtime
   image: researchdex-api:local
   env_file:

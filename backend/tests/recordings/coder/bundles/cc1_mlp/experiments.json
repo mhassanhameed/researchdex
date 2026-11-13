@@ -1,4 +1,4 @@
 {"experiments": [
-{"key": "mlp_h32", "description": "MLP 64-32-10 on digits", "params": {"hidden_units": 32}, "datasets": ["digits"], "targets": ["T1","T2","T4","T5"], "metrics": ["loss","test_accuracy","final_test_accuracy"], "implementation_choices": {"scheme": "pytorch_default"}, "probe": {"learning_rate": 0.001}},
-{"key": "mlp_h64", "description": "MLP 64-64-10 on digits", "params": {"hidden_units": 64}, "datasets": ["digits"], "targets": ["T1","T3","T4","T5"], "metrics": ["loss","test_accuracy","final_test_accuracy"], "implementation_choices": {"scheme": "pytorch_default"}, "probe": {"learning_rate": 0.001}}
+{"key": "mlp_h32", "description": "MLP 1 hidden layer, 32 units, digits", "params": {"hidden_units": 32}, "datasets": ["digits"], "targets": ["T1", "T2", "T4", "T5"], "metrics": ["loss", "test_accuracy", "final_test_accuracy"], "implementation_choices": {}, "probe": {"scheme": "pytorch_default", "learning_rate": 0.001}},
+{"key": "mlp_h64", "description": "MLP 1 hidden layer, 64 units, digits", "params": {"hidden_units": 64}, "datasets": ["digits"], "targets": ["T1", "T3", "T4", "T5"], "metrics": ["loss", "test_accuracy", "final_test_accuracy"], "implementation_choices": {}, "probe": {"scheme": "pytorch_default", "learning_rate": 0.001}}
 ], "not_run": []}

@@ -21,6 +21,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Final
+from uuid import UUID
 
 from sqlalchemy import select
 
@@ -48,6 +49,7 @@ DISABLED_LOGIN: Final = "!"  # not an argon2 hash: this account can never log in
 # Declared probe points for simulator checks (decisions 14 and 17): never results.
 PROBES: Final = {
     "cc2_sir": {"transmission_rate": 0.3, "recovery_rate": 0.1},
+    "cc5_structural": {"transmission_rate": 0.3, "recovery_rate": 0.1},  # the same probe as CC2
     "cc3_adam": {"l2_weight_decay": 0.0001},
 }
 GPU_SMOKE: Final = """
@@ -121,7 +123,7 @@ async def parser(settings: Settings) -> None:
     say(f"parser on Modal: {parsed.page_count} pages in {time.monotonic() - started:.1f}s")
 
 
-async def study_case(settings: Settings, case: str, repeat: bool) -> None:
+async def study_case(settings: Settings, case: str, repeat: bool) -> UUID | None:
     engine = create_engine(settings)
     redis = create_redis(settings)
     sessions = create_session_factory(engine)
@@ -239,6 +241,7 @@ async def study_case(settings: Settings, case: str, repeat: bool) -> None:
                 say(f"  - {reason}")
             for v in verdicts:
                 say(f"  verdict {'P' if v.primary else ' '} {v.outcome}: {v.reason[:160]}")
+        return study.id
     finally:
         await redis.aclose()
         await engine.dispose()
@@ -267,7 +270,8 @@ async def run(case: str, repeat: bool) -> None:
     finally:
         after = spend.stage_total(include_open=False)
         say(f"this case: ${after - before:.4f} on Modal")
-        say(f"STAGE 3 MODAL SPEND: ${after:.4f} of ${settings.compute_stage_cap_usd:.2f}")
+        stage = settings.compute_stage.upper()
+        say(f"{stage} MODAL SPEND: ${after:.4f} of ${settings.compute_stage_cap_usd:.2f}")
 
 
 def main() -> None:

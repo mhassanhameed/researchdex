@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "RoleOut": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "target_id": {
+          "format": "uuid",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "description",
+        "kind",
+        "role",
+        "reason"
+      ],
+      "title": "RoleOut",
+      "type": "object"
+    },
+    "UnknownOut": {
+      "additionalProperties": false,
+      "properties": {
+        "ledger_value": {
+          "default": null,
+          "title": "Ledger Value"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "prior": {
+          "additionalProperties": true,
+          "title": "Prior",
+          "type": "object"
+        }
+      },
+      "required": [
+        "path",
+        "name",
+        "prior",
+        "ledger_value"
+      ],
+      "title": "UnknownOut",
+      "type": "object"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.14.0/inference_preview.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What \"Infer missing details\" would do, before anything runs or is spent.",
+  "properties": {
+    "can_start": {
+      "title": "Can Start",
+      "type": "boolean"
+    },
+    "estimate_basis": {
+      "title": "Estimate Basis",
+      "type": "string"
+    },
+    "estimate_usd": {
+      "title": "Estimate Usd",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "roles": {
+      "items": {
+        "$ref": "#/$defs/RoleOut"
+      },
+      "title": "Roles",
+      "type": "array"
+    },
+    "simulations": {
+      "minimum": 0,
+      "title": "Simulations",
+      "type": "integer"
+    },
+    "skipped": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Skipped",
+      "type": "object"
+    },
+    "unknowns": {
+      "items": {
+        "$ref": "#/$defs/UnknownOut"
+      },
+      "title": "Unknowns",
+      "type": "array"
+    }
+  },
+  "required": [
+    "can_start",
+    "reason",
+    "roles",
+    "unknowns",
+    "skipped",
+    "simulations",
+    "estimate_usd",
+    "estimate_basis"
+  ],
+  "title": "InferencePreviewOut",
+  "type": "object",
+  "x-schema-version": "0.14.0"
+}

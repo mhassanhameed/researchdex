@@ -35,6 +35,8 @@ from app.core.events import EventStore
 from app.core.llm import LlmGateway, SpendCapExceededError
 from app.core.logging import get_logger
 from app.db.models import Paper, Run, Study
+from app.inference.engine import EngineError, build_engine
+from app.inference.service import Inference
 from app.ingest.figures import digitise_page
 from app.ingest.store import store_paper_structure
 from app.spec.extractor import MAX_RETRIES, extract
@@ -56,9 +58,12 @@ _STEPS: Final = (
     StudyStatus.EXECUTING,
     StudyStatus.COMPARING,
     StudyStatus.DIAGNOSING,
+    StudyStatus.INFERRING,
 )
 # Comparison runs after every run has ended (`execution_complete` is then True).
 _COMPARISON_STEPS: Final = (StudyStatus.COMPARING, StudyStatus.DIAGNOSING)
+# Stage 5: an inference runs whatever the earlier revision's execution_complete says.
+_INFERENCE_STEPS: Final = (StudyStatus.INFERRING,)
 _EXECUTION_STEPS: Final = (StudyStatus.PLANNING, StudyStatus.GENERATING, StudyStatus.EXECUTING)
 # Not steps, but while runs are active their sandboxes must still be polled (waiting) or
 # cancelled and settled (ended): never left running unpaid or unrecorded.
@@ -96,6 +101,7 @@ async def due_real_studies(
                         Study.execution_complete.is_(False),
                     ),
                     Study.status.in_([status.value for status in _COMPARISON_STEPS]),
+                    Study.status.in_([status.value for status in _INFERENCE_STEPS]),
                     and_(
                         Study.status.in_([status.value for status in _SETTLING]),
                         exists().where(Run.study_id == Study.id, Run.status.in_(_ACTIVE_RUNS)),
@@ -150,6 +156,8 @@ class Pipeline:
     parser: PdfParser | None = None
     # PLANNING, GENERATING and EXECUTING (Stage 3). None: the Study stops at PLANNING.
     execution: Execution | None = None
+    # INFERRING (Stage 5). None: an INFERRING Study waits.
+    inference: Inference | None = None
 
     async def _commit_events(self, session: AsyncSession, items: list[EventIn]) -> list[Event]:
         return [await self.events.append_in_session(session, item) for item in items]
@@ -220,7 +228,23 @@ class Pipeline:
             async with self._keeping_lease(study_id, token):
                 if status in _SETTLING and self.execution is not None:
                     waiting = status is StudyStatus.AWAITING_APPROVAL
+                    if not waiting and self.inference is not None:
+                        await self.inference.close_open(
+                            study_id, f"the Study ended ({status.value}) during the inference"
+                        )
+                    for plan_id in await self._inference_plans_with_active_runs(study_id):
+                        await self.execution.tick(
+                            study_id, token, starts=False, cancel=not waiting,
+                            plan_id=plan_id, settle=False,
+                        )  # fmt: skip
                     await self.execution.tick(study_id, token, starts=False, cancel=not waiting)
+                    return
+                if status in _INFERENCE_STEPS:
+                    if self.inference is None:
+                        async with self.sessions.begin() as session:
+                            self._release(await self._owned(session, study_id, token), None)
+                        return
+                    await self.inference.step(study_id, token)
                     return
                 if status in _EXECUTION_STEPS:
                     await self._execution_step(study_id, token, status)
@@ -242,6 +266,19 @@ class Pipeline:
             logger.exception("study_step_crashed", study_id=str(study_id))
             await self._fail(study_id, token, _GENERIC_FAILURE)
 
+    async def _inference_plans_with_active_runs(self, study_id: UUID) -> list[UUID]:
+        async with self.sessions() as session:
+            rows = await session.scalars(
+                select(Run.plan_id)
+                .where(
+                    Run.study_id == study_id,
+                    Run.inference_study_id.is_not(None),
+                    Run.status.in_(_ACTIVE_RUNS),
+                )
+                .distinct()
+            )
+            return [plan_id for plan_id in rows.all() if plan_id is not None]
+
     @staticmethod
     async def _owned(session: AsyncSession, study_id: UUID, token: UUID) -> Study:
         study = await session.get(Study, study_id, with_for_update=True)
@@ -255,10 +292,13 @@ class Pipeline:
                 study = await self._owned(session, study_id, token)
                 if StudyStatus(study.status) not in _STEPS:
                     return
+                inferring = StudyStatus(study.status) is StudyStatus.INFERRING
                 event = _transition(study, StudyStatus.FAILED, reason=reason)
                 self._release(study, reason)
                 events = await self._commit_events(session, [event])
             await self.events.publish_committed(events)
+            if inferring and self.inference is not None:  # never leave the inference open
+                await self.inference.close_open(study_id, f"the Study failed: {reason}")
 
     @staticmethod
     def _release(study: Study, reason: str | None) -> None:
@@ -389,6 +429,18 @@ def _digitise(paper: ParsedPaper) -> list[DigitisedFigure]:
     return figures
 
 
+def _inference(
+    sessions: async_sessionmaker[AsyncSession], execution: Execution, settings: Settings
+) -> Inference | None:
+    """None when no compute backend is configured: INFERRING Studies then wait, and the rest of
+    the pipeline (ingest, extraction, comparison) keeps working."""
+    try:
+        return Inference(sessions, execution, build_engine(settings), settings)
+    except EngineError:
+        logger.warning("inference_unavailable", backend=str(settings.resolved_compute_backend))
+        return None
+
+
 def build_pipeline(
     settings: Settings,
     sessions: async_sessionmaker[AsyncSession],
@@ -403,6 +455,14 @@ def build_pipeline(
         cpu_seconds=settings.pdf_parse_cpu_s,
         memory_bytes=settings.pdf_parse_memory_mb * 1024**2,
     )
+    execution = Execution(
+        sessions=sessions,
+        events=events,
+        artifacts=artifacts,
+        settings=settings,
+        runtime_factory=lambda: build_runtime(settings),
+        owned=Pipeline._owned,
+    )
     return Pipeline(
         sessions=sessions,
         events=events,
@@ -411,14 +471,8 @@ def build_pipeline(
         limits=limits,
         parser=build_pdf_parser(settings, limits),
         lease=timedelta(seconds=settings.pipeline_lease_seconds),
-        execution=Execution(
-            sessions=sessions,
-            events=events,
-            artifacts=artifacts,
-            settings=settings,
-            runtime_factory=lambda: build_runtime(settings),
-            owned=Pipeline._owned,
-        ),
+        execution=execution,
+        inference=_inference(sessions, execution, settings),
         # A replay holds only the first answer, so asking again could only miss.
         max_llm_retries=MAX_RETRIES if settings.llm_mode is LlmModeName.LIVE else 0,
     )

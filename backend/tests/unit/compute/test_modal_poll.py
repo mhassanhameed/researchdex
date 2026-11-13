@@ -305,5 +305,56 @@ async def test_the_final_read_is_bounded_even_if_the_stream_never_ends(
     fake = SimpleNamespace(from_id=SimpleNamespace(aio=from_id))
     monkeypatch.setattr("app.compute.modal_backend.modal.Sandbox", fake)
     monkeypatch.setattr(modal_backend, "FINAL_READ_S", 0.05)
-    result = await asyncio.wait_for(_backend(tmp_path).poll("sb-1", 0), 5)
+    backend = _backend(tmp_path)
+    # Stage 5: an exited sandbox with unread output keeps being drained, within a window...
+    first = await asyncio.wait_for(backend.poll("sb-1", 0), 5)
+    assert first.state is SandboxState.RUNNING and first.output == b""
+    # ...and past it ends as truncated (the run then fails), never as a clean exit.
+    monkeypatch.setattr(modal_backend, "DRAIN_S", 0.0)
+    result = await asyncio.wait_for(backend.poll("sb-1", 0), 5)
     assert result.state is SandboxState.EXITED and result.output == b""
+    assert result.exit is not None and result.exit.truncated
+
+
+async def test_output_left_after_exit_is_read_to_the_end_over_several_polls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a 4 MB simulation batch lost its tail to one bounded final read."""
+
+    class _Slow:
+        def __init__(self) -> None:
+            self.parts = [b"line %d\n" % i for i in range(6)]
+
+        def __aiter__(self) -> _Slow:
+            return self
+
+        async def __anext__(self) -> bytes:
+            if not self.parts:
+                raise StopAsyncIteration
+            await asyncio.sleep(0.03)
+            return self.parts.pop(0)
+
+    async def poll() -> int | None:
+        return 0
+
+    sandbox = SimpleNamespace(stdout=_Slow(), poll=SimpleNamespace(aio=poll))
+
+    async def from_id(ref: str) -> Any:
+        return sandbox
+
+    monkeypatch.setattr(
+        "app.compute.modal_backend.modal.Sandbox",
+        SimpleNamespace(from_id=SimpleNamespace(aio=from_id)),
+    )
+    monkeypatch.setattr(modal_backend, "FINAL_READ_S", 0.05)  # about one part per poll
+    backend = _backend(tmp_path)
+    output, offset = b"", 0
+    for _ in range(20):
+        result = await backend.poll("sb-1", offset)
+        output += result.output
+        offset = result.output_end
+        if result.state is SandboxState.EXITED:
+            break
+    assert result.state is SandboxState.EXITED
+    assert result.exit is not None and not result.exit.truncated
+    assert output == b"".join(b"line %d\n" % i for i in range(6))

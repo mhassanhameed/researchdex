@@ -87,7 +87,9 @@ function VerdictCard({
           {verdict.kind}
           {verdict.primary ? ", primary" : ""}
           {verdict.fidelity ? `, ${verdict.fidelity}` : ""}
-          {verdict.fitted ? ", fitted" : ""}
+          {verdict.fitted
+            ? ", fitted: used for calibration, so consistent after fitting, not evidence on its own"
+            : ""}
         </span>
       </div>
       <p className="break-words">{verdict.reason}</p>

@@ -36,6 +36,7 @@ from app.contracts.extraction import (
 from app.contracts.parsed import ParsedTable
 from app.ingest.verify import (
     PageIndex,
+    complete_sentence,
     find_number,
     name_terms,
     normalise,
@@ -141,6 +142,19 @@ class _Checker:
 
     def verify_all(self, items: Sequence[ProposedEvidence], used_by: str) -> list[VerifiedQuote]:
         return [quote for item in items if (quote := self.verify(item, used_by)) is not None]
+
+    def completed(self, quote: VerifiedQuote, used_by: str) -> VerifiedQuote | None:
+        """The verified quote extended, by code and from the page only, to its sentence end."""
+        page = self.pages[quote.page]
+        sentence = complete_sentence(quote.quote, page)
+        if sentence is None:
+            return None
+        extended = self.verify(ProposedEvidence(quote=sentence, page=quote.page), used_by)
+        if extended is not None:
+            self.warnings.append(
+                f"{used_by}: the quote was completed to the end of its sentence by code"
+            )
+        return extended
 
     def spec_item(self, item: ProposedSpecItem, used_by: str) -> SpecItem:
         quotes = self.verify_all(item.evidence, used_by)
@@ -251,6 +265,11 @@ class _Checker:
         evidence = quotes[0]
         if kind is TargetKind.SCALAR:
             supporting = [q for q in quotes if value_in_quote(reported, q.quote)]
+            if reported is not None and not supporting:
+                completed = (self.completed(q, f"target: {item.description}") for q in quotes)
+                supporting = [
+                    q for q in completed if q is not None and value_in_quote(reported, q.quote)
+                ]
             if reported is None or not supporting:
                 return f"{item.description}: the reported value is not in its verified quote"
             evidence = supporting[0]

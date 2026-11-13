@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "InferenceDecision": {
+      "enum": [
+        "accepted",
+        "rejected",
+        "not_possible",
+        "misspecified"
+      ],
+      "title": "InferenceDecision",
+      "type": "string"
+    }
+  },
+  "$id": "https://researchdex.dev/contracts/0.14.0/inference_decided_payload.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "created_revision_number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created Revision Number"
+    },
+    "decision": {
+      "$ref": "#/$defs/InferenceDecision"
+    },
+    "inference_study_id": {
+      "format": "uuid",
+      "title": "Inference Study Id",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "inference_study_id",
+    "decision",
+    "reason",
+    "created_revision_number"
+  ],
+  "title": "InferenceDecidedPayload",
+  "type": "object",
+  "x-schema-version": "0.14.0"
+}

@@ -1,0 +1,177 @@
+{
+ "case": "cc5_structural",
+ "study_id": "737d2b81-ecdd-4ce2-a66f-afc76abcee7a",
+ "inference_study_id": "c31546a5-ad15-4946-8e23-cff8d24d9fc9",
+ "status": "CLASSIFIED",
+ "decision": "not_possible",
+ "decision_reason": "the inference engine failed: the engine failed: RuntimeError: the posterior puts almost no mass inside the prior box",
+ "parameters": [
+  {
+   "name": "recovery_rate",
+   "path": "model.recovery_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  },
+  {
+   "name": "transmission_rate",
+   "path": "model.transmission_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  }
+ ],
+ "skipped": {},
+ "roles": {
+  "1e91b4a5-7bea-4964-b2f5-c94491f53c3b": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "2d7651e6-7743-4ffc-bc43-e4a103988cf2": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "4327c49c-a1ea-4d7e-9803-5da6701414aa": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  },
+  "5d12d09e-a302-41cb-9269-9f62a7a24eb4": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  }
+ },
+ "k": 2,
+ "m": 4,
+ "n_sims": 462,
+ "screen": {
+  "kept": [
+   "model.recovery_rate",
+   "model.transmission_rate"
+  ],
+  "notes": [],
+  "points": 36,
+  "indices": {
+   "model.recovery_rate": 0.2039430766354659,
+   "model.transmission_rate": 0.41443143278248706
+  },
+  "channels": [
+   {
+    "label": "Susceptible",
+    "metric": [
+     "susceptible",
+     "sim"
+    ],
+    "target_id": "5d12d09e-a302-41cb-9269-9f62a7a24eb4",
+    "transform": "identity",
+    "experiment": "sir_baseline"
+   },
+   {
+    "label": "Infected",
+    "metric": [
+     "infected",
+     "sim"
+    ],
+    "target_id": "5d12d09e-a302-41cb-9269-9f62a7a24eb4",
+    "transform": "identity",
+    "experiment": "sir_baseline"
+   },
+   {
+    "label": "Removed",
+    "metric": [
+     "removed",
+     "sim"
+    ],
+    "target_id": "5d12d09e-a302-41cb-9269-9f62a7a24eb4",
+    "transform": "identity",
+    "experiment": "sir_baseline"
+   },
+   {
+    "label": "Infected",
+    "metric": [
+     "infected",
+     "sim"
+    ],
+    "target_id": "4327c49c-a1ea-4d7e-9803-5da6701414aa",
+    "transform": "identity",
+    "experiment": "sir_baseline"
+   }
+  ],
+  "threshold": 0.05,
+  "seconds_per_simulation": 4.236
+ },
+ "posterior": {},
+ "diagnostics": {
+  "round0": {
+   "n_train": 200,
+   "training": {
+    "epochs": 360,
+    "n_train": 180,
+    "val_loss": -1.4774539470672607
+   },
+   "acceptance": 0.47895
+  },
+  "return_to": "CLASSIFIED"
+ },
+ "validation": {},
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 21,
+  "done": 20,
+  "usd": "0.473526"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": "BLOCKED",
+   "reasons": [
+    "BLOCKED because no primary target could be run",
+    "not run: sir_baseline: model.recovery_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value); model.transmission_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value)"
+   ],
+   "verdicts": [
+    {
+     "target_id": "2d7651e6-7743-4ffc-bc43-e4a103988cf2",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "1e91b4a5-7bea-4964-b2f5-c94491f53c3b",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "5d12d09e-a302-41cb-9269-9f62a7a24eb4",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 1, Figure 1]"
+    },
+    {
+     "target_id": "4327c49c-a1ea-4d7e-9803-5da6701414aa",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 1, Figure 2]"
+    }
+   ]
+  }
+ ]
+}

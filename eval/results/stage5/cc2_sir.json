@@ -1,0 +1,263 @@
+{
+ "case": "cc2_sir",
+ "study_id": "10af2a95-1e95-4a7c-93f3-a37739b583b5",
+ "inference_study_id": "b21968f2-f7c8-4276-bce1-0ee503448187",
+ "status": "CLASSIFIED",
+ "decision": "misspecified",
+ "decision_reason": "the posterior predictive check failed: 71% of the paper's calibration points lie inside the 90% band (needs 80%): no value of these parameters makes our implementation produce the paper's curves",
+ "parameters": [
+  {
+   "name": "recovery_rate",
+   "path": "model.recovery_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  },
+  {
+   "name": "transmission_rate",
+   "path": "model.transmission_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  }
+ ],
+ "skipped": {},
+ "roles": {
+  "17cbaa40-f074-46f6-b0a4-37140c8aacb4": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "8d1a2a40-b2eb-4d9b-bf8e-c93d2d39af5b": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "93675e6b-10c6-494d-a5b0-6d9ebc046306": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  },
+  "d9693571-c908-40ef-897b-00bbf5dbcd20": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  }
+ },
+ "k": 2,
+ "m": 4,
+ "n_sims": 470,
+ "screen": {
+  "kept": [
+   "model.recovery_rate",
+   "model.transmission_rate"
+  ],
+  "notes": [],
+  "points": 48,
+  "indices": {
+   "model.recovery_rate": 0.3600348080264516,
+   "model.transmission_rate": 0.38018211578200695
+  },
+  "channels": [
+   {
+    "label": "Susceptible",
+    "metric": [
+     "susceptible",
+     "train"
+    ],
+    "target_id": "d9693571-c908-40ef-897b-00bbf5dbcd20",
+    "transform": "identity",
+    "experiment": "sir_single"
+   },
+   {
+    "label": "Infected",
+    "metric": [
+     "infected",
+     "train"
+    ],
+    "target_id": "d9693571-c908-40ef-897b-00bbf5dbcd20",
+    "transform": "identity",
+    "experiment": "sir_single"
+   },
+   {
+    "label": "Removed",
+    "metric": [
+     "recovered",
+     "train"
+    ],
+    "target_id": "d9693571-c908-40ef-897b-00bbf5dbcd20",
+    "transform": "identity",
+    "experiment": "sir_single"
+   },
+   {
+    "label": "Infected",
+    "metric": [
+     "infected",
+     "train"
+    ],
+    "target_id": "93675e6b-10c6-494d-a5b0-6d9ebc046306",
+    "transform": "identity",
+    "experiment": "sir_single"
+   }
+  ],
+  "threshold": 0.05,
+  "seconds_per_simulation": 2.215
+ },
+ "posterior": {
+  "leakage": 0.0003750000000000142,
+  "n_train": 325,
+  "parameters": {
+   "model.recovery_rate": {
+    "q05": 0.10850844100074945,
+    "q25": 0.11891953741820974,
+    "q75": 0.12542196209500284,
+    "q95": 0.13039456982722333,
+    "median": 0.12221909263407697,
+    "contraction": 0.996674812309055,
+    "identifiability": "identified"
+   },
+   "model.transmission_rate": {
+    "q05": 0.269654529410432,
+    "q25": 0.2820457015402728,
+    "q75": 0.29770255841171495,
+    "q95": 0.3139386516907538,
+    "median": 0.28992295538934054,
+    "contraction": 0.9962666239552369,
+    "identifiability": "identified"
+   }
+  }
+ },
+ "diagnostics": {
+  "sbc": {
+   "n": 100,
+   "passed": false,
+   "samples": 100,
+   "parameters": [
+    {
+     "ks_p": 0.048905539727050175,
+     "name": "model.recovery_rate",
+     "passed": true,
+     "coverage50": 0.46,
+     "coverage90": 0.91,
+     "rank_histogram": [
+      10,
+      12,
+      19,
+      11,
+      11,
+      4,
+      10,
+      9,
+      3,
+      11
+     ]
+    },
+    {
+     "ks_p": 8.766038771884947e-05,
+     "name": "model.transmission_rate",
+     "passed": false,
+     "coverage50": 0.72,
+     "coverage90": 0.96,
+     "rank_histogram": [
+      2,
+      2,
+      6,
+      11,
+      22,
+      13,
+      14,
+      14,
+      9,
+      7
+     ]
+    }
+   ],
+   "thresholds": {
+    "ks_p_min": 0.01,
+    "coverage90": [
+     0.8,
+     0.97
+    ]
+   }
+  },
+  "round0": {
+   "n_train": 175,
+   "training": {
+    "epochs": 160,
+    "n_train": 158,
+    "val_loss": -0.34069937467575073
+   },
+   "acceptance": 0.6004
+  },
+  "training": {
+   "epochs": 329,
+   "n_train": 293,
+   "val_loss": -2.015166759490967
+  },
+  "return_to": "CLASSIFIED",
+  "predictive": {
+   "draws": 20,
+   "coverage": 0.70703125,
+   "threshold": 0.8,
+   "misspecified": true
+  }
+ },
+ "validation": {},
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 22,
+  "done": 21,
+  "usd": "0.395177"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": "BLOCKED",
+   "reasons": [
+    "BLOCKED because no primary target could be run",
+    "not run: sir_single: model.recovery_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value); model.transmission_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value)"
+   ],
+   "verdicts": [
+    {
+     "target_id": "8d1a2a40-b2eb-4d9b-bf8e-c93d2d39af5b",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "17cbaa40-f074-46f6-b0a4-37140c8aacb4",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "d9693571-c908-40ef-897b-00bbf5dbcd20",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 1, Figure 1]"
+    },
+    {
+     "target_id": "93675e6b-10c6-494d-a5b0-6d9ebc046306",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "no run comparable to the paper [evidence: p. 1, Figure 2]"
+    }
+   ]
+  }
+ ]
+}

@@ -225,6 +225,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/inference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Inferences */
+        get: operations["list_inferences_api_v1_studies__study_id__inference_get"];
+        put?: never;
+        /** Start Inference */
+        post: operations["start_inference_api_v1_studies__study_id__inference_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/inference/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Inference */
+        get: operations["preview_inference_api_v1_studies__study_id__inference_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/{study_id}/pdf": {
         parameters: {
             query?: never;
@@ -309,6 +344,23 @@ export interface paths {
         post: operations["share_report_api_v1_studies__study_id__report_share_post"];
         /** Revoke Report Share */
         delete: operations["revoke_report_share_api_v1_studies__study_id__report_share_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/revisions/{number}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Revision Diff */
+        get: operations["revision_diff_api_v1_studies__study_id__revisions__number__diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -615,7 +667,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.13.0
+             * @default 0.14.0
              */
             schema_version: string;
             /** Seq */
@@ -843,6 +895,11 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * Identifiability
+         * @enum {string}
+         */
+        Identifiability: "identified" | "weakly_identified" | "not_identifiable" | "not_identifiable_from_this_evidence";
         /** ImplementationChoiceOut */
         ImplementationChoiceOut: {
             /** Experiment */
@@ -899,7 +956,113 @@ export interface components {
             /** Round */
             round: number;
         };
+        /**
+         * InferenceDecision
+         * @enum {string}
+         */
+        InferenceDecision: "accepted" | "rejected" | "not_possible" | "misspecified";
+        /**
+         * InferencePreviewOut
+         * @description What "Infer missing details" would do, before anything runs or is spent.
+         */
+        InferencePreviewOut: {
+            /** Can Start */
+            can_start: boolean;
+            /** Estimate Basis */
+            estimate_basis: string;
+            /** Estimate Usd */
+            estimate_usd: string;
+            /** Reason */
+            reason: string | null;
+            /** Roles */
+            roles: components["schemas"]["RoleOut"][];
+            /** Simulations */
+            simulations: number;
+            /** Skipped */
+            skipped: {
+                [key: string]: string;
+            };
+            /** Unknowns */
+            unknowns: components["schemas"]["UnknownOut"][];
+        };
+        /** InferenceStartRequest */
+        InferenceStartRequest: {
+            /** Approve Additional Usd */
+            approve_additional_usd?: number | string | null;
+            /** Roles */
+            roles?: {
+                [key: string]: "calibration" | "validation" | "both" | "display";
+            } | null;
+        };
+        /**
+         * InferenceStatus
+         * @enum {string}
+         */
+        InferenceStatus: "screening" | "round0" | "round1" | "heldout" | "predictive" | "validating" | "decided" | "failed";
+        /** InferenceStudyOut */
+        InferenceStudyOut: {
+            /** Cost Usd */
+            cost_usd: string;
+            /** Created Revision Number */
+            created_revision_number: number | null;
+            decision: components["schemas"]["InferenceDecision"] | null;
+            /** Decision Reason */
+            decision_reason: string | null;
+            /** Diagnostics */
+            diagnostics: {
+                [key: string]: unknown;
+            };
+            /** Fidelity */
+            fidelity: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** K */
+            k: number;
+            /** K Close To M */
+            k_close_to_m: boolean;
+            /** M */
+            m: number;
+            /** Method */
+            method: string;
+            /** N Sims */
+            n_sims: number;
+            /** Parameters */
+            parameters: components["schemas"]["PosteriorParameterOut"][];
+            /** Revision Number */
+            revision_number: number;
+            /** Robustness */
+            robustness: {
+                [key: string]: unknown;
+            }[];
+            /** Roles */
+            roles: components["schemas"]["RoleOut"][];
+            /** Roles Confirmed */
+            roles_confirmed: boolean;
+            /** Skipped */
+            skipped: {
+                [key: string]: string;
+            };
+            status: components["schemas"]["InferenceStatus"];
+            /** Validation */
+            validation: components["schemas"]["ValidationChangeOut"][];
+        };
         JsonValue: unknown;
+        /** LedgerChangeOut */
+        LedgerChangeOut: {
+            /** After Label */
+            after_label: string | null;
+            /** After Value */
+            after_value: unknown;
+            /** Before Label */
+            before_label: string | null;
+            /** Before Value */
+            before_value: unknown;
+            /** Path */
+            path: string;
+        };
         /** LiveResponse */
         LiveResponse: {
             /** Environment */
@@ -1083,6 +1246,40 @@ export interface components {
             /** Not Run */
             not_run: components["schemas"]["NotRun"][];
         };
+        /** PosteriorParameterOut */
+        PosteriorParameterOut: {
+            /** Category Probabilities */
+            category_probabilities: {
+                [key: string]: number;
+            } | null;
+            /** Contraction */
+            contraction: number | null;
+            identifiability: components["schemas"]["Identifiability"] | null;
+            /** Ledger Value */
+            ledger_value: unknown;
+            /** Map Category */
+            map_category: string | null;
+            /** Median */
+            median: number | null;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Prior */
+            prior: {
+                [key: string]: unknown;
+            };
+            /** Q05 */
+            q05: number | null;
+            /** Q25 */
+            q25: number | null;
+            /** Q75 */
+            q75: number | null;
+            /** Q95 */
+            q95: number | null;
+            /** Screen Index */
+            screen_index: number | null;
+        };
         /** ReadyResponse */
         ReadyResponse: {
             /** Checks */
@@ -1172,6 +1369,25 @@ export interface components {
              */
             revision_id: string;
         };
+        /** RevisionDiffOut */
+        RevisionDiffOut: {
+            /** Classification After */
+            classification_after: string | null;
+            /** Classification Before */
+            classification_before: string | null;
+            /** Inference Study Id */
+            inference_study_id: string | null;
+            /** Ledger */
+            ledger: components["schemas"]["LedgerChangeOut"][];
+            /** Number */
+            number: number;
+            /** Parent Number */
+            parent_number: number | null;
+            /** Reason */
+            reason: string;
+            /** Verdicts */
+            verdicts: components["schemas"]["VerdictChangeOut"][];
+        };
         /** RevisionSummary */
         RevisionSummary: {
             classification: components["schemas"]["StudyClassName"] | null;
@@ -1191,6 +1407,22 @@ export interface components {
             reason: string;
             /** Status */
             status: string;
+        };
+        /** RoleOut */
+        RoleOut: {
+            /** Description */
+            description: string;
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string;
+            /** Role */
+            role: string;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
         };
         /** RunDetailOut */
         RunDetailOut: {
@@ -1557,6 +1789,19 @@ export interface components {
             /** Testable */
             testable: boolean;
         };
+        /** UnknownOut */
+        UnknownOut: {
+            /** Ledger Value */
+            ledger_value: unknown;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Prior */
+            prior: {
+                [key: string]: unknown;
+            };
+        };
         /** UserOut */
         UserOut: {
             /** Email */
@@ -1568,6 +1813,30 @@ export interface components {
             id: string;
             /** Role */
             role: string;
+        };
+        /** ValidationChangeOut */
+        ValidationChangeOut: {
+            /** After */
+            after: string | null;
+            /** After Ci Width */
+            after_ci_width: number | null;
+            /** After D */
+            after_d: number | null;
+            /** Before */
+            before: string;
+            /** Before D */
+            before_d: number | null;
+            /** Change */
+            change: string;
+            /** Description */
+            description: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -1581,6 +1850,25 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VerdictChangeOut */
+        VerdictChangeOut: {
+            /** After */
+            after: string | null;
+            /** Before */
+            before: string | null;
+            /** Description */
+            description: string;
+            /**
+             * Fitted
+             * @default false
+             */
+            fitted: boolean;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
         };
         /** VerdictOut */
         VerdictOut: {
@@ -2026,6 +2314,103 @@ export interface operations {
             };
         };
     };
+    list_inferences_api_v1_studies__study_id__inference_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InferenceStudyOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_inference_api_v1_studies__study_id__inference_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InferenceStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InferenceStudyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_inference_api_v1_studies__study_id__inference_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InferencePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_study_pdf_api_v1_studies__study_id__pdf_get: {
         parameters: {
             query?: never;
@@ -2202,6 +2587,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revision_diff_api_v1_studies__study_id__revisions__number__diff_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionDiffOut"];
+                };
             };
             /** @description Validation Error */
             422: {

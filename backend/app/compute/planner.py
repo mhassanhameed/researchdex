@@ -35,7 +35,7 @@ from app.contracts.execution import (
     PlanEntry,
     RunPurpose,
 )
-from app.contracts.extraction import ComputeClass
+from app.contracts.extraction import ComputeClass, ProvenanceLabel
 
 # Dated rates (blueprint §10.2, Nov 2026). Cost is "estimated from rates" and the human check
 # compares it with the Modal dashboard.
@@ -185,6 +185,15 @@ def _parameter_values(
                 blocking.append(p.name)
         elif p.source == "ledger":
             params[p.name] = p.value
+            if p.label is ProvenanceLabel.INFERRED:  # Stage 5: shown on every run that uses it
+                diffs.append(
+                    _diff(
+                        p,
+                        p.value,
+                        "INFERRED",
+                        "INFERRED by an accepted inference study, validated on held-out targets",
+                    )
+                )
         elif p.source == "first alternative":
             params[p.name] = p.value
             diffs.append(
@@ -192,8 +201,8 @@ def _parameter_values(
                     p,
                     p.value,
                     p.label.value,
-                    "ledger has no value; its first alternative is used and the label "
-                    f"stays {p.label.value}"
+                    f"ledger has no value; its first alternative{p.read_note} is used and the "
+                    f"label stays {p.label.value}"
                     + (" (inferable: a value Stage 5 can infer)" if p.inferable else ""),
                 )
             )

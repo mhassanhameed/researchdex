@@ -35,7 +35,12 @@ ALLOWED_PIPELINE = {
     (S.DIAGNOSING, S.REVISING),
     (S.DIAGNOSING, S.CLASSIFIED),
     (S.INFERRING, S.REVISING),
+    (S.INFERRING, S.CLASSIFIED),  # Stage 5: rejected, not possible or misspecified
     (S.REVISING, S.GENERATING),
+    (S.REVISING, S.EXECUTING),  # Stage 5: Revision n+1 reuses the implementation
+    # Stage 5: "infer missing details" / "revise and re-run", a user action on an ended Study.
+    (S.CLASSIFIED, S.INFERRING),
+    (S.BLOCKED, S.INFERRING),
 }
 EARLY_END = {S.FAILED, S.BLOCKED, S.CANCELLED}
 ALLOWED = (
@@ -69,7 +74,9 @@ def test_every_transition_is_allowed_or_forbidden_as_specified(
 
 @pytest.mark.parametrize("state", sorted(TERMINAL))
 def test_terminal_states_have_no_way_out(state: StudyStatus) -> None:
-    assert TRANSITIONS[state] == frozenset()
+    """FAILED and CANCELLED are final. CLASSIFIED and BLOCKED reopen only into INFERRING."""
+    expected = {S.INFERRING} if state in {S.CLASSIFIED, S.BLOCKED} else set()
+    assert TRANSITIONS[state] == frozenset(expected)
 
 
 def _walk(max_revisions: int) -> list[StudyStatus]:

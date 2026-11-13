@@ -15,4 +15,5 @@ SCOPES: Final[dict[str, str | None]] = {
     "cc2_sir": None,
     "cc3_adam": CC3_SCOPE,
     "cc5_fabricated": None,
+    "cc5_structural": None,
 }

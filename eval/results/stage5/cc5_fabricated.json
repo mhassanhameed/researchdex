@@ -1,0 +1,212 @@
+{
+ "case": "cc5_fabricated",
+ "study_id": "72304f5e-9850-4bc4-b77d-18a823174627",
+ "inference_study_id": "32844f08-c425-4114-bfe5-2588c60bb69a",
+ "status": "CLASSIFIED",
+ "decision": "misspecified",
+ "decision_reason": "the posterior predictive check failed: 49% of the paper's calibration points lie inside the 90% band (needs 80%): no value of these parameters makes our implementation produce the paper's curves",
+ "parameters": [
+  {
+   "name": "learning_rate",
+   "path": "optimization.learning_rate",
+   "prior": {
+    "low": 1e-05,
+    "hard": [
+     1e-06,
+     1.0
+    ],
+    "high": 0.1,
+    "kind": "log_uniform",
+    "name": "learning_rate",
+    "categories": []
+   },
+   "default": 0.001
+  }
+ ],
+ "skipped": {},
+ "roles": {
+  "05950e5c-5c56-4ea7-ae02-09187f9853d6": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "07ebc143-5394-4603-bfd2-6ccda9b11e30": {
+   "role": "calibration",
+   "reason": "a training curve calibrates"
+  },
+  "4677c3c3-ff4d-4786-bad8-c110bba5cacb": {
+   "role": "validation",
+   "reason": "a held-out (test) curve validates"
+  },
+  "adc7b01d-cbb1-49f6-b5cf-8c33c8650a08": {
+   "role": "validation",
+   "reason": "a ordering is held out to validate"
+  },
+  "ced0208f-8cbc-4fc4-beaf-f0d41cd15cce": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  }
+ },
+ "k": 1,
+ "m": 2,
+ "n_sims": 470,
+ "screen": {
+  "kept": [
+   "optimization.learning_rate"
+  ],
+  "notes": [],
+  "points": 32,
+  "indices": {
+   "optimization.learning_rate": 0.9526936988572959
+  },
+  "channels": [
+   {
+    "label": "6 hidden units",
+    "metric": [
+     "loss",
+     "train"
+    ],
+    "target_id": "07ebc143-5394-4603-bfd2-6ccda9b11e30",
+    "transform": "log",
+    "experiment": "hidden_6"
+   },
+   {
+    "label": "8 hidden units",
+    "metric": [
+     "loss",
+     "train"
+    ],
+    "target_id": "07ebc143-5394-4603-bfd2-6ccda9b11e30",
+    "transform": "log",
+    "experiment": "hidden_8"
+   }
+  ],
+  "threshold": 0.05,
+  "seconds_per_simulation": 5.743
+ },
+ "posterior": {
+  "leakage": 0.0,
+  "n_train": 350,
+  "parameters": {
+   "optimization.learning_rate": {
+    "q05": 0.0017732967218376488,
+    "q25": 0.001953556090418785,
+    "q75": 0.0022207628413793055,
+    "q95": 0.002514552751111206,
+    "median": 0.002081770990790223,
+    "contraction": 0.9941009881709255,
+    "identifiability": "identified"
+   }
+  }
+ },
+ "diagnostics": {
+  "sbc": {
+   "n": 100,
+   "passed": true,
+   "samples": 100,
+   "parameters": [
+    {
+     "ks_p": 0.0933023677080693,
+     "name": "optimization.learning_rate",
+     "passed": true,
+     "coverage50": 0.64,
+     "coverage90": 0.93,
+     "rank_histogram": [
+      6,
+      10,
+      11,
+      10,
+      17,
+      15,
+      12,
+      7,
+      6,
+      6
+     ]
+    }
+   ],
+   "thresholds": {
+    "ks_p_min": 0.01,
+    "coverage90": [
+     0.8,
+     0.97
+    ]
+   }
+  },
+  "round0": {
+   "n_train": 200,
+   "training": {
+    "epochs": 592,
+    "n_train": 180,
+    "val_loss": -1.6537361145019531
+   },
+   "acceptance": 0.4822
+  },
+  "training": {
+   "epochs": 144,
+   "n_train": 315,
+   "val_loss": -1.7350432872772217
+  },
+  "return_to": "CLASSIFIED",
+  "predictive": {
+   "draws": 20,
+   "coverage": 0.4921875,
+   "threshold": 0.8,
+   "misspecified": true
+  }
+ },
+ "validation": {},
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 42,
+  "done": 42,
+  "usd": "0.336250"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": "PARTIAL",
+   "reasons": [
+    "PARTIAL because at least one primary target passes and at least one fails",
+    "[not_equivalent] Final test accuracy with 8 hidden units: d = -7.04, 90% CI [-9.423, -4.657] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, hidden_8) [evidence: p. 2, Table 1]",
+    "[not_equivalent] Final test accuracy with 6 hidden units: d = -7.091, 90% CI [-9.361, -4.822] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, hidden_6) [evidence: p. 2, Table 1]",
+    "[confirmed] 8 hidden units more accurate than 6 hidden units: one-sided Welch t confidence that hidden_8 is better than hidden_6 = 0.995 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]",
+    "'8 hidden units more accurate than 6 hidden units' rests on model.hidden_units = 6 (ASSUMED, one of the values the ledger gives [6, 8], read as alternatives by code (to be confirmed at the approval gate)): at most APPROXIMATE",
+    "'8 hidden units more accurate than 6 hidden units' rests on model.hidden_units = 8 (ASSUMED, one of the values the ledger gives [6, 8], read as alternatives by code (to be confirmed at the approval gate)): at most APPROXIMATE",
+    "'8 hidden units more accurate than 6 hidden units' rests on optimization.learning_rate = 0.001 (ASSUMED, ledger has no value; its first alternative is used and the label stays ASSUMED (inferable: a value Stage 5 can infer)): at most APPROXIMATE"
+   ],
+   "verdicts": [
+    {
+     "target_id": "ced0208f-8cbc-4fc4-beaf-f0d41cd15cce",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Final test accuracy with 8 hidden units: d = -7.04, 90% CI [-9.423, -4.657] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, hidden_8) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "05950e5c-5c56-4ea7-ae02-09187f9853d6",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Final test accuracy with 6 hidden units: d = -7.091, 90% CI [-9.361, -4.822] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, hidden_6) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "adc7b01d-cbb1-49f6-b5cf-8c33c8650a08",
+     "outcome": "confirmed",
+     "fitted": false,
+     "reason": "8 hidden units more accurate than 6 hidden units: one-sided Welch t confidence that hidden_8 is better than hidden_6 = 0.995 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+    },
+    {
+     "target_id": "07ebc143-5394-4603-bfd2-6ccda9b11e30",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Training loss per epoch, 8 units lower than 6 units: hidden_6: not_equivalent (final not_equivalent, 0% of 25 points); hidden_8: not_equivalent (final not_equivalent, 4% of 25 points) [evidence: p. 1, Figure 1]"
+    },
+    {
+     "target_id": "4677c3c3-ff4d-4786-bad8-c110bba5cacb",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Test accuracy per epoch for both widths: hidden_6: undetermined (final undetermined, 0% of 25 points); hidden_8: undetermined (final undetermined, 0% of 25 points) [evidence: p. 2, Figure 2]"
+    }
+   ]
+  }
+ ]
+}

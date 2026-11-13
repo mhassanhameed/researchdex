@@ -44,6 +44,7 @@ from app.db.models import (
     ExperimentPlan,
     Figure,
     FigureSeries,
+    InferenceStudy,
     MetricSeries,
     Parameter,
     Report,
@@ -169,7 +170,10 @@ class Comparison:
         result, verdicts, hypotheses, labels = await asyncio.to_thread(
             _judge_all, loaded, policy, parsed
         )
-        await self._store(study_id, token, revision_id, result, verdicts, hypotheses, labels)
+        fitted = frozenset(loaded[2]["fitted"])
+        await self._store(
+            study_id, token, revision_id, result, verdicts, hypotheses, labels, fitted
+        )
 
     async def _store(
         self,
@@ -180,6 +184,7 @@ class Comparison:
         verdicts: list[Verdict],
         hypotheses: list[Hypothesis],
         labels: Counter[str],
+        fitted: frozenset[str] = frozenset(),
     ) -> None:
         async with self.sessions.begin() as session:
             study = await self.owned(session, study_id, token)
@@ -199,7 +204,9 @@ class Comparison:
                         experiments=list(v.experiments),
                         notes=list(v.notes),
                         fidelity="L3" if v.run_ids else None,
-                        fitted=False,
+                        # Blueprint §5.6: a calibration target of the inference that made this
+                        # revision is "consistent after fitting", never evidence on its own.
+                        fitted=v.target_id in fitted,
                         policy_version=v.policy_version,
                     )
                 )
@@ -329,6 +336,7 @@ def _judge_all(
         n_min=policy.n_min,
         blocked=blocked,
         assumed=assumed,
+        fitted=frozenset(facts_in["fitted"]),
         raster=frozenset(t.id for t in targets if t.unconfirmed_raster),
         warnings=tuple(facts_in["warnings"]),
     )
@@ -346,7 +354,10 @@ def _judge_all(
 async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any:
     plan = await session.scalar(
         select(ExperimentPlan)
-        .where(ExperimentPlan.revision_id == revision_id)
+        .where(
+            ExperimentPlan.revision_id == revision_id,
+            ExperimentPlan.inference_study_id.is_(None),  # not an inference plan
+        )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)
     )
@@ -488,10 +499,7 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
             labels[diff.run_label] += 1
             ledger = by_path.get(diff.path)
             high = ledger is not None and ledger.impact == "high"
-            capped = (diff.run_label == "ASSUMED" and diff.inferable) or (
-                diff.run_label in {"ASSUMED", "DEFAULTED"} and high
-            )
-            if capped:
+            if caps_class(diff, high=high):
                 assumed_by_run.setdefault(str(r.id), []).append(
                     f"{diff.path} = {diff.run_value!r} ({diff.run_label}, {diff.reason})"
                 )
@@ -528,6 +536,7 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
         for tid in n.target_ids:
             not_run_by_target.setdefault(str(tid), f"{n.subject}: {n.reason}")
     facts: dict[str, Any] = {
+        "fitted": sorted(await fitted_in_lineage(session, revision_id)),
         "paper_seeds": paper_seed_count(parameters),
         "not_run": not_run_by_target,
         "assumed_by_run": assumed_by_run,
@@ -535,6 +544,37 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
         "evidence": evidence_at,
     }
     return targets, experiments, facts, failed, unstated, labels
+
+
+def caps_class(diff: ConfigDiff, *, high: bool) -> bool:
+    """Whether a run value caps its targets at Approximate (U7, and §5.4 for INFERRED)."""
+    return (
+        (diff.run_label == "ASSUMED" and diff.inferable)
+        or (diff.run_label in {"ASSUMED", "DEFAULTED"} and high)
+        # §5.4: INFERRED values validated on held-out targets support Approximate at most.
+        or diff.run_label == "INFERRED"
+    )
+
+
+async def fitted_in_lineage(session: AsyncSession, revision_id: UUID) -> set[str]:
+    """Calibration targets of every accepted inference that led to this revision (§5.6.3).
+
+    A target fitted once stays fitted in every later revision built on that fit."""
+    chain: list[UUID] = []
+    current: UUID | None = revision_id
+    while current is not None and current not in chain and len(chain) < 1000:
+        chain.append(current)
+        row = await session.get(Revision, current)
+        current = row.parent_id if row is not None else None
+    accepted = (
+        await session.scalars(
+            select(InferenceStudy).where(
+                InferenceStudy.created_revision_id.in_(chain),
+                InferenceStudy.decision == "accepted",
+            )
+        )
+    ).all()
+    return {str(t) for inference in accepted for t in inference.calibration_target_ids}
 
 
 def _named(title: str, names: dict[str, str]) -> str:

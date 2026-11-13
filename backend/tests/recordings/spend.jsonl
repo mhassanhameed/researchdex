@@ -34,3 +34,14 @@
 {"at": "2026-11-11T18:34:03.332186+00:00", "cost_usd": "0.04632800", "purpose": "coder:cc3_adam", "request_hash": "1e21c2cb414b4d5b6562e0fc8112a9998ecf09f035c2f569dcb2bb59ca87c43c#0", "stage": "stage-3"}
 {"at": "2026-11-11T18:34:15.590427+00:00", "cost_usd": "0.02397510", "purpose": "coder:cc3_adam", "request_hash": "1e21c2cb414b4d5b6562e0fc8112a9998ecf09f035c2f569dcb2bb59ca87c43c#1", "stage": "stage-3"}
 {"at": "2026-11-11T18:35:43.388352+00:00", "cost_usd": "0.01103340", "purpose": "coder:cc3_adam", "request_hash": "1e21c2cb414b4d5b6562e0fc8112a9998ecf09f035c2f569dcb2bb59ca87c43c#2", "stage": "stage-3"}
+{"at": "2026-11-12T15:48:56.629724+00:00", "cost_usd": "0.04791950", "purpose": "extraction", "request_hash": "801dd664f89f02448c39b147f37f13731cc799a6fe13fee3d6ee18d62a9b6bcc", "stage": "stage-5"}
+{"at": "2026-11-12T15:49:22.407424+00:00", "cost_usd": "0.03250550", "purpose": "coder:cc1_mlp", "request_hash": "aeb77efc8eaf3dd3dfb9b15d532ec439d86bb2bfca79b0bb2b113414a3e30a71#0", "stage": "stage-5"}
+{"at": "2026-11-12T15:50:16.958396+00:00", "cost_usd": "0.01181910", "purpose": "coder:cc1_mlp", "request_hash": "aeb77efc8eaf3dd3dfb9b15d532ec439d86bb2bfca79b0bb2b113414a3e30a71#1", "stage": "stage-5"}
+{"at": "2026-11-12T15:52:45.397193+00:00", "cost_usd": "0.02902300", "purpose": "coder:cc5_fabricated", "request_hash": "21c589a99cf681abb38cfeed943dd56196a9119e8b15bb7fe2c6faad2c1a271e#0", "stage": "stage-5"}
+{"at": "2026-11-12T15:52:47.006415+00:00", "cost_usd": "0.00606110", "purpose": "coder:cc5_fabricated", "request_hash": "21c589a99cf681abb38cfeed943dd56196a9119e8b15bb7fe2c6faad2c1a271e#1", "stage": "stage-5"}
+{"at": "2026-11-12T15:53:36.476841+00:00", "cost_usd": "0.00598680", "purpose": "coder:cc5_fabricated", "request_hash": "21c589a99cf681abb38cfeed943dd56196a9119e8b15bb7fe2c6faad2c1a271e#2", "stage": "stage-5"}
+{"at": "2026-11-12T16:03:37.598356+00:00", "cost_usd": "0.03736800", "purpose": "coder:cc1_mlp", "request_hash": "febd5eae4d350afbe634f05a1b30d78e23006d8d7dead5eedbe8ddb207ebabcf#0", "stage": "stage-5"}
+{"at": "2026-11-12T16:04:35.977888+00:00", "cost_usd": "0.01399510", "purpose": "coder:cc1_mlp", "request_hash": "febd5eae4d350afbe634f05a1b30d78e23006d8d7dead5eedbe8ddb207ebabcf#1", "stage": "stage-5"}
+{"at": "2026-11-12T18:27:01.208437+00:00", "cost_usd": "0.02221050", "purpose": "coder:cc5_structural", "request_hash": "9b3d8b1d08d9a71fbfcc2f4ef031e0fac7c91a10764dbb4aef0c415584fca38e#0", "stage": "stage-5"}
+{"at": "2026-11-12T18:27:05.285495+00:00", "cost_usd": "0.00452840", "purpose": "coder:cc5_structural", "request_hash": "9b3d8b1d08d9a71fbfcc2f4ef031e0fac7c91a10764dbb4aef0c415584fca38e#1", "stage": "stage-5"}
+{"at": "2026-11-12T18:27:26.587024+00:00", "cost_usd": "0.00526290", "purpose": "coder:cc5_structural", "request_hash": "9b3d8b1d08d9a71fbfcc2f4ef031e0fac7c91a10764dbb4aef0c415584fca38e#2", "stage": "stage-5"}

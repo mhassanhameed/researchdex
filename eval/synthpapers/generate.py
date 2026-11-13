@@ -41,7 +41,7 @@ LINE = 13.5
 
 # ---------------------------------------------------------------- experiments
 MLP = {
-    "learning_rate": 0.0032,  # hidden
+    "learning_rate": 0.0032,  # hidden (CC5 and grounding; CC1 uses CC1_HIDDEN_LR)
     "batch_size": 64,
     "epochs": 40,
     "alpha": 0.0001,
@@ -51,7 +51,37 @@ MLP = {
 }
 
 
-def run_mlp() -> dict[int, dict[str, np.ndarray]]:
+# CC1 regenerated in Stage 5, Slice 0 (EVALUATION_PLAN v1.1). With 0.0032 the assumed default
+# (0.001) gave accuracies inside tau_approx, so defaults were Inconclusive. 8e-5 was chosen by
+# forward simulation only, before any inference run: it is the largest swept value at which a
+# reproduction at lr 0.001 (the recorded PyTorch experiment, 5 seeds) is Not equivalent on both
+# widths with power >= 0.99 under policy 1.2. Never change it after seeing Stage 5 results.
+CC1_HIDDEN_LR = 8e-5
+CC1_SELECTION = {
+    "method": "forward simulation only, before any inference run (EVALUATION_PLAN v1.1)",
+    "date": "2026-11-12",
+    "default_lr": 0.001,
+    "reproduction": "recorded Stage 3 PyTorch experiment, seeds 0-4",
+    "swept": [3e-5, 4e-5, 5e-5, 6e-5, 7e-5, 8e-5, 9e-5, 1e-4, 1.1e-4, 1.2e-4, 1.3e-4, 1.4e-4,
+              1.5e-4, 1.7e-4, 2e-4, 2.5e-4, 3e-4, 1e-3, 5e-3, 1e-2, 2e-2, 3e-2, 5e-2, 1e-1],
+    "reproduction_at_default_pp": {"32": [96.72, 0.53], "64": [97.83, 0.91]},
+    "p_not_equivalent_at_default": {"32": 1.0, "64": 1.0},
+    "known_mismatch": (
+        "initialisation matched (the ledger's 'sklearn MLP default Glorot uniform' is read as "
+        "glorot_uniform and implemented as sklearn does). Remaining: a split per seed in the "
+        "reproduction (one fixed split here) and its L2 term not divided by the batch size. "
+        "The paper's final loss is matched at about 8.4e-5-8.7e-5, so a loss-based posterior is "
+        "expected about 5-9% high."
+    ),
+    "recheck_with_glorot_uniform": {
+        "reproduction": "re-recorded CC1 bundle, scheme glorot_uniform, seeds 0-4",
+        "reproduction_at_default_pp": {"32": [96.38, 1.04], "64": [97.38, 0.89]},
+        "p_not_equivalent_at_default": {"32": 1.0, "64": 1.0},
+    },
+}
+
+
+def run_mlp(learning_rate: float | None = None) -> dict[int, dict[str, np.ndarray]]:
     digits = load_digits()
     train_x, test_x, train_y, test_y = train_test_split(
         digits.data, digits.target, test_size=MLP["test_fraction"], random_state=0
@@ -66,7 +96,7 @@ def run_mlp() -> dict[int, dict[str, np.ndarray]]:
             model = MLPClassifier(
                 hidden_layer_sizes=(width,),
                 solver="adam",
-                learning_rate_init=MLP["learning_rate"],
+                learning_rate_init=learning_rate or MLP["learning_rate"],
                 batch_size=MLP["batch_size"],
                 alpha=MLP["alpha"],
                 random_state=seed,
@@ -271,13 +301,15 @@ def mlp_case(
     extra_key: dict[str, Any],
     std_ddof: int = 0,
     state_ordering: bool = False,
+    learning_rate: float | None = None,
 ) -> None:
     """`inflate=None` adds the smallest inflation a reproduction can tell apart (see below).
 
-    `std_ddof=0` keeps the committed CC1 and grounding PDFs byte-identical (their recordings are
-    keyed on the bytes). The rebuilt CC5 prints the sample std (ddof=1), as papers usually do.
+    `std_ddof=0` keeps the committed grounding PDF byte-identical (its recordings are keyed on the
+    bytes). CC5 (rebuilt) and CC1 (regenerated) print the sample std (ddof=1), as papers do.
     """
-    results = run_mlp()
+    hidden_lr = learning_rate or MLP["learning_rate"]
+    results = run_mlp(hidden_lr)
     epochs = [float(epoch) for epoch in range(1, MLP["epochs"] + 1)]
     mean = {w: {k: v.mean(axis=0) for k, v in r.items()} for w, r in results.items()}
     final = {w: r["accuracy"][:, -1] for w, r in results.items()}
@@ -418,7 +450,7 @@ def mlp_case(
             "seeds": len(MLP["seeds"]),
             "optimizer": "Adam",
         },
-        "hidden": {"learning_rate": MLP["learning_rate"]},
+        "hidden": {"learning_rate": hidden_lr},
         "reported_accuracy": {str(w): round(reported[w][0], 2) for w in final},
         "true_accuracy": {str(w): round(100 * float(final[w].mean()), 2) for w in final},
     } | extra_key
@@ -503,7 +535,13 @@ def epidemic_case(name: str, *, latent: bool, extra_key: dict[str, Any]) -> None
 
 def main(only: str | None = None) -> None:
     if only in (None, "cc1_mlp"):
-        mlp_case("cc1_mlp", batch_text=MLP["batch_size"], extra_key={})
+        mlp_case(
+            "cc1_mlp",
+            batch_text=MLP["batch_size"],
+            std_ddof=1,
+            learning_rate=CC1_HIDDEN_LR,
+            extra_key={"hidden_lr_selection": CC1_SELECTION},
+        )
     if only in (None, "cc2_sir"):
         epidemic_case("cc2_sir", latent=False, extra_key={})
     if only in (None, "cc5_fabricated"):

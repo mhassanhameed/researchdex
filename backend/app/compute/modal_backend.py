@@ -77,6 +77,10 @@ PARSER_SCRIPT: Final = REPO / "backend" / "app" / "ingest" / "parse.py"
 READ_CHUNK_S: Final = 2.0
 # The last read once the sandbox has exited: the stream should close at once; never wait forever.
 FINAL_READ_S: Final = 30.0
+# After exit, the rest of the output is read over further polls for up to this long. A finished
+# sandbox is reported as exited only when its stream ended (or the cap was reached); past this
+# window it ends as truncated (Stage 5: a 4 MB simulation batch outlasted one final read).
+DRAIN_S: Final = 600.0
 # A run counts as timed out only if the worker itself saw it running this close to its limit.
 TIMEOUT_EVIDENCE_S: Final = 30.0
 COLLECT_NOTE: Final = (
@@ -330,6 +334,8 @@ class _Stream:
     buffer: bytes = b""
     read: int = 0
     closed: bool = False
+    exited_at: float | None = None  # when the exit was first seen with output still unread
+    broken: bool = False  # the stream failed before its end: whatever followed is lost
 
 
 @dataclass
@@ -471,6 +477,7 @@ class ModalBackend:
             except Exception as error:  # the stream broke: what was read stays, the rest is lost
                 log.warning("modal_stdout_read_failed", ref=ref, error=type(error).__name__)
                 state.closed = True
+                state.broken = True
                 break
             data = part.encode() if isinstance(part, str) else bytes(part)
             state.buffer += data[: cap - state.read]
@@ -493,6 +500,16 @@ class ModalBackend:
         if not finished:
             self._seen_running[ref] = time.time()
             return PollResult(SandboxState.RUNNING, chunk, end)
+        stream = self._streams.get(ref)
+        cap = self.settings.sandbox_max_output_mb * 2**20
+        truncated = stream is not None and stream.broken and stream.read < cap
+        if stream is not None and not stream.closed and stream.read < cap:
+            now = time.monotonic()
+            stream.exited_at = stream.exited_at or now
+            if now - stream.exited_at < DRAIN_S:
+                return PollResult(SandboxState.RUNNING, chunk, end)  # keep reading next poll
+            truncated = True
+            log.warning("modal_output_not_drained", ref=ref, read=stream.read)
         seen = self._seen_running.get(ref)
         self._forget(ref)
         # Only trusted clocks decide time and timeouts, never the run's own telemetry: the
@@ -517,7 +534,7 @@ class ModalBackend:
             SandboxState.EXITED,
             chunk,
             end,
-            ExitInfo(code, oom_killed=oom, timed_out=timed_out, wall_s=wall),
+            ExitInfo(code, oom_killed=oom, timed_out=timed_out, wall_s=wall, truncated=truncated),
         )
 
     def _forget(self, ref: str) -> None:

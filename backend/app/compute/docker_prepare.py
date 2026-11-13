@@ -193,7 +193,15 @@ class DockerPrepare:
                 resolver_output=resolution.output,
             )
         digest_key = lock_hash(base_text, resolution.lock)
-        tag = f"rdx-env:{digest_key[:16]}"
+        try:
+            base_id, _ = self.image_packages(BASE_IMAGE)
+        except ImageNotFound:
+            return EnvironmentResult(
+                "failed", digest_key, None, None, [], resolver_output=MISSING_BASE
+            )
+        # The derived image is built FROM the base image, so its tag must change when the base
+        # does (a new rdx-harness, Stage 5): otherwise an old image would be reused silently.
+        tag = f"rdx-env:{lock_hash(base_text, resolution.lock + base_id)[:16]}"
         try:
             image_id, packages = self.image_packages(tag)
         except ImageNotFound:

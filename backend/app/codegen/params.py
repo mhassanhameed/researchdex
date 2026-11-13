@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from app.codegen.vocabulary import is_init_path, read_init_scheme
 from app.contracts.extraction import LedgerEntry, ProvenanceLabel
 from app.spec.checks import parse_value
 
@@ -33,11 +34,19 @@ class ResolvedParameter:
     # A ledger value that lists several values ("32, 64") is an experiment choice: each experiment
     # picks one of them, and nothing else is allowed.
     choices: tuple[Any, ...] = ()
+    # The alternative's own text when code read a phrase into a token ("sklearn MLP default Glorot
+    # uniform" -> glorot_uniform). The label is unchanged by reading.
+    read_from: str | None = None
 
     @property
     def unstated_detail(self) -> bool:
         """Required, not inferable and without a value: an implementation choice must supply it."""
         return self.required and not self.inferable and self.value is None and not self.choices
+
+    @property
+    def read_note(self) -> str:
+        """ " ('sklearn MLP default Glorot uniform', read as glorot_uniform)", or ""."""
+        return f" ({self.read_from!r}, read as {self.value})" if self.read_from else ""
 
     def diff(self) -> dict[str, Any] | None:
         """A config diff against the ledger when the run value is not the ledger's value."""
@@ -49,8 +58,8 @@ class ResolvedParameter:
             "ledger_label": self.label.value,
             "run_value": self.value,
             "reason": (
-                "ledger has no value; the first alternative is used and the label stays "
-                f"{self.label.value}"
+                f"ledger has no value; the first alternative{self.read_note} is used and the "
+                f"label stays {self.label.value}"
                 if self.source == "first alternative"
                 else "missing: no value and no alternative"
             ),
@@ -126,8 +135,11 @@ def _clean(value: Any) -> Any:
 _NUMBER = re.compile(r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\w.])")
 
 
-def alternative_value(text: str) -> Any:
-    """A usable value from an alternative: a number, one number in a phrase, or a short token."""
+def alternative_value(text: str, path: str = "") -> Any:
+    """A usable value from an alternative: a number, one number in a phrase, a short token, or
+    (for an initialisation parameter) the one scheme a phrase names (see `vocabulary`)."""
+    if is_init_path(path) and (scheme := read_init_scheme(text)) is not None:
+        return scheme
     parsed = parse_value(text)
     if isinstance(parsed, (float, bool)):
         return parsed
@@ -151,16 +163,23 @@ def resolve_parameters(ledger: list[LedgerEntry]) -> list[ResolvedParameter]:
     names = _names([entry.path for entry in ledger])
     resolved = []
     for entry in sorted(ledger, key=lambda item: item.path):
+        read_from = None
         if entry.value is not None:
             value, source = _clean(entry.value), "ledger"
         else:
-            parsed = next(
-                (v for alt in entry.alternatives if (v := alternative_value(alt)) is not None),
+            found = next(
+                (
+                    (v, alt)
+                    for alt in entry.alternatives
+                    if (v := alternative_value(alt, entry.path)) is not None
+                ),
                 None,
             )
             value, source = (
-                (_clean(parsed), "first alternative") if parsed is not None else (None, "missing")
+                (_clean(found[0]), "first alternative") if found is not None else (None, "missing")
             )
+            if found is not None and isinstance(found[0], str) and found[0] != found[1].strip():
+                read_from = found[1]
         resolved.append(
             ResolvedParameter(
                 names[entry.path],
@@ -174,6 +193,7 @@ def resolve_parameters(ledger: list[LedgerEntry]) -> list[ResolvedParameter]:
                 or (entry.label is ProvenanceLabel.ASSUMED and entry.value is None),
                 inferable=entry.inferable,
                 choices=listed_values(entry.value, entry.path),
+                read_from=read_from,
             )
         )
     return resolved

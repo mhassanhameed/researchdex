@@ -3,6 +3,18 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.14.0 (2026-11-12)
+
+Additions only, so a minor bump.
+
+- Inference contracts (Stage 5): `InferenceRoundPayload` and `InferenceDecidedPayload` (events
+  `inference.round`, `inference.decided`), and the API view `InferenceStudyOut` with
+  `RoleOut`, `PosteriorParameterOut`, `ValidationChangeOut` and the enums `InferenceStatus`,
+  `InferenceDecision`, `Identifiability`.
+- `InferencePreviewOut` (with `UnknownOut`) and `InferenceStartRequest` (`roles`, at most 500; `approve_additional_usd`, added to what was spent) for "Infer missing
+  details", and `RevisionDiffOut` (with `LedgerChangeOut`, `VerdictChangeOut`) for the revision
+  diff.
+
 ## 0.13.0 (2026-11-12)
 
 Additions only, so a minor bump.

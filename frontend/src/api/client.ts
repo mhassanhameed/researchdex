@@ -25,6 +25,12 @@ export type VerdictView = components["schemas"]["VerdictOut"];
 export type Hypothesis = components["schemas"]["HypothesisOut"];
 export type RevisionSummary = components["schemas"]["RevisionSummary"];
 export type ShareLink = components["schemas"]["ShareLinkOut"];
+export type InferenceStudy = components["schemas"]["InferenceStudyOut"];
+export type InferencePreview = components["schemas"]["InferencePreviewOut"];
+export type InferenceStart = components["schemas"]["InferenceStartRequest"];
+export type PosteriorParameter = components["schemas"]["PosteriorParameterOut"];
+export type ValidationChange = components["schemas"]["ValidationChangeOut"];
+export type RevisionDiff = components["schemas"]["RevisionDiffOut"];
 
 const BASE = "/api/v1";
 
@@ -131,6 +137,14 @@ export const api = {
   revokeShare: (id: string) =>
     request<undefined>(`/studies/${encodeURIComponent(id)}/report/share`, { method: "DELETE" }),
   sharedReport: (token: string) => request<Comparison>(`/shared/${encodeURIComponent(token)}`),
+  inferences: (id: string) =>
+    request<InferenceStudy[]>(`/studies/${encodeURIComponent(id)}/inference`),
+  inferencePreview: (id: string) =>
+    request<InferencePreview>(`/studies/${encodeURIComponent(id)}/inference/preview`),
+  startInference: (id: string, body: InferenceStart) =>
+    postJson<InferenceStudy>(`/studies/${encodeURIComponent(id)}/inference`, body),
+  revisionDiff: (id: string, number: number) =>
+    request<RevisionDiff>(`/studies/${encodeURIComponent(id)}/revisions/${number}/diff`),
   importArxiv: (arxivId: string, title: string) =>
     postJson<Study>("/studies/arxiv", { arxiv_id: arxivId, title: title || null }),
 };
@@ -156,4 +170,16 @@ export const sharedReportQuery = (token: string) =>
     queryKey: ["shared", token],
     queryFn: () => api.sharedReport(token),
     retry: false,
+  });
+export const inferencesQuery = (id: string) =>
+  queryOptions({ queryKey: ["study", id, "inference"], queryFn: () => api.inferences(id) });
+export const inferencePreviewQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["study", id, "inference", "preview"],
+    queryFn: () => api.inferencePreview(id),
+  });
+export const revisionDiffQuery = (id: string, number: number) =>
+  queryOptions({
+    queryKey: ["study", id, "revision", number, "diff"],
+    queryFn: () => api.revisionDiff(id, number),
   });

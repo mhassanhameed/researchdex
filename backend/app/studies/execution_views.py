@@ -142,7 +142,10 @@ async def load_execution(session: AsyncSession, *, owner_id: UUID, study_id: UUI
         revision = await session.get(Revision, study.current_revision_id)
         plan = await session.scalar(
             select(ExperimentPlan)
-            .where(ExperimentPlan.revision_id == study.current_revision_id)
+            .where(
+                ExperimentPlan.revision_id == study.current_revision_id,
+                ExperimentPlan.inference_study_id.is_(None),  # not an inference plan
+            )
             .order_by(ExperimentPlan.created_at.desc())
             .limit(1)
         )
