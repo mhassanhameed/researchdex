@@ -5,7 +5,7 @@
 | Stage | State |
 |---|---|
 | **Stage 5** | Merged (PR #8). The report has a Stage 6 addendum: two interpretations are corrected, and every result is unchanged. |
-| **Stage 6** | Done on `stage/6-scale-depth`; the PR follows. Report: `docs/stages/stage-6-report.md`. Provisional decisions: `stage-6-plan.md`, "PROVISIONAL, review" (U-S6-1 to U-S6-17). **Stage 7 is not started.** |
+| **Stage 6** | **Merged** (PR #9, squash `4b7c159`) after all CI checks passed. Report: `docs/stages/stage-6-report.md`. Provisional decisions: `stage-6-plan.md`, "PROVISIONAL, review" (U-S6-1 to U-S6-17). **Stage 7 is not started.** |
 
 ## Stage 6 DoD
 
