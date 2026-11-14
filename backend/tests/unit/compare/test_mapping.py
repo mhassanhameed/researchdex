@@ -139,7 +139,8 @@ def test_only_fraction_to_percent_is_converted(
 
 def test_the_policy_loads_and_picks_families_by_name() -> None:
     policy = load_policy()
-    assert policy.version == "1.2" and policy.level == 0.90
+    assert policy.version == "1.3" and policy.level == 0.90
+    assert policy.scoped_classification
     assert policy.family("test accuracy (percent)")[0].name == "accuracy"
     assert policy.family("training loss")[0].name == "loss"
     family, matched = policy.family("peak infected")

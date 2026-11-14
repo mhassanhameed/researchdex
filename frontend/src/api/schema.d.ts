@@ -649,6 +649,7 @@ export interface components {
             revision_id: string;
             /** Revision Number */
             revision_number: number;
+            scoped: components["schemas"]["ScopedClassOut"] | null;
             /**
              * Settings
              * @description Counts of each provenance label among the parameters the runs used.
@@ -768,7 +769,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.18.0
+             * @default 0.20.0
              */
             schema_version: string;
             /** Seq */
@@ -841,6 +842,19 @@ export interface components {
             page: number;
             /** Quote */
             quote: string;
+        };
+        /** ExcludedTargetOut */
+        ExcludedTargetOut: {
+            outcome: components["schemas"]["VerdictOutcome"];
+            /** Primary */
+            primary: boolean;
+            /** Target */
+            target: string;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
         };
         /** ExecutionOut */
         ExecutionOut: {
@@ -1541,6 +1555,8 @@ export interface components {
             number: number;
             /** Reason */
             reason: string;
+            /** @description Verdict policy 1.3: the class within the approved scope. */
+            scoped_classification: components["schemas"]["StudyClassName"] | null;
             /** Status */
             status: string;
         };
@@ -1746,6 +1762,25 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "PLANNED" | "AWAITING_APPROVAL" | "QUEUED" | "PREPARING" | "RUNNING" | "COLLECTING" | "DONE" | "PAUSED" | "FAILED" | "CANCELLED";
+        /**
+         * ScopedClassOut
+         * @description Verdict policy 1.3 (decided after Stage 6's CC4 result, disclosed): the class over the
+         *     targets confirmed into a scope approved before any run, shown next to the whole-paper class,
+         *     never instead of it.
+         */
+        ScopedClassOut: {
+            /** @description Null when the Study has a scope but no scoped class (reasons say why). */
+            classification: components["schemas"]["StudyClassName"] | null;
+            /** Excluded */
+            excluded: components["schemas"]["ExcludedTargetOut"][];
+            /**
+             * Label
+             * @description "<class> within approved scope", or null.
+             */
+            label: string | null;
+            /** Reasons */
+            reasons: string[];
+        };
         /** SeriesOut */
         SeriesOut: {
             /** Confirmed */
@@ -1890,6 +1925,11 @@ export interface components {
         };
         /** TargetOut */
         TargetOut: {
+            /**
+             * Confirmed Actor
+             * @description The operator that confirmed it on the owner's account; null: the owner.
+             */
+            confirmed_actor: string | null;
             /** Confirmed At */
             confirmed_at: string | null;
             /** Description */

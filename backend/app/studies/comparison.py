@@ -16,10 +16,18 @@ from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.compare.classify import Classification, Facts, StudyClass, classify
+from app.compare.classify import (
+    Classification,
+    Facts,
+    Scope,
+    ScopedClassification,
+    StudyClass,
+    classify,
+    classify_within_scope,
+)
 from app.compare.diagnose import FailedRun, Hypothesis, Unstated, diagnose
 from app.compare.mapping import ExperimentData, FigureLine, RunData, Series, TargetData
 from app.compare.policy import Policy, load_policy
@@ -27,7 +35,9 @@ from app.compare.verdicts import FAILS, Context, Outcome, Verdict, judge
 from app.contracts.comparison import (
     ComparisonOut,
     EvidenceRef,
+    ExcludedTargetOut,
     HypothesisOut,
+    ScopedClassOut,
     StudyClassName,
     VerdictOut,
     VerdictOutcome,
@@ -171,9 +181,10 @@ class Comparison:
         result, verdicts, hypotheses, labels = await asyncio.to_thread(
             _judge_all, loaded, policy, parsed
         )
+        scoped = scoped_class(loaded, verdicts, policy)
         fitted = frozenset(loaded[2]["fitted"])
         await self._store(
-            study_id, token, revision_id, result, verdicts, hypotheses, labels, fitted
+            study_id, token, revision_id, result, verdicts, hypotheses, labels, fitted, scoped
         )
 
     async def _store(
@@ -186,6 +197,7 @@ class Comparison:
         hypotheses: list[Hypothesis],
         labels: Counter[str],
         fitted: frozenset[str] = frozenset(),
+        scoped: ScopedClassification | str | None = None,
     ) -> None:
         async with self.sessions.begin() as session:
             study = await self.owned(session, study_id, token)
@@ -221,6 +233,15 @@ class Comparison:
                 raise LeaseLostError
             revision.classification = result.study_class.value
             revision.reasons = [*result.reasons, *(f"warning: {w}" for w in result.warnings)]
+            if isinstance(scoped, ScopedClassification):  # verdict policy 1.3
+                revision.scoped_classification = scoped.classification.study_class.value
+                revision.scoped_reasons = list(scoped.classification.reasons)
+                revision.scope_excluded = [
+                    {"target_id": v.target_id, "primary": v.primary, "outcome": v.outcome.value}
+                    for v in scoped.excluded
+                ]
+            elif isinstance(scoped, str):
+                revision.scoped_reasons = [scoped]
             items = [
                 event(
                     study,
@@ -363,6 +384,21 @@ def _judge_all(
                 },
             )
         verdicts.append(v)
+    facts = _facts(targets, verdicts, facts_in, policy)
+    result = classify(verdicts, facts)
+    names = {t.id: t.description for t in targets}
+    result = replace(result, reasons=tuple(_named(r, names) for r in result.reasons))
+    hypotheses = [
+        replace(h, title=_named(h.title, names))
+        for h in diagnose(verdicts, experiments, failed, unstated)
+    ]
+    return result, verdicts, hypotheses, labels
+
+
+def _facts(
+    targets: Sequence[Any], verdicts: Sequence[Verdict], facts_in: dict[str, Any], policy: Policy
+) -> Facts:
+    """What classification needs besides the verdicts (the same for both classes, §5.4)."""
     blocked: dict[str, str] = {}
     for t in targets:
         if t.primary and t.testable and t.id in facts_in["not_run"]:
@@ -375,7 +411,7 @@ def _judge_all(
         )
         for v in verdicts
     }
-    facts = Facts(
+    return Facts(
         n_min=policy.n_min,
         blocked=blocked,
         assumed=assumed,
@@ -383,14 +419,23 @@ def _judge_all(
         raster=frozenset(t.id for t in targets if t.unconfirmed_raster),
         warnings=tuple(facts_in["warnings"]),
     )
-    result = classify(verdicts, facts)
+
+
+def scoped_class(
+    loaded: Any, verdicts: Sequence[Verdict], policy: Policy
+) -> ScopedClassification | str | None:
+    """Verdict policy 1.3: the class within a scope approved before results, a sentence saying
+    why there is none, or None when the Study has no scope (or the policy predates 1.3)."""
+    targets, _experiments, facts_in, *_ = loaded
+    scope = facts_in.get("scope")
+    if not policy.scoped_classification or scope is None:
+        return None
+    if isinstance(scope, str):
+        return scope
     names = {t.id: t.description for t in targets}
-    result = replace(result, reasons=tuple(_named(r, names) for r in result.reasons))
-    hypotheses = [
-        replace(h, title=_named(h.title, names))
-        for h in diagnose(verdicts, experiments, failed, unstated)
-    ]
-    return result, verdicts, hypotheses, labels
+    result = classify_within_scope(verdicts, _facts(targets, verdicts, facts_in, policy), scope)
+    named = tuple(_named(r, names) for r in result.classification.reasons)
+    return replace(result, classification=replace(result.classification, reasons=named))
 
 
 # ---------------------------------------------------------------------- loading records
@@ -590,6 +635,7 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
         "added_targets": {str(t.id): t.origin for t in rows if t.origin in ADDED_ORIGINS},
         "added_values": {p.path: p.origin for p in parameters if p.origin in ADDED_ORIGINS},
     }
+    facts["scope"] = await _approved_scope(session, study_id, rows)
     operator_items = [t.description for t in rows if t.origin == "operator"] + [
         p.path for p in parameters if p.origin == "operator"
     ]
@@ -600,6 +646,39 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
             + ", ".join(sorted(operator_items))[:800]
         )
     return targets, experiments, facts, failed, unstated, labels
+
+
+async def _approved_scope(session: AsyncSession, study_id: UUID, rows: Sequence[Any]) -> Any:
+    """The Study's approved scope for policy 1.3: a `Scope`, a sentence saying why it cannot be
+    used, or None when the Study has no run scope. Code checks that every in-scope target was
+    confirmed before any run of the Study started (before any result existed)."""
+    study = await session.get(Study, study_id)
+    if study is None or not study.run_scope:
+        return None
+    confirmed = [t for t in rows if t.confirmed_at is not None]
+    if not confirmed:
+        return "no scoped class: no target was confirmed into the approved scope"
+    first_run = await session.scalar(
+        select(func.min(Run.started_at)).where(Run.study_id == study_id)
+    )
+    last_confirmed = max(t.confirmed_at for t in confirmed)
+    if first_run is not None and last_confirmed >= first_run:
+        return (
+            "no scoped class: a target was confirmed into the scope after the first run started "
+            f"({last_confirmed:%Y-%m-%d %H:%M} UTC, first run {first_run:%Y-%m-%d %H:%M} UTC)"
+        )
+    actors = sorted({t.confirmed_actor or "the owner" for t in confirmed})
+    by = " and ".join(
+        a if a == "the owner" else f"the operator {a} (an agent on the owner's account)"
+        for a in actors
+    )
+    approval = (
+        f"approved scope (verdict policy 1.3, decided after Stage 6's CC4 result): "
+        f"{study.run_scope}",
+        f"in-scope targets confirmed by {by} on {last_confirmed:%Y-%m-%d %H:%M} UTC, before the "
+        "first run" + (f" ({first_run:%Y-%m-%d %H:%M} UTC)" if first_run is not None else ""),
+    )
+    return Scope(study.run_scope, frozenset(str(t.id) for t in confirmed), approval)
 
 
 def caps_class(diff: ConfigDiff, *, high: bool) -> bool:
@@ -776,6 +855,33 @@ async def build_report(session: AsyncSession, study: Study, revision: Revision) 
         policy_version=load_policy().version,
         settings=dict(settings),
         generated_at=datetime.now(UTC),
+        scoped=_scoped_out(revision, targets),
+    )
+
+
+def _scoped_out(revision: Revision, targets: dict[Any, Target]) -> ScopedClassOut | None:
+    if revision.scoped_classification is None and not revision.scoped_reasons:
+        return None
+    klass = (
+        StudyClassName(revision.scoped_classification) if revision.scoped_classification else None
+    )
+    excluded = []
+    for raw in revision.scope_excluded or []:
+        target = targets.get(UUID(str(raw["target_id"])))
+        if target is not None:
+            excluded.append(
+                ExcludedTargetOut(
+                    target_id=target.id,
+                    target=target.description,
+                    primary=bool(raw["primary"]),
+                    outcome=VerdictOutcome(raw["outcome"]),
+                )
+            )
+    return ScopedClassOut(
+        classification=klass,
+        label=f"{klass.value} within approved scope" if klass else None,
+        reasons=[str(r) for r in revision.scoped_reasons],
+        excluded=excluded,
     )
 
 

@@ -42,6 +42,7 @@ class Policy:
     draws: int
     seed: int
     families: tuple[Family, ...]
+    scoped_classification: bool = False  # 1.3: the class within a scope approved before results
 
     def family(self, metric: str | None) -> tuple[Family, bool]:
         """(family, matched). `matched` is False when the default family was used."""
@@ -88,6 +89,7 @@ def parse_policy(raw: dict[str, Any]) -> Policy:
         draws=int(raw["ordering"].get("draws", 0)),
         seed=int(raw["ordering"].get("seed", 0)),
         families=families,
+        scoped_classification=bool(raw.get("scoped_classification", False)),
     )
 
 

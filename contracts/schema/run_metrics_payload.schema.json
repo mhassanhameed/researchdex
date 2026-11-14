@@ -55,7 +55,7 @@
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.19.0/run_metrics_payload.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.20.0/run_metrics_payload.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -79,5 +79,5 @@
   ],
   "title": "RunMetricsPayload",
   "type": "object",
-  "x-schema-version": "0.19.0"
+  "x-schema-version": "0.20.0"
 }

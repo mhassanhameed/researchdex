@@ -3,6 +3,15 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.20.0 (2026-11-14)
+
+Additions only, so a minor bump.
+
+- `ComparisonOut.scoped` (`ScopedClassOut`, `ExcludedTargetOut`) and
+  `RevisionSummary.scoped_classification`: verdict policy 1.3's class within a scope approved
+  before any run, shown as "<class> within approved scope" with every excluded target, next to
+  the whole-paper class (never instead of it). Decided after Stage 6's CC4 result (disclosed).
+
 ## 0.19.0 (2026-11-14)
 
 Additions only, so a minor bump.

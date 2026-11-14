@@ -68,6 +68,9 @@ async def revisions(session: AsyncSession, study_id: UUID) -> list[RevisionSumma
             status=r.status,
             classification=StudyClassName(r.classification) if r.classification else None,
             created_at=r.created_at,
+            scoped_classification=(
+                StudyClassName(r.scoped_classification) if r.scoped_classification else None
+            ),
         )
         for r in rows
     ]

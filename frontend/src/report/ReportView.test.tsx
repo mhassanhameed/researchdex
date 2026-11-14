@@ -55,6 +55,7 @@ const REPORT: Comparison = {
   policy_version: "1.0",
   settings: { ASSUMED: 4, DEFAULTED: 2 },
   generated_at: "2026-11-12T00:00:00Z",
+  scoped: null,
 };
 
 describe("ReportView", () => {
@@ -69,6 +70,35 @@ describe("ReportView", () => {
     expect(screen.getByRole("img", { name: /90% interval/ })).toBeInTheDocument();
     expect(screen.getByText("figure and table disagree")).toBeInTheDocument();
     expect(screen.getAllByText(/reused from run o1 \(2026-11-11, modal, 1 CPU\)/)).toHaveLength(2);
+  });
+
+  it("shows the scoped class next to the whole-paper class, with every excluded target", () => {
+    const scoped: Comparison = {
+      ...REPORT,
+      classification: "INCONCLUSIVE",
+      scoped: {
+        classification: "APPROXIMATE",
+        label: "APPROXIMATE within approved scope",
+        reasons: ["APPROXIMATE because every primary target passes (within approved scope)"],
+        excluded: [
+          {
+            target_id: "t9",
+            target: "ImageNet top-5 error",
+            primary: true,
+            outcome: "undetermined",
+          },
+        ],
+      },
+    };
+    render(<ReportView report={scoped} />);
+    expect(screen.getByTestId("scoped-classification")).toHaveTextContent(
+      "APPROXIMATE within approved scope",
+    );
+    expect(screen.getByTestId("classification")).toHaveTextContent("INCONCLUSIVE");
+    expect(screen.getByText("Whole paper")).toBeInTheDocument();
+    const excluded = within(screen.getByTestId("scope-excluded"));
+    expect(excluded.getByText("ImageNet top-5 error")).toBeInTheDocument();
+    expect(excluded.getByText("undetermined")).toBeInTheDocument();
   });
 
   it("never says reproduced", () => {

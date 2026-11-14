@@ -30,7 +30,7 @@
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.19.0/method_spec.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.20.0/method_spec.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -97,5 +97,5 @@
   ],
   "title": "MethodSpec",
   "type": "object",
-  "x-schema-version": "0.19.0"
+  "x-schema-version": "0.20.0"
 }

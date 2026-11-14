@@ -406,3 +406,32 @@ Optuna TPE with the same simulation budget; ABC rejection.
   5. **"v1 met both targets" needs qualifying.** v1's detection of 60/75 sits exactly on the 80%
      boundary, its CI goes down to 69%, and v1 was not the pre-registered subject of this
      validation.
+- **v1.9 (2026-11-14, Stage 7 Slice 0): scoped classification (verdict policy 1.3).
+  DECIDED BY THE USER AFTER SEEING CC4'S STAGE 6 RESULT.** This is not a pre-registration: CC4
+  was INCONCLUSIVE only because its out-of-scope primary targets counted as undetermined, and
+  the rule below was chosen knowing it turns that result into APPROXIMATE within the scope.
+  No margin, threshold or verdict rule changes; the verdicts are byte-for-byte the same.
+  1. **The rule.** When a Study has a run scope, and every target confirmed into it was
+     confirmed before the Study's first run started (checked by code against the stored
+     timestamps), a second class is computed over the confirmed targets only. Each counts as a
+     primary claim of the scope. All caps still apply (assumed values, raster, fitted, seeds,
+     blocked in-scope targets). It is shown as "<class> within approved scope", and every
+     target outside the scope is listed with its outcome, including any failure. Otherwise,
+     the reason is shown and there is no scoped class.
+  2. **The whole-paper class is always computed and reported as well**, and it is never
+     replaced: `revisions.classification` keeps it, and policy 1.3 adds
+     `scoped_classification`.
+  3. **Who approved the scope.** The scope text was approved by the user in a stage plan. The
+     targets were confirmed into it by whoever confirmed them, and the scoped reasons name that
+     actor. For CC4 this was the operator (automation on the owner's account), through `modal_dod`.
+  4. **CC4 under both rules** (`eval/results/stage7/cc4_both_rules.json`, a read-only
+     recompute of Study `0c158470`; the recomputed outcomes match the stored ones):
+     - **whole paper:** INCONCLUSIVE;
+     - **within the approved scope:** APPROXIMATE (d = −0.60, 90% CI [−1.01, −0.19], 3 seeds);
+     - **excluded:** five primary targets, all undetermined (not run).
+
+     The scoped result rests on the in-scope target and five ledger values added by the
+     operator in Stage 6. It also rests on the single-GPU batch-norm deviation, which is still
+     not recorded in the ledger.
+  5. **Consequence for later results.** Every result produced from now on is reported under
+     both rules wherever a scope applies. Earlier stage reports are not rewritten.
