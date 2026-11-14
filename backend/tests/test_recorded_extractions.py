@@ -48,14 +48,16 @@ def _gateway(db_engine: AsyncEngine, tmp_path: Path) -> LlmGateway:
     )
 
 
-async def _extract(path: Path, db_engine: AsyncEngine, tmp_path: Path) -> CheckedExtraction:
+async def _extract(
+    path: Path, db_engine: AsyncEngine, tmp_path: Path, scope: str | None = None
+) -> CheckedExtraction:
     pdf = await asyncio.to_thread(path.read_bytes)
     async with async_sessionmaker(db_engine, expire_on_commit=False).begin() as session:
         row = Paper(filename=path.name, object_key="k", sha256=hashlib.sha256(pdf).hexdigest())
         session.add(row)
     paper = await parse_pdf_isolated(pdf, ParserLimits())
     checked, result = await extract(
-        _gateway(db_engine, tmp_path), pdf, paper, paper_id=row.id, max_retries=0
+        _gateway(db_engine, tmp_path), pdf, paper, paper_id=row.id, max_retries=0, scope=scope
     )
     assert result.reused
     assert result.model == "claude-sonnet-5-5"
@@ -232,3 +234,26 @@ def test_recorded_spend_is_within_the_approved_cap() -> None:
     log = SpendLog(RECORDINGS / "spend.jsonl")
     assert log.stage_total(None) <= CAP  # Stage 2 lines carry no stage
     assert log.stage_total("stage-3") <= STAGE_3_CAP
+
+
+RESNET: Final = ROOT / "library" / "cache" / "cc4_resnet.pdf"
+
+
+@pytest.mark.skipif(not RESNET.is_file(), reason="needs library/cache/cc4_resnet.pdf")
+async def test_cc4_scoped_extraction_recalls_the_in_scope_row_and_setup(
+    db_engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Stage 7 recall fix: with the approved scope, the Extractor proposes Table 6's ResNet-20
+    row and the CIFAR-10 setup that Stage 6 added by hand. Code verifies each one; the learning
+    rate and its schedule, merged into one paraphrased value, stay ASSUMED (a known miss)."""
+    from app.codegen.scopes import CC4_SCOPE
+
+    checked = await _extract(RESNET, db_engine, tmp_path, scope=CC4_SCOPE)
+    _assert_grounded(checked)
+    assert any(t.observed.get("value") == 8.75 for t in checked.targets)
+    stated = {e.path: e.value for e in checked.ledger if e.label.value == "STATED"}
+    assert stated["optimization.cifar10.batch_size"] == 128.0
+    assert "4 pixels are padded on each side" in str(stated["augmentation.cifar10"])
+    assert "per-pixel mean subtracted" in str(stated["preprocessing.cifar10.input"])
+    lr = next(e for e in checked.ledger if e.path == "optimization.cifar10.learning_rate")
+    assert lr.label.value == "ASSUMED"  # the known miss, not hidden

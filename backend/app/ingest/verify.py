@@ -163,6 +163,10 @@ def _numbers(text: str) -> list[str]:
 
 def _widen(text: str, start: int, end: int) -> tuple[int, int]:
     """Grow a match to whole tokens, so a cut-off number cannot look like a shorter one."""
+    # Stage 7: a fuzzy match may begin on the space before the quote; growing from there
+    # swallowed the previous word ("no dropout. These models ..." read as negated).
+    while start < end and text[start].isspace():
+        start += 1
     while start > 0 and not text[start - 1].isspace():
         start -= 1
     while end < len(text) and not text[end].isspace():

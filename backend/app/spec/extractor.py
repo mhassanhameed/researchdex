@@ -58,6 +58,9 @@ experiments (including important ones the paper leaves out) and the reported Tar
 # and missed Table 6's ResNet-20 row and the CIFAR-10 schedule on p. 7, which then had to be added
 # by hand. The scope is the owner's text (not the paper's), so it sits in the instructions; an
 # unscoped Study's request is byte-for-byte what it was, so every earlier recording still replays.
+# This text is attempt 2 of three recorded on CC4 (Stage 7 Slice 0). It was chosen after seeing
+# all three outputs on that one paper, so CC4 is not a held-out measure of recall (E-run in the
+# Stage 7 plan). Attempts 1 and 3 stay in the recordings as evidence; they no longer replay.
 SCOPE_INSTRUCTIONS: Final = """The owner approved this run scope before any result was produced:
 <approved_scope>
 {scope}
@@ -69,7 +72,11 @@ for the experiments inside the scope:
 - report every setting those experiments need to be re-run, from whichever section states it (a
   paper often describes the setup of one dataset in its own section, apart from the main
   method). Name each path so that it says which experiment it belongs to when settings differ
-  between experiments, for example optimization.cifar10.learning_rate."""
+  between experiments, for example optimization.cifar10.learning_rate;
+- for each of these settings, quote the whole sentence that states it, not a fragment, so the
+  value is inside the quote. When the value is not a single number (a schedule, an augmentation,
+  a preprocessing step), write the value in the paper's own words, copied from that quote.
+  Code checks that the value appears in the quote; a paraphrase is labelled ASSUMED."""
 
 
 def instructions_for(scope: str | None) -> str:
