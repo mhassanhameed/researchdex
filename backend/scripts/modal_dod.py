@@ -21,7 +21,7 @@ import tempfile
 import time
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import select
@@ -31,19 +31,21 @@ from app.compute.backend import RunSpec
 from app.compute.modal_backend import ModalBackend, ModalSpendLog, parse_pdf_in_modal
 from app.compute.parser_runner import ParserLimits
 from app.compute.smoke import judge_l0, run_to_end
-from app.contracts.execution import ComputeBackendName, Hardware, PlanEntry
+from app.contracts.execution import ComputeBackendName, Hardware
 from app.contracts.understanding import AddParameterRequest, AddTargetRequest
 from app.core.artifacts import S3ArtifactStore
 from app.core.audit import record_audit
 from app.core.config import LlmModeName, Settings, get_settings
+from app.core.errors import ConflictError
 from app.core.events import EventBus, EventStore
 from app.core.llm.gateway import build_gateway
-from app.db.models import ExperimentPlan, Paper, Revision, Run, Study, User
+from app.db.models import Paper, Revision, Run, Study, User
 from app.db.models import Verdict as VerdictRow
 from app.db.redis import create_redis
 from app.db.session import create_engine, create_session_factory
 from app.studies.execution import decide_plan
 from app.studies.pipeline import build_pipeline
+from app.studies.stop_gate import StopGate
 from app.studies.understanding import add_parameter, add_target, confirm_targets
 from scripts.llm_record import load_pdf
 
@@ -107,8 +109,11 @@ ADDED_PARAMETERS: Final[dict[str, list[dict[str, object]]]] = {
 }
 # The CC4 stop gate (Stage 6 plan, approved): the full runs start only if the pilots' measured
 # cost of all full runs is at most $6 and the stage stays under its cap with a $1.50 reserve.
-FULL_RUNS_MAX_USD: Final = Decimal("6.00")
-STAGE_RESERVE_USD: Final = Decimal("1.50")
+# Stage 7 (U-S6-17): declared on the Study and enforced by `decide_plan`, never by this script.
+STOP_GATES: Final = {
+    "cc4_resnet": StopGate(full_runs_max_usd=Decimal("6.00"), stage_reserve_usd=Decimal("1.50")),
+}
+OPERATOR: Final = "modal_dod script (operator: operator-script)"
 GPU_SMOKE: Final = """
 import torch
 from pydantic import BaseModel
@@ -180,45 +185,6 @@ async def parser(settings: Settings) -> None:
     say(f"parser on Modal: {parsed.page_count} pages in {time.monotonic() - started:.1f}s")
 
 
-async def _gate(settings: Settings, sessions: Any, study_id: UUID) -> tuple[bool, str]:
-    """(approve?, why) for a GPU Study waiting for approval. Before any pilot has measured
-    anything, the pilots themselves are approved; afterwards the stop gate decides."""
-    async with sessions() as session:
-        study = await session.get(Study, study_id)
-        plan = await session.scalar(
-            select(ExperimentPlan)
-            .where(ExperimentPlan.revision_id == study.current_revision_id)
-            .order_by(ExperimentPlan.created_at.desc())
-        )
-        runs = (await session.scalars(select(Run).where(Run.study_id == study_id))).all()
-    if plan is None:
-        return False, "no plan"
-    pilots = [r for r in runs if r.purpose == "pilot"]
-    full = [PlanEntry.model_validate(e) for e in plan.entries if e["fidelity"] == "L3"]
-    if not pilots or any(r.status not in {"DONE", "FAILED", "CANCELLED"} for r in pilots):
-        return True, "the L1 pilots (prior estimate; nothing measured yet)"
-    # "unmeasured" contains "measured": look for the measured throughput itself.
-    if not full or not all(e.pilot_note and " s per unit" in e.pilot_note for e in full):
-        return False, "the pilots did not measure the full runs' throughput"
-    remaining = sum(
-        (
-            Decimal(r.est_cost_usd or 0)
-            for r in runs
-            if r.fidelity == "L3" and r.status == "PLANNED"
-        ),
-        Decimal(0),
-    )
-    total = sum((e.est_cost_usd * len(e.seeds) for e in full), Decimal(0))
-    stage = _spend(settings).stage_total()
-    limit = settings.compute_stage_cap_usd - STAGE_RESERVE_USD
-    notes = "; ".join(e.pilot_note or "" for e in full)
-    if total > FULL_RUNS_MAX_USD:
-        return False, f"full runs measured at ${total:.2f} > ${FULL_RUNS_MAX_USD} ({notes})"
-    if stage + remaining > limit:
-        return False, f"stage ${stage:.2f} + full runs ${remaining:.2f} > ${limit:.2f} ({notes})"
-    return True, f"stop gate passed: full runs ${total:.2f}, stage ${stage:.2f} ({notes})"
-
-
 async def study_case(
     settings: Settings, case: str, repeat: bool, *, until: str | None = None
 ) -> UUID | None:
@@ -252,6 +218,7 @@ async def study_case(
                 paper_id=paper.id,
                 title=f"DoD {case}" + (" (repeat)" if repeat else ""),
                 run_scope=SCOPES.get(case),
+                stop_gate=STOP_GATES[case].as_json() if case in STOP_GATES else None,
                 simulate_probe=PROBES.get(case),
             )
             session.add(study)
@@ -311,15 +278,6 @@ async def study_case(
             if row.status == "AWAITING_APPROVAL" and until == "approval":
                 say("stopped at the plan approval (--until approval)")
                 break
-            if (
-                row.status == "AWAITING_APPROVAL"
-                and settings.compute_gpus
-                and case in ADDED_TARGETS
-            ):
-                ok, why = await _gate(settings, sessions, study.id)
-                say(f"approval gate: {'APPROVE' if ok else 'STOP'}: {why}")
-                if not ok:
-                    break
             if row.status == "AWAITING_APPROVAL":
                 async with sessions() as session:
                     record_audit(
@@ -333,14 +291,21 @@ async def study_case(
                             f"${settings.compute_stage_cap_usd:.2f}; local Docker is free)",
                         },
                     )
-                    await decide_plan(
-                        session,
-                        events,
-                        settings,
-                        owner_id=owner.id,
-                        study_id=study.id,
-                        approve=True,
-                    )
+                    try:
+                        await decide_plan(
+                            session,
+                            events,
+                            settings,
+                            owner_id=owner.id,
+                            study_id=study.id,
+                            approve=True,
+                            actor=OPERATOR,
+                            # Never more than the stage's own cap, whatever the plan asks.
+                            max_budget_usd=settings.compute_stage_cap_usd,
+                        )
+                    except ConflictError as refused:  # the stop gate or the ceiling
+                        say(f"approval refused, stopping: {refused}")
+                        break
                 say("plan approved (pre-approved stage compute budget)")
                 continue
             if row.status in {"FAILED", "BLOCKED", "CANCELLED"}:

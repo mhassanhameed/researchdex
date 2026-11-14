@@ -66,7 +66,7 @@
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.18.0/inference_preview.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.19.0/inference_preview.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "What \"Infer missing details\" would do, before anything runs or is spent.",
@@ -134,5 +134,5 @@
   ],
   "title": "InferencePreviewOut",
   "type": "object",
-  "x-schema-version": "0.18.0"
+  "x-schema-version": "0.19.0"
 }

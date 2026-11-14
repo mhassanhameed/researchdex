@@ -106,7 +106,10 @@ INFERENCE_DECISIONS: Final = (
 
 
 # Stage 6: who put a target or a ledger value there (the owner's additions are checked by code).
-ORIGINS: Final = ("extracted", "user")
+# "operator": added by an agent operating the owner's account (automation), never a person's
+# confirmation (Stage 7, U-S6-5 decision).
+ORIGINS: Final = ("extracted", "user", "operator")
+ADDED_ORIGINS: Final = ("user", "operator")  # added from the paper on the owner's account
 
 
 def one_of(column: str, values: tuple[str, ...]) -> str:
@@ -265,6 +268,9 @@ class Study(Base):
     run_scope: Mapped[str | None] = mapped_column(Text)
     simulate_probe: Mapped[dict[str, Any] | None] = mapped_column()
     execution_complete: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    # Stage 7 (U-S6-17): a declared post-pilot stop gate {full_runs_max_usd, stage_reserve_usd}.
+    # When set, full runs never start before an approval that code refuses if the gate fails.
+    stop_gate: Mapped[dict[str, Any] | None] = mapped_column()
     spent_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
     # use_alter: studies and revisions reference each other.
     current_revision_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -299,6 +305,10 @@ class Revision(Base):
             f"classification IS NULL OR {one_of('classification', CLASSIFICATIONS)}",
             name="classification",
         ),
+        CheckConstraint(
+            f"scoped_classification IS NULL OR {one_of('scoped_classification', CLASSIFICATIONS)}",
+            name="scoped_classification",
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -311,6 +321,11 @@ class Revision(Base):
     status: Mapped[str] = mapped_column(Text, server_default=sql_text("'in_progress'"))
     classification: Mapped[str | None] = mapped_column(Text)
     reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    # Stage 7 (verdict policy 1.3): the class within a scope approved before any result, with the
+    # excluded targets. NULL when no scope applies. `classification` stays the whole-paper class.
+    scoped_classification: Mapped[str | None] = mapped_column(Text)
+    scoped_reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    scope_excluded: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
     # What this revision runs (§15.2). Set by PLANNING and GENERATING.
     spec_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("method_specs.id", ondelete="SET NULL")
@@ -466,6 +481,9 @@ class Target(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Stage 7: who confirmed on the owner's account: NULL for the owner in person, else the
+    # operator's name (a script or agent id). An operator's confirmation is never the user's.
+    confirmed_actor: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
 
 
@@ -537,6 +555,9 @@ class ExperimentPlan(Base):
     est_cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
     approval_state: Mapped[str] = mapped_column(Text, server_default=sql_text("'not_needed'"))
     approval_reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    # Stage 7: the post-pilot stop gate of a Study that declares one: {state: pending|passed,
+    # checked_at, full_runs_usd, stage_usd, reason}. Full runs start only once it is "passed".
+    stop_gate_state: Mapped[dict[str, Any] | None] = mapped_column()
     approved_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )

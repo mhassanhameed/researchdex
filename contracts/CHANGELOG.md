@@ -3,6 +3,15 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.19.0 (2026-11-14)
+
+Additions only, so a minor bump.
+
+- `TargetOut.origin` gains `operator`: a target added from the paper by an agent operating the
+  owner's account (automation), never presented as the owner's (Stage 7, U-S6-5 decision).
+- `TargetOut.confirmed_actor`: the operator that confirmed a target on the owner's account;
+  null when the owner confirmed it in person.
+
 ## 0.18.0 (2026-11-14)
 
 Additions only, so a minor bump.

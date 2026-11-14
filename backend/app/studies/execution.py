@@ -117,6 +117,7 @@ from app.db.models import (
     Study,
     Target,
 )
+from app.studies import stop_gate
 from app.studies.leases import LeaseLostError
 from app.studies.states import StudyStatus, assert_transition
 
@@ -858,6 +859,11 @@ class Execution:
             config = dict(run.config)
             claimed = run.status == RunStatus.QUEUED.value
             segment = run.segment
+            gated = (
+                not claimed
+                and run.purpose != RunPurpose.PILOT.value
+                and run.fidelity in FULL_FIDELITIES
+            )
             checkpoint_key = (run.checkpoint or {}).get("key") if segment else None
         experiment = entry_key.split(":", 1)[0]
         mounts, records = await runtime.datasets(_datasets_of(implementation, experiment))
@@ -884,6 +890,8 @@ class Execution:
             entry_key=entry_key,
             gpu=_entry_of(await self._plan_entries(run.plan_id), entry_key).hardware.gpu,
         )
+        if gated and not await self._stop_gate_open(study_id, token, run_id):
+            return "gate"
         if not claimed:
             bypass = run.cache_key == BYPASS_CACHE  # a one-click re-run
             if not bypass and await self._reuse(study_id, run_id, key):
@@ -1120,6 +1128,36 @@ class Execution:
                 False,
             )
         return True, "", False
+
+    async def _stop_gate_open(self, study_id: UUID, token: UUID, run_id: UUID) -> bool:
+        """Stage 7 (U-S6-17): a full run of a Study that declares a stop gate starts only after a
+        post-pilot approval, which `decide_plan` refuses when the gate fails. The first full run
+        to reach here asks for it, with the gate's evaluation, even when the gate would pass."""
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            if study.stop_gate is None:
+                return True
+            run = await session.get(Run, run_id)
+            plan = (
+                await session.get(ExperimentPlan, run.plan_id, with_for_update=True)
+                if run is not None and run.plan_id
+                else None
+            )
+            if plan is None:
+                return False
+            if stop_gate.gate_passed(plan):
+                return True
+            if (plan.stop_gate_state or {}).get("state") == stop_gate.PENDING and (
+                StudyStatus(study.status) is not StudyStatus.EXECUTING
+            ):
+                return False
+            checked = await stop_gate.check(session, study, plan, self.settings)
+            if checked is None:  # parse_gate raises on a malformed gate, so never "no gate"
+                return True
+            plan.stop_gate_state = checked.state(stop_gate.PENDING)
+            reason = f"post-pilot approval required by the Study's stop gate: {checked.reason}"
+        await self._await_approval(study_id, token, reason)
+        return False
 
     async def _await_approval(self, study_id: UUID, token: UUID, reason: str) -> None:
         async with self.sessions.begin() as session:
@@ -1729,6 +1767,19 @@ async def decide_plan(
     )
     if approve and overrides and started:
         raise ConflictError("overrides can be set only before the plan's runs start")
+    gate_state = row.stop_gate_state or {}
+    passed_gate = None
+    if approve and gate_state.get("state") == stop_gate.PENDING:
+        # Stage 7 (U-S6-17): the stop gate is a hard check. It is re-evaluated here, in code,
+        # before anything changes; a failing gate refuses the approval for every actor.
+        checked = await stop_gate.check(session, study, row, settings)
+        if checked is None or not checked.passed:
+            raise ConflictError(
+                "approval refused by the Study's stop gate: "
+                + (checked.reason if checked else "the gate is no longer declared")
+                + ". The full runs cannot start; deny the plan or start a new Study."
+            )
+        passed_gate = checked
     if approve and started:
         # A gate reached during execution: approving accepts the estimated cost of what is left.
         left = (
@@ -1772,6 +1823,11 @@ async def decide_plan(
             + [{"kind": "choice", **c} for c in plan.implementation_choices]
             + [{"kind": "needed", "path": path} for path in plan.needed_values]
         )
+    if passed_gate is not None:
+        row.stop_gate_state = {
+            **passed_gate.state(stop_gate.PASSED),
+            "approved_by": actor or "owner",
+        }
     row.approval_state = (ApprovalState.APPROVED if approve else ApprovalState.DENIED).value
     row.approved_by, row.decided_at = owner_id, datetime.now(UTC)
     record_audit(

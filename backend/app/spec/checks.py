@@ -515,6 +515,11 @@ def check_user_target(
 
 
 OWNER_ADDED: Final = "Added by the owner from the paper; the quote and value were verified by code."
+# Stage 7 (U-S6-5 decision): an agent operating the owner's account is never the owner.
+OPERATOR_ADDED: Final = (
+    "Added by the operator {actor} (an agent on the owner's account, not a person) from the "
+    "paper; the quote and value were verified by code."
+)
 
 
 def check_user_parameter(
@@ -524,6 +529,7 @@ def check_user_parameter(
     pages: dict[int, PageIndex],
     *,
     paper_id: UUID,
+    operator: str | None = None,
 ) -> tuple[LedgerEntry, list[VerifiedQuote]] | str:
     """A ledger value the owner adds from the paper (Stage 6), checked by the Extractor's own
     parameter checks. Only a value that stays STATED (quote on its page, value in the quote,
@@ -540,7 +546,7 @@ def check_user_parameter(
             inferable=False,
             alternatives=[],
             impact="medium",
-            rationale=OWNER_ADDED,
+            rationale=OPERATOR_ADDED.format(actor=operator) if operator else OWNER_ADDED,
         )
     )
     if entry.label is not ProvenanceLabel.STATED:

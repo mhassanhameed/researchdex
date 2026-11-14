@@ -13,7 +13,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import select
@@ -38,8 +38,8 @@ from app.contracts.parsed import ParsedPaper
 from app.contracts.studies import StudyClassifiedPayload
 from app.core.events import EventStore
 from app.core.logging import get_logger
-from app.db.models import Diagnosis as DiagnosisRow
 from app.db.models import (
+    ADDED_ORIGINS,
     Evidence,
     ExperimentPlan,
     Figure,
@@ -53,6 +53,7 @@ from app.db.models import (
     Study,
     Target,
 )
+from app.db.models import Diagnosis as DiagnosisRow
 from app.db.models import Verdict as VerdictRow
 from app.ingest.verify import find_number
 from app.studies.execution import event, transition
@@ -300,6 +301,12 @@ class Comparison:
         await self.events.publish_committed(events)
 
 
+ADDED_BY: Final = {
+    "user": "the owner",
+    "operator": "the operator (an automation agent on the owner's account, not a person)",
+}
+
+
 def not_run_verdict(target: Any, ctx: Context, not_run: dict[str, str]) -> Verdict | None:
     """A target the plan does not run (the Coder's not_run, e.g. outside the approved scope) and
     that no experiment is linked to is never judged against some other experiment's runs (Stage
@@ -336,14 +343,24 @@ def _judge_all(
                 reason=f"{v.reason} [evidence: {place}]",
                 stats={**v.stats, "location": where},
             )
-        if t.id in facts_in.get("owner_targets", []):
-            owned = facts_in.get("owner_values", [])
+        added_by = facts_in.get("added_targets", {}).get(t.id)
+        if added_by is not None:
+            values = facts_in.get("added_values", {})
+            counts = Counter(values.values())
             v = replace(
                 v,
-                reason=f"{v.reason} [target added by the owner from the paper"
-                + (f"; {len(owned)} ledger values added by the owner" if owned else "")
+                reason=f"{v.reason} [target added by {ADDED_BY[added_by]} from the paper"
+                + "".join(
+                    f"; {n} ledger values added by {ADDED_BY[who]}"
+                    for who, n in sorted(counts.items())
+                )
                 + "]",
-                stats={**v.stats, "owner_values": owned},
+                stats={
+                    **v.stats,
+                    "owner_values": sorted(p for p, who in values.items() if who == "user"),
+                    "operator_values": sorted(p for p, who in values.items() if who == "operator"),
+                    "added_by": added_by,
+                },
             )
         verdicts.append(v)
     blocked: dict[str, str] = {}
@@ -569,9 +586,19 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
         "warnings": [],
         "evidence": evidence_at,
         # Stage 6 (science audit M-6): who chose a target or a ledger value is shown with it.
-        "owner_targets": sorted(str(t.id) for t in rows if t.origin == "user"),
-        "owner_values": sorted(p.path for p in parameters if p.origin == "user"),
+        # Stage 7 (U-S6-5): the owner ("user") and an operator agent ("operator") are told apart.
+        "added_targets": {str(t.id): t.origin for t in rows if t.origin in ADDED_ORIGINS},
+        "added_values": {p.path: p.origin for p in parameters if p.origin in ADDED_ORIGINS},
     }
+    operator_items = [t.description for t in rows if t.origin == "operator"] + [
+        p.path for p in parameters if p.origin == "operator"
+    ]
+    if operator_items:
+        facts["warnings"].append(
+            f"{len(operator_items)} targets or ledger values were added from the paper by the "
+            f"operator (an automation agent on the owner's account), not by the owner: "
+            + ", ".join(sorted(operator_items))[:800]
+        )
     return targets, experiments, facts, failed, unstated, labels
 
 

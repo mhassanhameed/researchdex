@@ -49,7 +49,13 @@ class TargetOut(Contract):
     role: str | None
     evidence_id: UUID
     confirmed_at: datetime | None
-    origin: str = "extracted"  # Stage 6: "user" when the owner added it from the paper
+    # Stage 6: "user" when the owner added it from the paper; Stage 7: "operator" when an
+    # automation agent did so on the owner's account.
+    origin: str = "extracted"
+    confirmed_actor: str | None = Field(
+        default=None,
+        description="The operator that confirmed it on the owner's account; null: the owner.",
+    )
 
 
 class SeriesOut(Contract):

@@ -41,7 +41,16 @@ from app.core.errors import AppError
 from app.core.events import EventStore
 from app.core.llm import LlmGateway, SpendCapExceededError
 from app.core.logging import get_logger
-from app.db.models import Evidence, Paper, Parameter, ParameterSet, Run, Study, Target
+from app.db.models import (
+    ADDED_ORIGINS,
+    Evidence,
+    Paper,
+    Parameter,
+    ParameterSet,
+    Run,
+    Study,
+    Target,
+)
 from app.inference.engine import EngineError, build_engine
 from app.inference.service import Inference
 from app.ingest.figures import digitise_page
@@ -372,7 +381,8 @@ class Pipeline:
                 (
                     await session.scalars(
                         select(Parameter).where(
-                            Parameter.set_id == latest.id, Parameter.origin == "user"
+                            Parameter.set_id == latest.id,
+                            Parameter.origin.in_(ADDED_ORIGINS),
                         )
                     )
                 ).all()
@@ -382,7 +392,7 @@ class Pipeline:
             rows = (
                 await session.scalars(
                     select(Target)
-                    .where(Target.study_id == study_id, Target.origin == "user")
+                    .where(Target.study_id == study_id, Target.origin.in_(ADDED_ORIGINS))
                     .order_by(Target.created_at, Target.id)
                 )
             ).all()
