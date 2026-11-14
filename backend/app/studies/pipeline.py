@@ -361,7 +361,13 @@ class Pipeline:
         stored = await self.artifacts.get_bytes(parsed_key(paper))
         parsed = await asyncio.to_thread(ParsedPaper.model_validate_json, stored)
         checked, _ = await extract(
-            self.gateway, pdf, parsed, paper_id=paper.id, study_id=study_id, max_retries=0
+            self.gateway,
+            pdf,
+            parsed,
+            paper_id=paper.id,
+            study_id=study_id,
+            max_retries=0,
+            scope=await self._scope(study_id),
         )
         return await self._with_owner_additions(study_id, checked)
 
@@ -459,6 +465,12 @@ class Pipeline:
             }
         )
 
+    async def _scope(self, study_id: UUID) -> str | None:
+        """The run scope the owner approved at creation: it focuses extraction (Stage 7)."""
+        async with self.sessions() as session:
+            study = await session.get(Study, study_id)
+        return study.run_scope if study else None
+
     async def _load_context(self, study_id: UUID) -> tuple[Paper, bytes]:
         async with self.sessions() as session:
             study = await session.get(Study, study_id)
@@ -504,6 +516,7 @@ class Pipeline:
             paper_id=paper.id,
             study_id=study_id,
             max_retries=self.max_llm_retries,
+            scope=await self._scope(study_id),
         )
         async with self.sessions.begin() as session:
             study = await self._owned(session, study_id, token)

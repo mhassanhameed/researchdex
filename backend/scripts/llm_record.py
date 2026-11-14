@@ -19,6 +19,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.codegen.scopes import SCOPES
 from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
 from app.contracts.extraction import CheckedExtraction, ProvenanceLabel
 from app.core.config import LlmModeName, Settings, get_settings
@@ -98,7 +99,9 @@ async def _paper_row(sessions: async_sessionmaker[AsyncSession], case: str, pdf:
         return paper.id
 
 
-async def run(case: str, retries: int, settings: Settings, engine: AsyncEngine) -> None:
+async def run(
+    case: str, retries: int, settings: Settings, engine: AsyncEngine, *, no_scope: bool = False
+) -> None:
     log = SpendLog(settings.llm_spend_log)
     before: Decimal = log.cumulative()
     pdf = await load_pdf(case, settings)
@@ -106,7 +109,11 @@ async def run(case: str, retries: int, settings: Settings, engine: AsyncEngine) 
     sessions = create_session_factory(engine)
     gateway = build_gateway(settings, sessions)
     paper_id = await _paper_row(sessions, case, pdf)
-    checked, result = await extract(gateway, pdf, paper, paper_id=paper_id, max_retries=retries)
+    scope = None if no_scope else SCOPES.get(case)  # what the pipeline sends (Stage 7)
+    say(f"approved scope sent: {scope!r}")
+    checked, result = await extract(
+        gateway, pdf, paper, paper_id=paper_id, max_retries=retries, scope=scope
+    )
     say(f"case: {case}, pages: {paper.page_count}, model: {result.model}, reused: {result.reused}")
     say(f"last call usage: {result.usage}")
     summarise(case, checked)
@@ -119,13 +126,16 @@ async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("case")
     parser.add_argument("--retries", type=int, default=0, help="each retry is another paid call")
+    parser.add_argument(
+        "--no-scope", action="store_true", help="the unscoped (pre-Stage 7) request"
+    )
     arguments = parser.parse_args()
     settings = get_settings()
     if settings.llm_mode is not LlmModeName.LIVE or settings.anthropic_api_key is None:
         raise SystemExit("needs LLM_MODE=live and ANTHROPIC_API_KEY")
     engine = create_engine(settings)
     try:
-        await run(arguments.case, arguments.retries, settings, engine)
+        await run(arguments.case, arguments.retries, settings, engine, no_scope=arguments.no_scope)
     finally:
         await engine.dispose()
 

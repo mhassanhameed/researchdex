@@ -54,7 +54,12 @@ async def run(case: str) -> int:
         paper = await parse_pdf_isolated(pdf, ParserLimits(max_pages=settings.pdf_max_pages))
         paper_id = await _paper_row(sessions, case, pdf)
         checked, result = await extract(
-            build_gateway(settings, sessions), pdf, paper, paper_id=paper_id, max_retries=0
+            build_gateway(settings, sessions),
+            pdf,
+            paper,
+            paper_id=paper_id,
+            max_retries=0,
+            scope=SCOPES.get(case),  # as the pipeline asks it (Stage 7)
         )
         if not result.reused:
             raise SystemExit("the extraction was not replayed; refusing to continue")

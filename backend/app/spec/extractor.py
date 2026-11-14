@@ -53,6 +53,31 @@ Extract the Reproducibility Profile, the Method Spec, every parameter needed to 
 experiments (including important ones the paper leaves out) and the reported Targets."""
 
 
+# Stage 7 (recall fix, U-S6-5 decision): a scope the owner approved before any result focuses
+# extraction on what the scoped runs need. Stage 6's CC4 extraction listed five headline targets
+# and missed Table 6's ResNet-20 row and the CIFAR-10 schedule on p. 7, which then had to be added
+# by hand. The scope is the owner's text (not the paper's), so it sits in the instructions; an
+# unscoped Study's request is byte-for-byte what it was, so every earlier recording still replays.
+SCOPE_INSTRUCTIONS: Final = """The owner approved this run scope before any result was produced:
+<approved_scope>
+{scope}
+</approved_scope>
+Extract the paper's headline targets as usual, including those outside the scope. In addition,
+for the experiments inside the scope:
+- report every number the paper gives for them as its own scalar target: one target per table
+  row (or cell) in scope, with a quote copied from that row, and the metric and split it reports;
+- report every setting those experiments need to be re-run, from whichever section states it (a
+  paper often describes the setup of one dataset in its own section, apart from the main
+  method). Name each path so that it says which experiment it belongs to when settings differ
+  between experiments, for example optimization.cifar10.learning_rate."""
+
+
+def instructions_for(scope: str | None) -> str:
+    if not scope:
+        return INSTRUCTIONS
+    return INSTRUCTIONS + "\n\n" + SCOPE_INSTRUCTIONS.format(scope=scope.strip())
+
+
 def paper_text(paper: ParsedPaper) -> str:
     return "\n\n".join(f"=== PAGE {page.number} ===\n{page.text}" for page in paper.pages)
 
@@ -64,11 +89,12 @@ def extraction_request(
     study_id: UUID | None = None,
     paper_id: UUID | None = None,
     feedback: str | None = None,
+    scope: str | None = None,
 ) -> LlmRequest[ExtractionProposal]:
     return LlmRequest(
         purpose="extraction",
         system=SYSTEM,
-        instructions=INSTRUCTIONS,
+        instructions=instructions_for(scope),
         schema=ExtractionProposal,
         pdf=pdf,
         paper_text=paper_text(paper),
@@ -124,6 +150,7 @@ async def extract(
     paper_id: UUID,
     study_id: UUID | None = None,
     max_retries: int = MAX_RETRIES,
+    scope: str | None = None,
 ) -> tuple[CheckedExtraction, LlmResult[ExtractionProposal]]:
     """Call the model, check its answer, and retry with feedback if too many quotes fail."""
     pages = await asyncio.to_thread(_page_indexes, paper)
@@ -131,7 +158,7 @@ async def extract(
     attempt = 0
     while True:
         request = extraction_request(
-            pdf, paper, study_id=study_id, paper_id=paper_id, feedback=feedback
+            pdf, paper, study_id=study_id, paper_id=paper_id, feedback=feedback, scope=scope
         )
         result = await gateway.call(request)
         checked = await asyncio.to_thread(

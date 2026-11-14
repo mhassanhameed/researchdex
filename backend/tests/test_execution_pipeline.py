@@ -677,3 +677,30 @@ async def test_an_approval_over_a_ceiling_is_refused_before_anything_changes(
             select(ExperimentPlan).order_by(ExperimentPlan.created_at.desc())
         )
     assert plan is not None and plan.approval_state == "pending"
+
+
+async def test_a_ceiling_below_the_study_budget_refuses_before_any_run_starts(
+    pipeline: Pipeline, settings: Settings
+) -> None:
+    """Security re-audit N-2 and N-3: the approver's ceiling holds before runs start too, and a
+    ceiling that is not a finite amount never disables it."""
+    from app.core.errors import ConflictError
+
+    study_id, owner = await _study(pipeline, "cc5_fabricated", sha="kd" * 32)
+    async with pipeline.sessions.begin() as session:
+        row = await session.get(Study, study_id)
+        assert row is not None
+        row.budget_usd = Decimal("10.00")
+    await pipeline.advance(study_id)
+    for ceiling, message in (
+        (Decimal("1.00"), "over the ceiling"),
+        (Decimal("Infinity"), "finite"),
+    ):
+        async with pipeline.sessions() as session:
+            with pytest.raises(ConflictError, match=message):
+                await decide_plan(
+                    session, pipeline.events, settings, owner_id=owner, study_id=study_id,
+                    approve=True, actor="test script", max_budget_usd=ceiling,
+                )  # fmt: skip
+    assert (await _get(pipeline, study_id)).status == "AWAITING_APPROVAL"
+    assert not await _runs(pipeline, study_id)

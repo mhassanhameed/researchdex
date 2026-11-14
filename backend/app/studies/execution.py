@@ -1780,6 +1780,24 @@ async def decide_plan(
                 + ". The full runs cannot start; deny the plan or start a new Study."
             )
         passed_gate = checked
+    if max_budget_usd is not None and not (
+        max_budget_usd.is_finite() and max_budget_usd >= 0
+    ):  # security re-audit N-3: Infinity would disable the ceiling
+        raise ConflictError(
+            f"approval refused: the ceiling {max_budget_usd} is not a finite amount"
+        )
+    # Security re-audit N-2: the plan's runs may spend up to the study budget; a ceiling below
+    # it is the approver's limit, so it refuses here too, before anything changes.
+    if (
+        approve
+        and not started
+        and max_budget_usd is not None
+        and Decimal(study.budget_usd) > max_budget_usd
+    ):
+        raise ConflictError(
+            f"approval refused: the study budget ${study.budget_usd:.2f} is over the ceiling "
+            f"${max_budget_usd:.2f}"
+        )
     if approve and started:
         # A gate reached during execution: approving accepts the estimated cost of what is left.
         left = (
@@ -1794,6 +1812,20 @@ async def decide_plan(
         ).all()
         # The same reservation the budget check uses, so an approval always lets the run start.
         remaining = sum((reservation(r, list(row.entries)) for r in left), Decimal(0))
+        # Security re-audit N-4: runs in flight from the Study's other plans (e.g. inference) are
+        # reserved by the budget check too, so the approval counts them.
+        others = (
+            await session.scalars(
+                select(Run).where(
+                    Run.study_id == study.id,
+                    Run.plan_id != row.id,
+                    Run.status.in_([RunStatus.QUEUED.value, RunStatus.RUNNING.value]),
+                )
+            )
+        ).all()
+        for other in others:
+            other_plan = await session.get(ExperimentPlan, other.plan_id) if other.plan_id else None
+            remaining += reservation(other, list(other_plan.entries) if other_plan else [])
         needed = Decimal(study.spent_usd) + remaining
         if max_budget_usd is not None and needed > max_budget_usd:
             # Security round 3: a ceiling refuses before anything is saved.

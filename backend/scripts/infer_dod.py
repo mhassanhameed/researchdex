@@ -24,6 +24,7 @@ from app.contracts.execution import ComputeBackendName
 from app.core.artifacts import S3ArtifactStore
 from app.core.audit import record_audit
 from app.core.config import LlmModeName, Settings, get_settings
+from app.core.errors import ConflictError
 from app.core.events import EventBus, EventStore
 from app.core.llm.gateway import build_gateway
 from app.db.models import InferenceStudy, Revision, Run, Study
@@ -38,6 +39,7 @@ RESULTS_ROOT: Final = Path(__file__).resolve().parents[2] / "eval" / "results"
 # Stage 5 budget for one study's inference, pre-approved by the owner for the scripted run
 # (Modal cap $5 for the stage); the stage cap still applies on top.
 INFERENCE_BUDGET: Final = Decimal("2.50")
+MAX_APPROVALS: Final = 5  # revision plans an inference DoD run may approve without a person
 
 
 async def infer(settings: Settings, case: str, study_id: UUID) -> dict[str, Any]:
@@ -74,6 +76,7 @@ async def infer(settings: Settings, case: str, study_id: UUID) -> dict[str, Any]
         say(f"inference {inference_id} started ({inference.status}, {inference.decision})")
         deadline = time.monotonic() + 6 * 3600
         last = ""
+        approvals = 0
         while time.monotonic() < deadline:
             async with sessions() as session:
                 row = await session.get(Study, study_id)
@@ -84,16 +87,28 @@ async def infer(settings: Settings, case: str, study_id: UUID) -> dict[str, Any]
                 say(f"  {note}")
                 last = note
             if row.status == "AWAITING_APPROVAL":
+                # Security re-audit N-1: a count limit, a ceiling (the stage cap) and the script
+                # recorded as the actor, never "owner".
+                if approvals >= MAX_APPROVALS:
+                    say(f"  stopped: {approvals} approvals given, the limit")
+                    break
                 async with sessions() as session:
-                    await decide_plan(
-                        session,
-                        events,
-                        settings,
-                        owner_id=row.owner_id,
-                        study_id=study_id,
-                        approve=True,
-                    )
-                say("  revision plan approved (pre-approved Stage 5 budget)")
+                    try:
+                        await decide_plan(
+                            session,
+                            events,
+                            settings,
+                            owner_id=row.owner_id,
+                            study_id=study_id,
+                            approve=True,
+                            actor="infer_dod script (operator: operator-script)",
+                            max_budget_usd=settings.compute_stage_cap_usd,
+                        )
+                    except ConflictError as refused:
+                        say(f"  approval refused, stopping: {refused}")
+                        break
+                approvals += 1
+                say("  revision plan approved (pre-approved stage budget)")
                 continue
             if row.status in {"CLASSIFIED", "BLOCKED", "FAILED", "CANCELLED"} and (
                 inf.status == "decided"

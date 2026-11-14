@@ -77,15 +77,19 @@ test: ## All backend tests with coverage; fails if services are down (run `make 
 test-unit: ## Only the fast tests that need no Postgres/Redis
 	$(UV) run pytest -m "not integration"
 
-llm-record: ## SPENDS MONEY. Record one extraction, capped by LLM_SPEND_CAP_USD: make llm-record case=cc1_mlp
-	LLM_MODE=live $(UV) run python -m scripts.llm_record $(case)
+# Stage 7 caps (your decision): Anthropic $1.50 this stage and $4.50 over all stages; Modal $10.
+LLM_CAPS := LLM_STAGE=stage-7 LLM_STAGE_CAP_USD=1.50 LLM_SPEND_CAP_USD=4.50
+MODAL_CAPS := COMPUTE_STAGE=stage-7 COMPUTE_STAGE_CAP_USD=10.00
 
-coder-record: ## SPENDS MONEY. Record one Coder conversation (stage cap $1.50): make coder-record case=cc1_mlp
-	LLM_MODE=live $(UV) run python -m scripts.coder_record $(case)
+llm-record: ## SPENDS MONEY. Record one extraction (Stage 7 cap $1.50, all stages $4.50): make llm-record case=cc1_mlp
+	$(LLM_CAPS) LLM_MODE=live $(UV) run python -m scripts.llm_record $(case)
 
-modal-dod: ## SPENDS MODAL CREDIT (stage cap $5.00). DoD run: make modal-dod case=cc1_mlp|cc2_sir|cc3_adam|gpu_smoke|parser [args=--repeat]
+coder-record: ## SPENDS MONEY. Record one Coder conversation (Stage 7 cap $1.50): make coder-record case=cc1_mlp
+	$(LLM_CAPS) LLM_MODE=live $(UV) run python -m scripts.coder_record $(case)
+
+modal-dod: ## SPENDS MODAL CREDIT (Stage 7 cap $10.00). DoD run: make modal-dod case=cc1_mlp|cc2_sir|cc3_adam|cc4_resnet|gpu_smoke|parser [args=--repeat]
 	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
-	COMPUTE_BACKEND=modal LLM_MODE=replay $(UV) run python -m scripts.modal_dod $(case) $(args)
+	$(MODAL_CAPS) COMPUTE_BACKEND=modal LLM_MODE=replay $(UV) run python -m scripts.modal_dod $(case) $(args)
 
 compare-dod: ## Stage 4 DoD on local Docker (free): make compare-dod case=cc1_mlp|cc5_fabricated|cc2_sir|cc3_adam
 	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
