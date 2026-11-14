@@ -56,3 +56,4 @@ frontend/*.tsbuildinfo
 library/cache/
 .dod-logs/
 .package-dod/
+.playwright-mcp/
