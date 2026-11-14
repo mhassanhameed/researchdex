@@ -124,6 +124,8 @@ async def revise(
                     ),
                     default_source=p.default_source,
                     supersedes_id=p.id,
+                    # Review R8: a value inference replaced is no longer the owner's addition.
+                    origin="extracted" if inferred else p.origin,
                 )
             )
         revision = Revision(

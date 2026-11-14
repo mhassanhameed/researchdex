@@ -1,0 +1,124 @@
+{
+ "attempt": 3,
+ "study_id": "0c158470-26f5-4d2c-8616-ffe4b4b601fa",
+ "classification": "INCONCLUSIVE",
+ "reasons": [
+  "INCONCLUSIVE because no primary target fails but some are undetermined or not run",
+  "[equivalent_approximate] ResNet-20 classification error on the CIFAR-10 test set (Table 6): d = -0.6, 90% CI [-1.011, -0.1885] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (3 seeds, resnet20_cifar10) [evidence: p. 7] [target added by the owner from the paper; 5 ledger values added by the owner]",
+  "not run: T1: outside the approved scope",
+  "not run: T2: outside the approved scope",
+  "not run: T3: outside the approved scope",
+  "not run: T4: outside the approved scope",
+  "not run: T6: outside the approved scope"
+ ],
+ "study_spent_usd": "1.427032",
+ "study_budget_usd": "2.041887",
+ "pilot_note": [
+  null
+ ],
+ "note": "pilots reused from attempt 2 (cache, before the GPU-in-cache-key fix: the T4 pilot reused the L4 run); approval basis recorded in the audit log; series identical to attempt 2 for all three seeds",
+ "runs": [
+  {
+   "entry": "resnet20_cifar10:L1:pilot:L4",
+   "seed": 0,
+   "status": "DONE",
+   "gpu": "L4",
+   "wall_s": 660.0,
+   "cost_usd": "0.000000",
+   "segments": 0,
+   "reused_from": "17e84ce4-4899-42b0-9284-bd5d493b24f6",
+   "final": {
+    "loss|train": 0.2369768129825592,
+    "test_error|test": 12.96
+   }
+  },
+  {
+   "entry": "resnet20_cifar10:L1:pilot:T4",
+   "seed": 0,
+   "status": "DONE",
+   "gpu": "L4",
+   "wall_s": 660.0,
+   "cost_usd": "0.000000",
+   "segments": 0,
+   "reused_from": "17e84ce4-4899-42b0-9284-bd5d493b24f6",
+   "final": {
+    "loss|train": 0.2369768129825592,
+    "test_error|test": 12.96
+   }
+  },
+  {
+   "entry": "resnet20_cifar10:L3:reproduce",
+   "seed": 0,
+   "status": "DONE",
+   "gpu": "L4",
+   "wall_s": 1231.1031851768494,
+   "cost_usd": "0.465084",
+   "segments": 0,
+   "reused_from": null,
+   "final": {
+    "loss|train": 0.02455702004256599,
+    "test_error|test": 8.26
+   }
+  },
+  {
+   "entry": "resnet20_cifar10:L3:reproduce",
+   "seed": 1,
+   "status": "DONE",
+   "gpu": "L4",
+   "wall_s": 1016.7049984931946,
+   "cost_usd": "0.384089",
+   "segments": 0,
+   "reused_from": null,
+   "final": {
+    "loss|train": 0.025910932056201198,
+    "test_error|test": 8.32
+   }
+  },
+  {
+   "entry": "resnet20_cifar10:L3:reproduce",
+   "seed": 2,
+   "status": "DONE",
+   "gpu": "L4",
+   "wall_s": 1524.6313593387604,
+   "cost_usd": "0.575972",
+   "segments": 0,
+   "reused_from": null,
+   "final": {
+    "loss|train": 0.024482790122596958,
+    "test_error|test": 7.87
+   }
+  }
+ ],
+ "verdicts": [
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run (the Coder's reason): T2: outside the approved scope [evidence: p. 7, Table 5]"
+  },
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run (the Coder's reason): T4: outside the approved scope [evidence: p. 7]"
+  },
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run (the Coder's reason): T1: outside the approved scope [evidence: p. 5]"
+  },
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run (the Coder's reason): T3: outside the approved scope [evidence: p. 8, Table 6]"
+  },
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run (the Coder's reason): T6: outside the approved scope [evidence: p. 7]"
+  },
+  {
+   "outcome": "equivalent_approximate",
+   "primary": true,
+   "reason": "ResNet-20 classification error on the CIFAR-10 test set (Table 6): d = -0.6, 90% CI [-1.011, -0.1885] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (3 seeds, resnet20_cifar10) [evidence: p. 7] [target added by the owner from the paper; 5 ledger values added by the owner]"
+  }
+ ]
+}

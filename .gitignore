@@ -55,3 +55,4 @@ frontend/*.tsbuildinfo
 # arXiv PDFs fetched to create recordings; not ours to redistribute
 library/cache/
 .dod-logs/
+.package-dod/

@@ -1,4 +1,5 @@
 # GPU base image (Modal only): torch from PyPI (CUDA wheels), numpy, pydantic.
 numpy
 torch
+torchvision  # Stage 6: CIFAR-10 and ResNet papers; pinned with torch
 pydantic>=2.9,<3

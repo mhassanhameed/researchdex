@@ -36,13 +36,20 @@ from app.contracts.inference import (
 )
 from app.contracts.stream import EventPage
 from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut
-from app.contracts.understanding import ConfirmTargetsRequest, StudyUnderstanding
+from app.contracts.understanding import (
+    AddParameterRequest,
+    AddTargetRequest,
+    ConfirmTargetsRequest,
+    ParameterOut,
+    StudyUnderstanding,
+    TargetOut,
+)
 from app.core.errors import AppError, PayloadTooLargeError
 from app.core.events import EventStore, get_event_store
 from app.db.models import Study
 from app.inference import views as inference_views
 from app.ingest.service import PdfSource
-from app.studies import execution, execution_views, reports, service, understanding
+from app.studies import execution, execution_views, package, reports, service, understanding
 
 router = APIRouter(prefix="/studies", tags=["studies"])
 
@@ -213,6 +220,58 @@ async def confirm_study_targets(
         session, events, owner_id=principal.user_id, study_id=study_id, target_ids=body.target_ids
     )
     return _out(study)
+
+
+@router.post("/{study_id}/targets", response_model=TargetOut, status_code=status.HTTP_201_CREATED)
+async def add_study_target(
+    study_id: UUID,
+    body: AddTargetRequest,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    artifacts: Store,
+) -> TargetOut:
+    row = await understanding.add_target(
+        session, artifacts, owner_id=principal.user_id, study_id=study_id, request=body
+    )
+    return understanding.target_out(row)
+
+
+@router.post(
+    "/{study_id}/parameters", response_model=ParameterOut, status_code=status.HTTP_201_CREATED
+)
+async def add_study_parameter(
+    study_id: UUID,
+    body: AddParameterRequest,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    artifacts: Store,
+) -> ParameterOut:
+    row = await understanding.add_parameter(
+        session, artifacts, owner_id=principal.user_id, study_id=study_id, request=body
+    )
+    return understanding.parameter_out(row)
+
+
+@router.get(
+    "/{study_id}/package",
+    response_class=Response,
+    responses={200: {"content": {"application/gzip": {}}}},
+)
+async def download_package(
+    study_id: UUID, principal: CurrentUser, session: DbSession, artifacts: Store
+) -> Response:
+    """The current revision's Reproduction Package (F25): re-runs its full runs anywhere."""
+    name, data = await package.build_package(
+        session, artifacts, owner_id=principal.user_id, study_id=study_id
+    )
+    return Response(
+        content=data,
+        media_type="application/gzip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/{study_id}/execution", response_model=ExecutionOut)

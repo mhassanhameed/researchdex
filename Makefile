@@ -95,6 +95,19 @@ infer-dod: ## SPENDS MODAL CREDIT (Stage 5 cap $5.00). Inference DoD: make infer
 	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
 	COMPUTE_BACKEND=$(or $(backend),modal) COMPUTE_STAGE=stage-5 COMPUTE_STAGE_CAP_USD=5.00 LLM_MODE=replay $(UV) run python -m scripts.infer_dod $(case) $(args)
 
+preempt-dod: ## Stage 6 DoD: forced preemption resumes identically. backend=docker (free) | modal (SPENDS, a few cents) [gpu=T4]
+	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
+	COMPUTE_BACKEND=$(or $(backend),docker) COMPUTE_STAGE=stage-6 COMPUTE_STAGE_CAP_USD=10.00 LLM_MODE=replay $(UV) run python -m scripts.preempt_dod --backend $(or $(backend),docker) --gpu $(or $(gpu),T4) --out ../eval/results/stage6/preempt_$(or $(backend),docker).json
+
+package-dod: ## Stage 6 DoD: a Study's Reproduction Package re-runs in a clean container (free). make package-dod study=<id> [only=<run id>]
+	rm -rf .package-dod && mkdir -p .package-dod eval/results/stage6
+	$(UV) run python -m scripts.package_dod $(study) $(CURDIR)/.package-dod/package.tar.gz
+	cd .package-dod && tar -xzf package.tar.gz && rm package.tar.gz && cd researchdex-* && \
+		env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=$(CURDIR)/.package-dod ONLY=$(only) \
+		sh run.sh > ../run.log 2>&1; status=$$?; \
+		tail -n 25 $(CURDIR)/.package-dod/run.log | tee $(CURDIR)/eval/results/stage6/package_dod.txt; \
+		exit $$status
+
 synthpapers: ## Run the SynthPaper experiments and write eval/synthpapers/out (changes recordings' keys)
 	$(UV) run --group eval python ../eval/synthpapers/generate.py
 

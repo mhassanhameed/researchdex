@@ -37,6 +37,8 @@ from docker.types import LogConfig, Ulimit
 from requests.exceptions import RequestException
 
 from app.compute.backend import (
+    CHECKPOINT_MAX_BYTES,
+    RESTORE_PATH,
     RUN_CONFIG_NAME,
     CollectResult,
     ExitInfo,
@@ -44,6 +46,7 @@ from app.compute.backend import (
     RunSpec,
     SandboxState,
     SubmitResult,
+    checkpoint_file,
 )
 from app.compute.collector import CollectLimits, collect_tar
 from app.contracts.execution import ComputeBackendName
@@ -89,9 +92,10 @@ def harness_command(spec: RunSpec | None = None) -> list[str]:
     if spec is not None and spec.command is not None:
         program = " ".join(shlex.quote(part) for part in spec.command)
         return ["/bin/sh", "-c", f"{environment} {program} > {OUTPUT_PATH} 2> {ERROR_PATH}"]
+    restore = f" --restore {RESTORE_PATH}" if spec is not None and spec.restore else ""
     run = (
         f"{environment} python -I -m rdx_harness.run --bundle {BUNDLE_PATH} "
-        f"--config {CONFIG_PATH} --work /work --data /data > {OUTPUT_PATH} 2>&1"
+        f"--config {CONFIG_PATH} --work /work --data /data{restore} > {OUTPUT_PATH} 2>&1"
     )
     return ["/bin/sh", "-c", run]
 
@@ -126,7 +130,7 @@ def container_options(spec: RunSpec, limits: DockerLimits, code_volume: str) -> 
             Ulimit(name="nofile", soft=1024, hard=1024),
         ],
         "log_config": LogConfig(type="none"),
-        "labels": {LABEL: spec.run_id},
+        "labels": {LABEL: spec.key},
         "detach": True,
         "auto_remove": False,
         "privileged": False,
@@ -134,8 +138,8 @@ def container_options(spec: RunSpec, limits: DockerLimits, code_volume: str) -> 
     }
 
 
-def bundle_tar(bundle_dir: Path, run_config: bytes) -> bytes:
-    """bundle/ and config/run.json, owned by root and read-only to everyone else."""
+def bundle_tar(bundle_dir: Path, run_config: bytes, restore: bytes | None = None) -> bytes:
+    """bundle/, config/run.json and (resuming) restore/checkpoint.pkl, read-only to the run."""
     buffer = io.BytesIO()
     total = 0
     with tarfile.open(fileobj=buffer, mode="w") as archive:
@@ -161,6 +165,13 @@ def bundle_tar(bundle_dir: Path, run_config: bytes) -> bytes:
         info = tarfile.TarInfo(f"config/{RUN_CONFIG_NAME}")
         info.size, info.mode = len(run_config), 0o444
         archive.addfile(info, io.BytesIO(run_config))
+        if restore is not None:
+            folder_info = tarfile.TarInfo("restore")
+            folder_info.type, folder_info.mode = tarfile.DIRTYPE, 0o555
+            archive.addfile(folder_info)
+            info = tarfile.TarInfo("restore/checkpoint.pkl")
+            info.size, info.mode = len(restore), 0o444
+            archive.addfile(info, io.BytesIO(restore))
     return buffer.getvalue()
 
 
@@ -230,12 +241,13 @@ class LocalDockerBackend:
         recorded (a crash after create): nothing has observed it, so it is removed and the run
         starts clean. The harness can never run twice in one container.
         """
-        name = f"rdx-run-{spec.run_id}"
-        code_volume = f"rdx-code-{spec.run_id}"
+        name = f"rdx-run-{spec.key}"
+        code_volume = f"rdx-code-{spec.key}"
         with contextlib.suppress(NotFound):
             self._client.containers.get(name).remove(force=True)
-        self._client.volumes.create(code_volume, labels={LABEL: spec.run_id})
-        self._fill_volume(code_volume, spec.image, bundle_tar(spec.bundle_dir, spec.run_config))
+        self._client.volumes.create(code_volume, labels={LABEL: spec.key})
+        payload = bundle_tar(spec.bundle_dir, spec.run_config, spec.restore)
+        self._fill_volume(code_volume, spec.image, payload)
         options = container_options(spec, self._limits, code_volume)
         options["name"] = name
         container = self._client.containers.run(**options)
@@ -391,6 +403,24 @@ class LocalDockerBackend:
 
     async def collect(self, ref: str) -> CollectResult:
         return await asyncio.to_thread(self._collect, ref)
+
+    def _read_checkpoint(self, ref: str, n: int) -> bytes | None:
+        container = self._container(ref.split(":", 1)[0])
+        if container is None or not container.attrs.get("State", {}).get("Running"):
+            return None
+        path = checkpoint_file(int(n))  # an int we format: no shell text from the run
+        script = (
+            f"[ -f {path} ] && [ ! -L {path} ] && [ ! -p {path} ] && "
+            f"/usr/bin/timeout {READ_TIMEOUT_S * 6} /usr/bin/head -c {CHECKPOINT_MAX_BYTES + 1} "
+            f"{path}"
+        )
+        data = self._exec_read(container, script)
+        if not data or len(data) > CHECKPOINT_MAX_BYTES:
+            return None
+        return data
+
+    async def read_checkpoint(self, ref: str, n: int) -> bytes | None:
+        return await asyncio.to_thread(self._read_checkpoint, ref, n)
 
     def _cancel(self, ref: str) -> None:
         container = self._container(ref.split(":", 1)[0])

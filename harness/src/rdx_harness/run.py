@@ -10,7 +10,9 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import random
+import shutil
 import sys
 import time
 import traceback
@@ -21,7 +23,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 
 from rdx_harness import __version__
-from rdx_harness.context import RunContext
+from rdx_harness.context import CHECKPOINT_DIR, RESTORE_NAME, RunContext
 from rdx_harness.protocol import Fidelity
 from rdx_harness.telemetry import Emitter
 
@@ -74,8 +76,23 @@ class _Renaming(Emitter):
         self._inner.emit(kind, **fields)
 
 
+def deterministic() -> None:
+    """Deterministic kernels where torch offers them (Stage 6: a resumed run must give the same
+    metrics). Must run before CUDA initialises; non-deterministic ops warn instead of failing."""
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    try:
+        import torch
+
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+        torch.use_deterministic_algorithms(True, warn_only=True)
+    except ImportError:
+        pass
+
+
 def seed_everything(seed: int) -> list[str]:
     """Seed Python, NumPy and torch when they are installed. Returns what was seeded."""
+    deterministic()
     seeded = ["python"]
     random.seed(seed)
     try:
@@ -124,6 +141,8 @@ def main(argv: list[str] | None = None, emitter: Emitter | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--work", type=Path, default=Path("/work"))
     parser.add_argument("--data", type=Path, default=Path("/data"))
+    # A checkpoint of this run's earlier segment, placed read-only by the control plane.
+    parser.add_argument("--restore", type=Path, default=None)
     args = parser.parse_args(argv)
     out = emitter or Emitter()
     started = time.monotonic()
@@ -160,6 +179,10 @@ def main(argv: list[str] | None = None, emitter: Emitter | None = None) -> int:
         return _run_batch(cls, run_config, args, out, started)
 
     seeded = seed_everything(run_config.seed)
+    if args.restore is not None and args.restore.is_file():
+        target = args.work / CHECKPOINT_DIR
+        target.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(args.restore, target / RESTORE_NAME)
     ctx = RunContext(
         seed=run_config.seed,
         fidelity=run_config.fidelity,

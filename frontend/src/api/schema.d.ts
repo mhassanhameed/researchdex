@@ -260,6 +260,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Package
+         * @description The current revision's Reproduction Package (F25): re-runs its full runs anywhere.
+         */
+        get: operations["download_package_api_v1_studies__study_id__package_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/parameters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Study Parameter */
+        post: operations["add_study_parameter_api_v1_studies__study_id__parameters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/{study_id}/pdf": {
         parameters: {
             query?: never;
@@ -400,6 +437,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Study Target */
+        post: operations["add_study_target_api_v1_studies__study_id__targets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/{study_id}/targets/confirm": {
         parameters: {
             query?: never;
@@ -472,6 +526,53 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddParameterRequest
+         * @description A ledger value the owner adds from the paper (Stage 6). Accepted only as STATED: code
+         *     checks the quote on its page and the value in the quote, as for the Extractor's values.
+         */
+        AddParameterRequest: {
+            /** Page */
+            page: number;
+            /** Path */
+            path: string;
+            /** Quote */
+            quote: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * AddTargetRequest
+         * @description A scalar result the owner adds from the paper (Stage 6). Code checks it exactly as it
+         *     checks the Extractor's targets: the quote must be on the page and contain the value.
+         */
+        AddTargetRequest: {
+            /** Description */
+            description: string;
+            /** Metric */
+            metric: string;
+            /** Page */
+            page: number;
+            /**
+             * Primary
+             * @default true
+             */
+            primary: boolean;
+            /** Quote */
+            quote: string;
+            /**
+             * Split
+             * @default test
+             */
+            split: string;
+            /**
+             * Uncertainty
+             * @default
+             */
+            uncertainty: string;
+            /** Value */
+            value: string;
+        };
         /**
          * AgentName
          * @description Who emitted the event. `system` covers non-agent infrastructure.
@@ -667,7 +768,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.14.0
+             * @default 0.18.0
              */
             schema_version: string;
             /** Seq */
@@ -703,7 +804,7 @@ export interface components {
          * @description Every event type, from Appendix A of the brief plus `run_failed`.
          * @enum {string}
          */
-        EventType: "paper_uploaded" | "ingest_progress" | "evidence_added" | "spec_drafted" | "spec_edited" | "agent_started" | "agent_message" | "agent_finished" | "code_generated" | "shadow_generated" | "layer_started" | "layer_passed" | "layer_failed" | "implementations_disagree" | "repair_round" | "fidelity_report_ready" | "claim_extracted" | "experiment_started" | "claim_verdict" | "run_started" | "run_progress" | "trace_data" | "run_finished" | "run_failed" | "chat_token" | "chat_citation" | "cost_update" | "study.transitioned" | "spec.extracted" | "ledger.updated" | "plan.created" | "run.started" | "run.metric" | "run.finished" | "plan.approval_requested" | "plan.decided" | "implementation.generated" | "implementation.repair_round" | "verdict.computed" | "diagnosis.hypothesis" | "inference.round" | "inference.decided" | "revision.created" | "study.classified";
+        EventType: "paper_uploaded" | "ingest_progress" | "evidence_added" | "spec_drafted" | "spec_edited" | "agent_started" | "agent_message" | "agent_finished" | "code_generated" | "shadow_generated" | "layer_started" | "layer_passed" | "layer_failed" | "implementations_disagree" | "repair_round" | "fidelity_report_ready" | "claim_extracted" | "experiment_started" | "claim_verdict" | "run_started" | "run_progress" | "trace_data" | "run_finished" | "run_failed" | "chat_token" | "chat_citation" | "cost_update" | "study.transitioned" | "spec.extracted" | "ledger.updated" | "plan.created" | "run.started" | "run.metric" | "run.finished" | "run.resumed" | "plan.approval_requested" | "plan.decided" | "implementation.generated" | "implementation.repair_round" | "verdict.computed" | "diagnosis.hypothesis" | "inference.round" | "inference.decided" | "revision.created" | "study.classified";
         /** EvidenceOut */
         EvidenceOut: {
             /** Bbox */
@@ -960,7 +1061,7 @@ export interface components {
          * InferenceDecision
          * @enum {string}
          */
-        InferenceDecision: "accepted" | "rejected" | "not_possible" | "misspecified";
+        InferenceDecision: "accepted" | "rejected" | "not_possible" | "misspecified" | "engine_failed";
         /**
          * InferencePreviewOut
          * @description What "Infer missing details" would do, before anything runs or is spent.
@@ -1204,12 +1305,15 @@ export interface components {
             hardware: components["schemas"]["Hardware"];
             /** Key */
             key: string;
+            manifest: components["schemas"]["ReductionManifest"] | null;
             /** Needs Approval */
             needs_approval: string[];
             /** Params */
             params: {
                 [key: string]: unknown;
             };
+            /** Pilot Note */
+            pilot_note: string | null;
             purpose: components["schemas"]["RunPurpose"];
             /** Seeds */
             seeds: number[];
@@ -1291,6 +1395,38 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "error";
+        };
+        /**
+         * Reduction
+         * @description One value an L2 run changes from the paper, and why (blueprint §9.3).
+         */
+        Reduction: {
+            /** Factor */
+            factor: number;
+            /** Paper Value */
+            paper_value: unknown;
+            /** Path */
+            path: string;
+            /** Run Value */
+            run_value: unknown;
+            /** Why */
+            why: string;
+        };
+        /**
+         * ReductionManifest
+         * @description What an L2 run reduces. Its absolute values are projections, never verdicts.
+         */
+        ReductionManifest: {
+            /**
+             * Comparable To Paper
+             * @default false
+             * @constant
+             */
+            comparable_to_paper: false;
+            /** Reason */
+            reason: string;
+            /** Reductions */
+            reductions: components["schemas"]["Reduction"][];
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -1776,6 +1912,11 @@ export interface components {
             observed: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+            /**
+             * Origin
+             * @default extracted
+             */
+            origin: string;
             /** Primary */
             primary: boolean;
             /** Role */
@@ -2411,6 +2552,72 @@ export interface operations {
             };
         };
     };
+    download_package_api_v1_studies__study_id__package_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gzip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_study_parameter_api_v1_studies__study_id__parameters_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddParameterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParameterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_study_pdf_api_v1_studies__study_id__pdf_get: {
         parameters: {
             query?: never;
@@ -2682,6 +2889,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_study_target_api_v1_studies__study_id__targets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddTargetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetOut"];
                 };
             };
             /** @description Validation Error */

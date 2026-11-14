@@ -1,5 +1,5 @@
 {
-  "$id": "https://researchdex.dev/contracts/0.14.0/inference_start_request.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.18.0/inference_start_request.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -47,5 +47,5 @@
   ],
   "title": "InferenceStartRequest",
   "type": "object",
-  "x-schema-version": "0.14.0"
+  "x-schema-version": "0.18.0"
 }

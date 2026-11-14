@@ -15,12 +15,24 @@ from typing import Any, Protocol
 from app.contracts.execution import ComputeBackendName, Hardware
 
 # Must match harness/pyproject.toml (a test checks it); part of every run's cache key.
-HARNESS_VERSION = "0.1.0"
+HARNESS_VERSION = "0.2.0"
 BUNDLE_SUBDIR = "bundle"
 SANDBOX_CODE = f"/rdx/{BUNDLE_SUBDIR}"
 SANDBOX_DATA = "/data"
 SANDBOX_WORK = "/work"
 RUN_CONFIG_NAME = "run.json"
+RESTORE_PATH = "/rdx/restore/checkpoint.pkl"
+SANDBOX_CHECKPOINTS = f"{SANDBOX_WORK}/checkpoints"
+CHECKPOINT_MAX_BYTES = 256 * 2**20  # larger checkpoints are not copied out (the run cannot resume)
+
+
+def checkpoint_file(n: int) -> str:
+    """Where harness >= 0.2.0 writes checkpoint n (must match rdx_harness.context)."""
+    return f"{SANDBOX_CHECKPOINTS}/ckpt-{n:06d}.pkl"
+
+
+def sandbox_key(run_id: str, segment: int) -> str:
+    return run_id if segment == 0 else f"{run_id}-s{segment}"
 
 
 @dataclass(frozen=True)
@@ -45,6 +57,16 @@ class RunSpec:
     # stderr is kept apart so stdout carries only the result.
     command: tuple[str, ...] | None = None
     # Extra files placed next to the bundle under /rdx/bundle (for example, the PDF to parse).
+    # Stage 6: the segment number (0 for the first sandbox of a run) and, when resuming, the
+    # bytes of this run's own last checkpoint, placed read-only at RESTORE_PATH. Trusted code
+    # never unpickles them; only a sandbox of the same run reads them.
+    segment: int = 0
+    restore: bytes | None = None
+
+    @property
+    def key(self) -> str:
+        """The sandbox name key: one sandbox per (run, segment), each idempotent on its own."""
+        return sandbox_key(self.run_id, self.segment)
 
 
 class SandboxState(StrEnum):
@@ -108,7 +130,12 @@ class ComputeBackend(Protocol):
     async def cancel(self, ref: str) -> None: ...
 
     async def cancel_run(self, run_id: str) -> None:
-        """Stop and remove whatever sandbox exists for this run id (idempotent)."""
+        """Stop and remove whatever sandbox exists for this run key (idempotent)."""
+        ...
+
+    async def read_checkpoint(self, ref: str, n: int) -> bytes | None:
+        """Checkpoint n of a running (or just exited) sandbox, or None if it is missing, not a
+        regular file, or larger than CHECKPOINT_MAX_BYTES. The bytes are hostile data."""
         ...
 
     async def cleanup(self, ref: str) -> None: ...

@@ -17,7 +17,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
-SCHEMA_VERSION: Final[str] = "0.14.0"
+SCHEMA_VERSION: Final[str] = "0.18.0"
 
 
 class Contract(BaseModel):

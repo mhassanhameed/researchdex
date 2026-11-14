@@ -49,6 +49,18 @@ Pre-registered criteria are in `docs/EVALUATION_PLAN.md` v1.2 item 11. Scoring i
 
 ## Negative results and what they mean
 
+> **Stage 6 Slice 0 addendum (13 Nov 2026). The results below are unchanged; two
+> interpretations are corrected.** See `stage-6-slice0-investigation.md`.
+> - **CC5-structural.** In a local reproduction, the posterior at the paper's curves was 99.8%
+>   inside the prior box. **Most likely** the sampler gave up on SBC held-out simulations at the
+>   edge of the box. The failing call was not recorded on Modal. That sampler limit was a bug, now
+>   fixed. Engine crashes are now the decision `engine_failed`.
+> - **CC2.** Digitiser bias is ruled out: the digitised points match the exact solution to 0.014
+>   individuals. The **main suspected** cause is a narrow, low-centred posterior: the NPE varies a
+>   lot across training seeds at this budget. Solver tolerance **contributes**: at the true values,
+>   only 45% of points are within 1.645σ with the default tolerance. Neither was tested directly
+>   as the cause of the 71%.
+
 - **CC2 was flagged misspecified although its model is exactly right.**
   - 29% of the digitised points fall outside a band built from 20 near-identical trajectories plus the small digitisation σ.
   - **Hypothesis, not a finding (one case):** the check is too strict for deterministic simulators, because it cannot tell digitiser bias from model error at that width.

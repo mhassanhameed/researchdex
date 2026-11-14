@@ -77,5 +77,6 @@ export const EXECUTION_EVENTS = new Set<string>([
   "plan.decided",
   "run.started",
   "run.finished",
+  "run.resumed",
   "ledger.updated",
 ]);

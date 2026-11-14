@@ -116,6 +116,22 @@ class ArtifactRecord(_Telemetry):
 class CheckpointRecord(_Telemetry):
     kind: Literal["checkpoint"]
     bytes: int = Field(ge=0)
+    n: int | None = Field(default=None, ge=1, le=10**6)  # harness >= 0.2.0: ckpt-<n>.pkl
+
+
+class RestoredRecord(_Telemetry):
+    """The run resumed from checkpoint n (a new segment)."""
+
+    kind: Literal["restored"]
+    n: int = Field(ge=1, le=10**6)
+
+
+class ProgressRecord(_Telemetry):
+    """done of total units (epochs, iterations). Timed by the control plane's own clock."""
+
+    kind: Literal["progress"]
+    done: int = Field(ge=0, le=10**9)
+    total: int = Field(gt=0, le=10**9)
 
 
 class EndRecord(_Telemetry):
@@ -139,6 +155,8 @@ TelemetryRecord = Annotated[
     | HealthRecord
     | ArtifactRecord
     | CheckpointRecord
+    | RestoredRecord
+    | ProgressRecord
     | EndRecord
     | ErrorRecord,
     Field(discriminator="kind"),
@@ -150,6 +168,24 @@ class Hardware(Contract):
     cpu: float = Field(gt=0, le=64)
     memory_mb: int = Field(gt=0, le=262_144)
     gpu: str | None = None
+
+
+class Reduction(Contract):
+    """One value an L2 run changes from the paper, and why (blueprint §9.3)."""
+
+    path: str
+    paper_value: Any
+    run_value: Any
+    factor: float = Field(gt=0, le=1)
+    why: str = Field(max_length=300)
+
+
+class ReductionManifest(Contract):
+    """What an L2 run reduces. Its absolute values are projections, never verdicts."""
+
+    reductions: list[Reduction] = Field(min_length=1)
+    reason: str = Field(max_length=500)
+    comparable_to_paper: Literal[False] = False
 
 
 class PlanEntry(Contract):
@@ -168,6 +204,10 @@ class PlanEntry(Contract):
     target_ids: list[UUID] = Field(default_factory=list)
     config_diff: list[ConfigDiff] = Field(default_factory=list)
     needs_approval: list[str] = Field(default_factory=list)
+    # Stage 6: how the L1 pilots measured this entry's cost (written by code after the pilots).
+    pilot_note: str | None = Field(default=None, max_length=1000)
+    # Stage 6: an L2 entry's declared reductions (None for every other fidelity).
+    manifest: ReductionManifest | None = None
 
 
 class ConfigDiff(Contract):
@@ -245,6 +285,18 @@ class RunFinishedPayload(Contract):
     cost_basis: CostBasis
     reused_from_run_id: UUID | None = None
     ended_at: datetime | None = None
+
+
+class RunResumedPayload(Contract):
+    """A segment of a long run ended (preempted, or its sandbox's time limit) and the run is
+    queued again from checkpoint n. The segment's cost is charged now."""
+
+    run_id: UUID
+    segment: int = Field(ge=1)  # the segment that starts next
+    reason: Literal["preempted", "time_limit"]
+    checkpoint: int = Field(ge=1)
+    wall_s: float | None = None
+    cost_usd: Decimal
 
 
 class TelemetryLine(Contract):

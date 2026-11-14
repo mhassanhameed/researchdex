@@ -1,0 +1,18 @@
+{
+ "identical": true,
+ "points_uninterrupted": 5125,
+ "points_resumed": 5125,
+ "dropped_after_checkpoint": 584,
+ "restored": true,
+ "first_differences": [],
+ "final_epoch_loss": [
+  2.302629295969382
+ ],
+ "backend": "modal",
+ "hardware": {
+  "cpu": 4.0,
+  "memory_mb": 16384,
+  "gpu": "T4"
+ },
+ "modal_stage_total_usd": "0.189006"
+}

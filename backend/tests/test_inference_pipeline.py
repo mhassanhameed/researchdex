@@ -186,7 +186,7 @@ async def test_cc1_inference_freezes_roles_and_never_observes_a_validation_targe
     assert simulations and all(r.config.get("batch") and not r.comparable for r in simulations)
     assert all(r.backend == "fake" and r.hardware for r in simulations if r.status == "DONE")
     assert {p.entries[0]["key"].split(":")[1] for p in plans} >= {"screening"}
-    if row.decision in {"rejected", "misspecified", "not_possible"}:
+    if row.decision in {"rejected", "misspecified", "not_possible", "engine_failed"}:
         assert final.status == "CLASSIFIED"
         async with pipeline.sessions() as session:
             revisions = (
@@ -306,7 +306,8 @@ async def test_an_engine_crash_returns_the_study_to_where_it_was(
     final = await _drive_inference(pipeline, study_id)
     row = await _decided(pipeline, inference.id)
     assert final.status == "CLASSIFIED"
-    assert row.decision == "not_possible" and "RuntimeError" in (row.decision_reason or "")
+    # Stage 6 Slice 0: a crash is a visible engine failure, never "not possible".
+    assert row.decision == "engine_failed" and "RuntimeError" in (row.decision_reason or "")
     async with pipeline.sessions() as session:
         active = (
             await session.scalars(
@@ -455,7 +456,7 @@ async def test_engine_spend_reaches_the_study_ledger_even_when_the_engine_fails(
     inference = await _start(pipeline, study_id, owner)
     await _drive_inference(pipeline, study_id)
     row = await _decided(pipeline, inference.id)
-    assert row.decision == "not_possible" and "took too long" in (row.decision_reason or "")
+    assert row.decision == "engine_failed" and "took too long" in (row.decision_reason or "")
     async with pipeline.sessions() as session:
         ledger = (
             await session.scalars(

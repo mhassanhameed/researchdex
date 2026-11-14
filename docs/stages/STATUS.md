@@ -1,74 +1,43 @@
-# Status after the Stage 5 run (13 Nov 2026)
-
-You approved the Stage 5 plan (D1–D10) and asked me to run slices 1+ without review stops, finish with
-`/verify`, the three audits, the report, the PR and the merge once CI is green, then stop. Stage 6
-is **not started**.
+# Status (14 Nov 2026)
 
 ## Where things stand
 
-| | State |
+| Stage | State |
 |---|---|
-| **Stage 5** | **PR #8** from `stage/5-inference`, to be merged by squash once CI is green. If it is still open when you read this, CI failed and the last section says why. Audits: reviewer APPROVE (round 3), security PASS (round 2), science PASS (round 2). Report: `docs/stages/stage-5-report.md`. |
-| **Next** | Stage 6 (scale and depth). Not started, as instructed. |
+| **Stage 5** | Merged (PR #8). The report has a Stage 6 addendum: two interpretations are corrected, and every result is unchanged. |
+| **Stage 6** | Done on `stage/6-scale-depth`; the PR follows. Report: `docs/stages/stage-6-report.md`. Provisional decisions: `stage-6-plan.md`, "PROVISIONAL, review" (U-S6-1 to U-S6-17). **Stage 7 is not started.** |
 
-## Spend (hard limits respected)
+## Stage 6 DoD
 
-| | Stage 5 | All stages | Limit |
-|---|---|---|---|
-| Anthropic | $0.2167 | **$1.3245** | Stage $1.00; all stages $4.50 |
-| Modal (estimated from rates) | **$3.2291** | $3.4305 | $5.00 per stage |
-
-Modal is the total of the JSONL spend log (`backend/tests/recordings/modal_spend.jsonl`): every
-sandbox, including the engine runs and the first CC1 run that was cut off overnight. No
-sandbox was left open; I checked the log and listed live sandboxes on Modal.
-
-## DoD results (pre-registered criteria, EVALUATION_PLAN v1.2 item 11)
-
-| Case | Result |
+| Item | Result |
 |---|---|
-| Toy analytic posterior | **Met** (6 tests) |
-| CC1: hidden lr in the 90% interval, and validation improves | **Met** (third run): lr 8.18e-5, 90% [7.84e-5, 8.53e-5] (truth 8e-5). Accepted. Revision 2 has lr INFERRED and is INCONCLUSIVE (Revision 1 was FAILED) |
-| CC2: β and γ recovered | **Met on recovery** (β 0.290, γ 0.122, both inside the 90% intervals, log error < 0.1). **But** the decision was "misspecified": a false alarm on a correct model |
-| CC5: misspecified, never "reproduced" | **Partly met.** CC5-fabricated: misspecified and stays PARTIAL. CC5-structural: **not met**, because the engine failed, so the run ended "not possible" |
-| CC3: loop runs, honest result | **Met**: "not possible: no calibration evidence", nothing spent |
+| CC4 classified | **INCONCLUSIVE, not Strong.** ResNet-20 test error is 8.15% against 8.75%: equivalent (approximate). The out-of-scope primary targets are undetermined |
+| Forced preemption resumes identically | Met. Modal T4: 5,125 of 5,125 points. Also, CC4's three-segment seed equals its one-segment re-run bitwise |
+| Repository mode on one official repo | Met. pygcn: Cora is Undetermined, as pre-registered ("differs from the paper") |
+| Package re-runs in a clean container | Met. CC1: 810 of 810 points identical |
 
 ## Read these first
 
-1. **Integrity:** v1.3 was written before any inference result. v1.4, v1.5 and v1.6 came after
-   results and disclose them. A `git diff` shows that no prior, threshold, budget or acceptance rule
-   changed after a result. The re-runs were caused by bugs:
-   - Modal output truncation, which lost about a third of the simulations;
-   - an invalid INFERRED label from an ad-hoc categorical rule.
+1. **What the CC4 result rests on: owner additions I made as the owner (U-S6-5).** These are one
+   target and five STATED values from p. 7, each with a quote that code verified. The batch-norm
+   deviation (one GPU instead of two) is **not** recorded in the ledger.
+2. **CC4 took 3 attempts** ($4.57 on Modal in total). Attempt 3 re-ran the experiment after the
+   audits. **I approved its in-flight full runs on attempt 2's measured pilots** (U-S6-17). That
+   run exposed a cache bug (the GPU was not in the cache key), now fixed.
+3. **CC7 took 4 runs.** Run 1 was not in repository mode, because of my bug. Three comparison bugs
+   were fixed along the way; one of them had judged out-of-scope targets against other runs.
+4. **EVALUATION_PLAN v2 failed its targets**, so v1 stays. The plan's "Corrections" entry lists
+   the deviations: a dropped target, σ, timing.
+5. **Anthropic spend:** I went past my own $0.90 stop, still under your $1.00 cap, for the CC7
+   Coder (U-S6-11).
 
-   The CC1 third run broke v1.5's "re-run once"; v1.6 says so. Every attempt is reported.
-2. **CC1 attempt 2's Revision 2** recorded the init scheme as INFERRED from a uniform posterior. It
-   stays in the dev database as documented history and is reported as invalid.
-3. **Negative results:**
-   - false misspecification on CC2 (and possibly CC5-fabricated);
-   - the engine failure on CC5-structural;
-   - SBC failures in the first attempt.
-4. **`sbc` was not used.** It is not installable wheels-only, so NPE is in-house in `infer/`
-   (U-S5-1). Please review the "PROVISIONAL" list in `stage-5-plan.md`.
+## Spend
 
-## Things I did that you may want to check
-
-- **Local tool permissions (security audit M4):** your Slice-0 permissions allow `modal *`,
-  `uv run modal *`, `uv run alembic downgrade *`, `gh *`, `git merge *`, `git rebase *` and
-  `docker compose down*` without asking. The auditor recommends moving the money-spending and
-  data-destroying ones back to "ask". I did not change it.
-- **The first CC1 Modal run was cut off overnight.** I closed it as `failed`, with an audit log
-  entry, and re-ran it.
-- **Migration 0010 was edited on the branch** (it is not on main) to add a partial unique index. The
-  dev database got the same index by hand, because a downgrade would have dropped live DoD records.
-- **Local Docker now runs at most 2 experiment containers** per plan.
-- **The local e2e test "watch the study finish live" is flaky under load.** It times out waiting 5 s
-  for a heading on Chromium only. It passed on WebKit and in other runs; CI decides.
+| | Stage 6 | All stages | Limit |
+|---|---|---|---|
+| Anthropic | $0.8469 | $2.1714 | Stage $1.00; all stages $4.50 |
+| Modal | $4.76 (+ 3 probes of about $0.001 each) | | Stage $10 |
 
 ## Human checks
 
-`docs/HUMAN_CHECKS.md`, section Stage 5:
-- follow CC1 from Revision 1 to Revision 2 in the UI;
-- confirm the validation targets were not used by inference;
-- check the phone layout;
-- compare the Modal dashboard with the spend log;
-- decide on `settings.json`.
+`docs/HUMAN_CHECKS.md`, section "Stage 6", and the open Stage 5 checks.

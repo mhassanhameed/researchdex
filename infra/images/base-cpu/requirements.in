@@ -5,4 +5,5 @@ scipy
 scikit-learn
 pandas
 torch
+torchvision  # Stage 6: CIFAR-10 and ResNet papers (datasets, transforms); pinned with torch
 pydantic>=2.9,<3

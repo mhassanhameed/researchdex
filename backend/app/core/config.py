@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     compute_study_budget_usd: Decimal = Field(default=Decimal("2.00"), ge=0)
     compute_approval_usd: Decimal = Field(default=Decimal("0.50"), ge=0)
     compute_approval_gpu_min: float = Field(default=30.0, ge=0)
+    # Stage 6: GPU types a C2+ plan pilots (L1) before its full runs; the full runs then use the
+    # one whose pilot measured the lowest cost per run. Empty: no GPU (CPU sandboxes only).
+    compute_gpus: list[str] = Field(default_factory=lambda: ["L4", "T4"], max_length=4)
     # Hard cap on recorded compute spend for this stage (compute_ledger), checked before submit.
     compute_stage: str = "stage-3"
     compute_stage_cap_usd: Decimal = Field(default=Decimal("5.00"), ge=0)

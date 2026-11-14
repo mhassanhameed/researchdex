@@ -32,7 +32,11 @@ from app.spec.extractor import extract
 ROOT: Final = Path(__file__).resolve().parents[2]
 SYNTH: Final = ROOT / "eval" / "synthpapers" / "out"
 CACHE: Final = ROOT / "library" / "cache"  # git-ignored: arXiv PDFs are not committed
-ARXIV_CASES: Final = {"cc3_adam": "1412.6980"}
+ARXIV_CASES: Final = {
+    "cc3_adam": "1412.6980",
+    "cc4_resnet": "1512.03385",
+    "cc7_gcn": "1609.02907",  # repository mode (EVALUATION_PLAN v1.8)
+}
 
 
 def say(text: str) -> None:

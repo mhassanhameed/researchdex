@@ -25,6 +25,10 @@ class ArtifactStore(Protocol):
 
     async def exists(self, key: str) -> bool: ...
 
+    async def delete(self, key: str) -> None:
+        """Remove one object; a missing key is not an error (Stage 6: checkpoint blobs)."""
+        ...
+
 
 def _is_missing(exc: ClientError) -> bool:
     return exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NoSuchBucket"}
@@ -105,6 +109,13 @@ class S3ArtifactStore:
         except _S3_ERRORS as exc:
             raise UpstreamError("artifact store unavailable") from exc
 
+    async def delete(self, key: str) -> None:
+        try:
+            async with self._client() as s3:
+                await s3.delete_object(Bucket=self._bucket, Key=key)
+        except _S3_ERRORS as exc:
+            raise UpstreamError("artifact store unavailable") from exc
+
 
 class InMemoryArtifactStore:
     """For tests. `put_count` shows whether de-duplication skipped a write."""
@@ -124,3 +135,6 @@ class InMemoryArtifactStore:
 
     async def exists(self, key: str) -> bool:
         return key in self.objects
+
+    async def delete(self, key: str) -> None:
+        self.objects.pop(key, None)

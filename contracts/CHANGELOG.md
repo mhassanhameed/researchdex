@@ -3,6 +3,41 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.18.0 (2026-11-14)
+
+Additions only, so a minor bump.
+
+- `Reduction`, `ReductionManifest` and `PlanEntry.manifest`: an L2 entry's declared reductions
+  (each value REDUCED, with its factor and why); `comparable_to_paper` is always false.
+
+## 0.17.0 (2026-11-14)
+
+Additions only, so a minor bump.
+
+- `AddTargetRequest` and `TargetOut.origin` (`extracted` | `user`): the owner can add a scalar
+  target from the paper before confirmation; code checks its quote and value exactly as it
+  checks the Extractor's targets (`POST /studies/{id}/targets`).
+- `AddParameterRequest`: the owner can add (or correct with evidence) one ledger value from the
+  paper; accepted only as STATED after the Extractor's parameter checks; a new ledger set
+  supersedes the previous one (`POST /studies/{id}/parameters`).
+
+## 0.16.0 (2026-11-13)
+
+Additions only, so a minor bump (Stage 6, segmented runs and measured pilots).
+
+- Telemetry: `ProgressRecord` (`progress`: done of total units), `RestoredRecord` (`restored`: the
+  run resumed from checkpoint n), and `CheckpointRecord.n` (harness 0.2.0 numbers its checkpoints).
+- Event `run.resumed` with `RunResumedPayload` (a segment ended and the run goes on from a
+  checkpoint; the segment's cost is charged).
+- `PlanEntry.pilot_note`: how the L1 pilots measured the entry's cost and chose its hardware.
+
+## 0.15.0 (2026-11-13)
+
+Additions only, so a minor bump.
+
+- `InferenceDecision.ENGINE_FAILED` (`engine_failed`): the engine or the inference step crashed.
+  Stage 5 folded these into `not_possible`; they are now a visible engine error of their own.
+
 ## 0.14.0 (2026-11-12)
 
 Additions only, so a minor bump.

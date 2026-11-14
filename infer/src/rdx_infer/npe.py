@@ -22,6 +22,12 @@ from torch import nn
 
 COMPONENTS = 5
 EMBED = 32
+MAX_DRAWS = 2_000_000  # rejection-sampling cap per observation (in-box share >= n / 2e6)
+BATCH_MAX = 65_536
+
+
+class SamplingError(RuntimeError):
+    """q(theta | x) has (almost) no mass inside the prior box for this x."""
 
 
 @dataclass(frozen=True)
@@ -147,9 +153,14 @@ class Posterior:
         return torch.as_tensor((x - self.x_mean) / self.x_std, dtype=torch.float32)
 
     def sample(
-        self, x: np.ndarray, n: int, rng: np.random.Generator, *, max_tries: int = 50
+        self, x: np.ndarray, n: int, rng: np.random.Generator, *, max_draws: int = MAX_DRAWS
     ) -> tuple[np.ndarray, float]:
-        """n samples inside the prior box for one observation x (C, G); and the leaked share."""
+        """n samples inside the prior box for one observation x (C, G); and the leaked share.
+
+        Exact rejection sampling of q truncated to the box. Draws grow until n are inside or
+        `max_draws` were drawn: a posterior at the edge of the box (a held-out simulation whose
+        theta is near a bound) may leak most of its mass and still be sampled, only slower.
+        """
         problem = self.problem
         lows, highs = problem.lows_highs()
         kept: list[np.ndarray] = []
@@ -157,8 +168,8 @@ class Posterior:
         generator = torch.Generator().manual_seed(int(rng.integers(2**31)))
         with torch.no_grad():
             h = self.net.features(self._x(x[None]))
-            for _ in range(max_tries):
-                batch = max(n, 256)
+            batch = max(n, 256)
+            while drawn < max_draws:
                 theta = np.zeros((batch, len(problem.params)))
                 cat_t = None
                 if problem.categorical is not None and self.net.cat_head is not None:
@@ -181,11 +192,18 @@ class Posterior:
                 drawn += batch
                 accepted += int(inside.sum())
                 kept.append(theta[inside])
-                if sum(len(k) for k in kept) >= n:
+                have = sum(len(k) for k in kept)
+                if have >= n:
                     break
+                # Size the next batch for what is still missing at the share seen so far.
+                share = max(accepted / drawn, 1.0 / drawn)
+                batch = int(min(BATCH_MAX, max(batch, (n - have) / share * 1.2)))
         samples = np.vstack(kept)[:n] if kept else np.zeros((0, len(problem.params)))
         if len(samples) < n:
-            raise RuntimeError("the posterior puts almost no mass inside the prior box")
+            raise SamplingError(
+                f"the posterior puts almost no mass inside the prior box ({accepted} of "
+                f"{drawn} draws inside, {n} needed)"
+            )
         return samples, 1.0 - accepted / max(drawn, 1)
 
     def log_prob(self, theta: np.ndarray, x: np.ndarray) -> np.ndarray:

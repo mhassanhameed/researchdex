@@ -1,0 +1,13 @@
+sklearn_digits: bundled with a package in the image, nothing to fetch
+sha256:dfea465aadb162ae596cc8df160fe425ebfcfd0520218b9e674fbc2fc6518b0b
+12e75279-dcc5-4f8c-b4a9-ab12d0398bd3: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+18d23586-2a4b-4718-9bb1-cbaf4c648c5b: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+1908ef86-194c-4ba4-8b90-0147e2036b25: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+1a7872d1-2816-46f5-8777-7ed5890bc7aa: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+23123939-15bc-47dc-8f36-7c6c67fc1aa4: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+2ec72214-2a98-479c-b13a-c37f306bee9b: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+37a1c7fd-9dfe-4744-99b9-63414d3382e1: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+3be1b798-1406-439b-8b08-51fd5b78ff6c: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+7b6e409b-54d2-451e-895a-dbf8e4f1c0ab: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+cd5ebf15-7a20-4809-9cd1-cc08171b2c2f: 81 points, 0 missing, worst relative difference 0 -> IDENTICAL
+10 runs checked, 0 different

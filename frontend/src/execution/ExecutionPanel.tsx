@@ -162,6 +162,41 @@ function PlanView({ studyId, plan, status }: { studyId: string; plan: Plan; stat
           </tbody>
         </table>
       </div>
+      {plan.entries
+        .filter((entry) => entry.manifest)
+        .map((entry) => (
+          <div
+            key={`${entry.key}-manifest`}
+            className="grid gap-1 text-sm"
+            data-testid="l2-manifest"
+          >
+            <h4 className="font-semibold">
+              L2 reduced run: <span className="font-mono">{entry.experiment}</span> (projected,
+              never a verdict)
+            </h4>
+            <p>{entry.manifest?.reason}</p>
+            <ul className="grid gap-1">
+              {entry.manifest?.reductions.map((r) => (
+                <li key={r.path}>
+                  <span className="font-mono">{r.path}</span>: {String(r.paper_value)} →{" "}
+                  {String(r.run_value)} (REDUCED; {r.why})
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      {plan.entries.some((entry) => entry.pilot_note) ? (
+        <ul className="grid gap-1 text-sm" data-testid="pilot-notes">
+          {plan.entries
+            .filter((entry) => entry.pilot_note)
+            .map((entry) => (
+              <li key={`${entry.key}-pilot`}>
+                <span className="font-mono">{entry.experiment}</span> ({entry.fidelity}):{" "}
+                {entry.pilot_note}
+              </li>
+            ))}
+        </ul>
+      ) : null}
       {plan.not_run.length ? (
         <div className="grid gap-1">
           <h4 className="text-sm font-semibold">Not run in this plan</h4>

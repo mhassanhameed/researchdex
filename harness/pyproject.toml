@@ -1,6 +1,6 @@
 [project]
 name = "rdx-harness"
-version = "0.1.0"
+version = "0.2.0"
 description = "The ResearchDex Harness Contract (blueprint 3.4), installed in every experiment image."
 requires-python = ">=3.12,<3.13"
 dependencies = ["pydantic>=2.9,<3.0"]

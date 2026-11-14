@@ -32,6 +32,9 @@ class InferenceDecision(StrEnum):
     REJECTED = "rejected"
     NOT_POSSIBLE = "not_possible"
     MISSPECIFIED = "misspecified"
+    # The engine or the step crashed (Stage 6): shown as an engine error, never folded into
+    # "not possible", which means the evidence or the budget does not allow an inference.
+    ENGINE_FAILED = "engine_failed"
 
 
 class Identifiability(StrEnum):

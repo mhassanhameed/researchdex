@@ -64,6 +64,22 @@ def test_percent_hints_and_splits_are_read_from_the_metric_text() -> None:
     assert core == {"accuracy"} and split == "test" and percent
 
 
+@pytest.mark.parametrize("metric", ["accuracy %", "accuracy percent", "accuracy (%)"])
+def test_a_percent_unit_is_never_part_of_what_a_metric_measures(metric: str) -> None:
+    """Stage 6 (CC7, Kipf & Welling Table 2): "accuracy %" never matched a logged accuracy."""
+    core, _, percent = describe(metric, "Planetoid test")
+    assert core == {"accuracy"} and percent
+    choice = choose_metric(_target("scalar", "GCN on Cora", metric, "test"), [("accuracy", "test")])
+    assert choice.name == "accuracy"
+
+
+def test_a_split_text_of_several_words_names_its_split() -> None:
+    """Stage 6 (CC7): "Planetoid test" is the test split, so validation accuracy is not a match."""
+    target = _target("scalar", "GCN accuracy on Cora", "accuracy %", "Planetoid test")
+    choice = choose_metric(target, [("accuracy", "val"), ("accuracy", "test")])
+    assert (choice.name, choice.split) == ("accuracy", "test")
+
+
 def test_the_text_beats_a_wrong_coder_link() -> None:
     # Seen in the CC5 recording: the Coder linked the 8-unit scalar to the 6-unit experiment too.
     target = TargetData(

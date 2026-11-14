@@ -605,3 +605,75 @@ async def test_a_waiting_tick_reconciles_a_queued_run_without_a_second_submit(
     assert run.sandbox_ref == backend.by_run[str(run.id)].ref
     assert len(backend.submitted) == submits  # attached to the same sandbox, none started
     assert (await _get(pipeline, study_id)).budget_usd == budget
+
+
+async def test_one_approval_at_the_budget_gate_lets_the_runs_start(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Security round 2 R2-M1: the approval reserves what the budget check demands (each run's
+    worst case in one sandbox), so approving once never leaves the Study looping at the gate."""
+    study_id, owner = await _study(pipeline, "cc5_fabricated", sha="kk" * 32)
+    async with pipeline.sessions.begin() as session:
+        row = await session.get(Study, study_id)
+        assert row is not None
+        row.budget_usd = Decimal("0.00")  # every billed run needs an approval
+    await pipeline.advance(study_id)
+    _billing(pipeline, backend)
+    await _approve(pipeline, settings, study_id, owner)  # the plan
+    approvals = 0
+    for _ in range(200):
+        study = await _get(pipeline, study_id)
+        if study.status == "AWAITING_APPROVAL":
+            approvals += 1
+            assert approvals <= 1, "the Study asked again after an approval: the gate loops"
+            await _approve(pipeline, settings, study_id, owner)
+            continue
+        if study.status not in {"EXECUTING", "COMPARING", "DIAGNOSING"}:
+            break
+        await pipeline.advance(study_id)
+    study = await _get(pipeline, study_id)
+    assert approvals == 1 and study.execution_complete
+    async with pipeline.sessions() as session:
+        audit = (
+            await session.scalars(select(AuditLog).where(AuditLog.action == "plan.approved"))
+        ).all()
+    assert audit[-1].data["actor"] == "owner"
+
+
+async def test_an_approval_over_a_ceiling_is_refused_before_anything_changes(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Security round 3: a script's budget ceiling refuses, it never just stops afterwards."""
+    study_id, owner = await _study(pipeline, "cc5_fabricated", sha="kc" * 32)
+    async with pipeline.sessions.begin() as session:
+        row = await session.get(Study, study_id)
+        assert row is not None
+        row.budget_usd = Decimal("0.00")
+    await pipeline.advance(study_id)
+    _billing(pipeline, backend)
+    await _approve(pipeline, settings, study_id, owner)
+    for _ in range(20):
+        if (await _get(pipeline, study_id)).status == "AWAITING_APPROVAL":
+            break
+        await pipeline.advance(study_id)
+    before = await _get(pipeline, study_id)
+    assert before.status == "AWAITING_APPROVAL"
+    async with pipeline.sessions() as session:
+        with pytest.raises(Exception, match="over the ceiling"):
+            await decide_plan(
+                session,
+                pipeline.events,
+                settings,
+                owner_id=owner,
+                study_id=study_id,
+                approve=True,
+                actor="test script",
+                max_budget_usd=Decimal("0.00"),
+            )
+    after = await _get(pipeline, study_id)
+    assert after.status == "AWAITING_APPROVAL" and after.budget_usd == before.budget_usd
+    async with pipeline.sessions() as session:
+        plan = await session.scalar(
+            select(ExperimentPlan).order_by(ExperimentPlan.created_at.desc())
+        )
+    assert plan is not None and plan.approval_state == "pending"

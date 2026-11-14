@@ -54,6 +54,7 @@ const TARGET = {
   role: null,
   evidence_id: "e1",
   confirmed_at: null,
+  origin: "extracted",
 };
 
 const UNDERSTANDING: Understanding = {

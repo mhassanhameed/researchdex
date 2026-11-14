@@ -237,7 +237,7 @@ class Inference:
                 study_id,
                 token,
                 inference_id,
-                InferenceDecision.NOT_POSSIBLE,
+                InferenceDecision.ENGINE_FAILED,
                 f"the inference engine failed: {error.message}",
             )
             return
@@ -249,7 +249,7 @@ class Inference:
                 study_id,
                 token,
                 inference_id,
-                InferenceDecision.NOT_POSSIBLE,
+                InferenceDecision.ENGINE_FAILED,
                 f"the inference stopped on an error ({type(error).__name__}: {str(error)[:200]})",
             )
             return

@@ -1,0 +1,134 @@
+{
+ "study_id": "414996df-f4e9-4f31-b969-11b80081944d",
+ "classification": "INCONCLUSIVE",
+ "reasons": [
+  "INCONCLUSIVE because no primary target fails but some are undetermined or not run",
+  "[equivalent_approximate] ResNet-20 classification error on the CIFAR-10 test set (Table 6): d = -0.6, 90% CI [-1.011, -0.1885] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (3 seeds, resnet20_cifar10) [evidence: p. 7]",
+  "not run: T1: outside the approved scope",
+  "not run: T2: outside the approved scope",
+  "not run: T3: outside the approved scope",
+  "not run: T4: outside the approved scope",
+  "not run: T6: outside the approved scope"
+ ],
+ "study_spent_usd": "2.536184",
+ "study_budget_usd": "2.000000",
+ "pilot_note": [
+  "chosen from L1 pilots: L4: measured 5.8 s per unit over 72 of 164 units, plus 16 s start-up, about 16 min, $0.37 per run; T4: measured 15.9 s per unit over 37 of 164 units, plus 9 s start-up, about 44 min, $0.83 per run"
+ ],
+ "runs": [
+  {
+   "entry": "resnet20_cifar10:L1:pilot:L4",
+   "seed": 0,
+   "status": "DONE",
+   "gpu": "L4",
+   "wall_s": 660.0,
+   "cost_usd": "0.249334",
+   "segments": [],
+   "final": {
+    "loss|train": 0.2369768129825592,
+    "test_error|test": 12.96
+   }
+  },
+  {
+   "entry": "resnet20_cifar10:L1:pilot:T4",
+   "seed": 0,
+   "status": "DONE",
+   "gpu": "T4",
+   "wall_s": 619.3480291366577,
+   "cost_usd": "0.197848",
+   "segments": [],
+   "final": {
+    "loss|train": 0.28243522057533266,
+    "test_error|test": 15.11
+   }
+  },
+  {
+   "entry": "resnet20_cifar10:L3:reproduce",
+   "seed": 0,
+   "status": "DONE",
+   "gpu": "L4",
+   "wall_s": 982.2509722709656,
+   "cost_usd": "0.371073",
+   "segments": [],
+   "final": {
+    "loss|train": 0.02455702004256599,
+    "test_error|test": 8.26
+   }
+  },
+  {
+   "entry": "resnet20_cifar10:L3:reproduce",
+   "seed": 1,
+   "status": "DONE",
+   "gpu": "L4",
+   "wall_s": 3031.6449239254,
+   "cost_usd": "1.145290",
+   "segments": [
+    {
+     "ended": "time_limit",
+     "wall_s": 1511.0,
+     "segment": 0,
+     "cost_usd": "0.570823",
+     "checkpoint": 160,
+     "sandbox_ref": "sb-UaeAYuds8DEbDRCyATd5CI"
+    },
+    {
+     "ended": "time_limit",
+     "wall_s": 1452.7635760307312,
+     "segment": 1,
+     "cost_usd": "0.548822",
+     "checkpoint": 160,
+     "sandbox_ref": "sb-Qj68vpN9pLf99UwKhr9Ich"
+    }
+   ],
+   "final": {
+    "loss|train": 0.025910932056201198,
+    "test_error|test": 8.32
+   }
+  },
+  {
+   "entry": "resnet20_cifar10:L3:reproduce",
+   "seed": 2,
+   "status": "DONE",
+   "gpu": "L4",
+   "wall_s": 1511.0,
+   "cost_usd": "0.570823",
+   "segments": [],
+   "final": {
+    "loss|train": 0.024482790122596958,
+    "test_error|test": 7.87
+   }
+  }
+ ],
+ "verdicts": [
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run: T4: outside the approved scope [evidence: p. 7]"
+  },
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run: T1: outside the approved scope [evidence: p. 5]"
+  },
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run: T3: outside the approved scope [evidence: p. 8, Table 6]"
+  },
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run: T6: outside the approved scope [evidence: p. 7]"
+  },
+  {
+   "outcome": "undetermined",
+   "primary": true,
+   "reason": "not run: T2: outside the approved scope [evidence: p. 7, Table 5]"
+  },
+  {
+   "outcome": "equivalent_approximate",
+   "primary": true,
+   "reason": "ResNet-20 classification error on the CIFAR-10 test set (Table 6): d = -0.6, 90% CI [-1.011, -0.1885] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (3 seeds, resnet20_cifar10) [evidence: p. 7]"
+  }
+ ]
+}

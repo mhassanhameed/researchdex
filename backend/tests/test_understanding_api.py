@@ -21,7 +21,7 @@ from app.core.config import LlmModeName
 from app.core.events import EventStore
 from app.core.llm import LlmGateway
 from app.core.llm.recordings import RecordingStore, SpendLog
-from app.db.models import AuditLog, Study, Target
+from app.db.models import AuditLog, ParameterSet, Study, Target
 from app.studies.pipeline import Pipeline, due_real_studies
 from tests.test_studies import _sign_up, _upload
 
@@ -238,3 +238,141 @@ async def test_a_stranger_cannot_confirm(
     token = await _sign_up(integration_client, sessions, "mallory@example.org")
     response = await _confirm(integration_client, study_id, {CSRF_HEADER: token}, [str(uuid4())])
     assert response.status_code == 404
+
+
+# ---------------------------------------------------------------- Stage 6: add a target
+async def _add(
+    client: httpx.AsyncClient, study_id: str, csrf: dict[str, str], **fields: Any
+) -> httpx.Response:
+    body = {
+        "description": "32-unit network final test accuracy",
+        "metric": "test accuracy",
+        "value": "66.94",
+        "page": 2,
+        "quote": "the network with 32 units reaches 66.94 percent",
+        **fields,
+    }
+    return await client.post(f"/api/v1/studies/{study_id}/targets", headers=csrf, json=body)
+
+
+async def test_an_owner_adds_a_target_whose_quote_and_value_code_verifies(
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    study_id: str,
+    sessions: Sessions,
+    pipeline: Pipeline,
+) -> None:
+    response = await _add(integration_client, study_id, csrf)
+    assert response.status_code == 201, response.text
+    added = response.json()
+    assert added["origin"] == "user" and added["observed"] == {"value": 66.94}
+    body = await _understanding(integration_client, study_id)
+    assert added["id"] in {t["id"] for t in body["targets"]}
+    evidence = {e["id"]: e for e in body["evidence"]}
+    assert evidence[added["evidence_id"]]["verified"] is True
+    async with sessions() as session:
+        audit = await session.scalar(
+            select(AuditLog).where(AuditLog.action == "study.target_added")
+        )
+    assert audit is not None and audit.data["value"] == "66.94"
+    # The Coder sees it next to the Extractor's targets, with its verified evidence.
+    checked = await pipeline._checked(UUID(study_id))
+    assert checked.targets[-1].description == "32-unit network final test accuracy"
+    assert UUID(added["evidence_id"]) in {q.id for q in checked.evidence}
+
+
+async def test_a_target_whose_quote_or_value_is_not_on_the_page_is_refused(
+    integration_client: httpx.AsyncClient, csrf: dict[str, str], study_id: str, sessions: Sessions
+) -> None:
+    wrong_value = await _add(integration_client, study_id, csrf, value="99.9")
+    invented = await _add(
+        integration_client, study_id, csrf, quote="the network with 32 units reaches 99.90 percent"
+    )
+    wrong_page = await _add(integration_client, study_id, csrf, page=1)
+    for response in (wrong_value, invented, wrong_page):
+        assert response.status_code == 422 or response.status_code == 400, response.text
+        assert "not added" in response.text
+    async with sessions() as session:
+        users = (await session.scalars(select(Target).where(Target.origin == "user"))).all()
+    assert users == []
+
+
+async def test_targets_cannot_be_added_after_confirmation_or_by_a_stranger(
+    integration_client: httpx.AsyncClient, csrf: dict[str, str], study_id: str
+) -> None:
+    body = await _understanding(integration_client, study_id)
+    await _confirm(integration_client, study_id, csrf, [body["targets"][0]["id"]])
+    late = await _add(integration_client, study_id, csrf)
+    assert late.status_code == 409
+    assert (await _add(integration_client, study_id, {})).status_code == 403
+
+
+# ---------------------------------------------------------------- Stage 6: add a ledger value
+async def _add_value(
+    client: httpx.AsyncClient, study_id: str, csrf: dict[str, str], **fields: Any
+) -> httpx.Response:
+    body = {
+        "path": "optimization.epochs",
+        "value": "40",
+        "page": 1,
+        "quote": "We optimise with Adam using a batch size of 64 for 40 epochs",
+        **fields,
+    }
+    return await client.post(f"/api/v1/studies/{study_id}/parameters", headers=csrf, json=body)
+
+
+async def test_an_owner_adds_a_stated_value_in_a_new_ledger_set(
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    study_id: str,
+    sessions: Sessions,
+    pipeline: Pipeline,
+) -> None:
+    response = await _add_value(integration_client, study_id, csrf)
+    assert response.status_code == 201, response.text
+    added = response.json()
+    assert added["label"] == "STATED" and added["value"] == 40
+    body = await _understanding(integration_client, study_id)
+    assert {p["path"]: p["label"] for p in body["parameters"]}["optimization.epochs"] == "STATED"
+    async with sessions() as session:
+        sets = (
+            await session.scalars(
+                select(ParameterSet).where(ParameterSet.study_id == UUID(study_id))
+            )
+        ).all()
+    assert sorted(s.created_reason for s in sets) == ["extraction", "owner added from the paper"]
+    checked = await pipeline._checked(UUID(study_id))
+    entry = next(e for e in checked.ledger if e.path == "optimization.epochs")
+    assert entry.label.value == "STATED" and entry.value == 40.0
+
+
+async def test_a_value_the_quote_does_not_support_is_refused(
+    integration_client: httpx.AsyncClient, csrf: dict[str, str], study_id: str
+) -> None:
+    for fields in ({"value": "50"}, {"page": 2}, {"path": "Bad Path"}):
+        response = await _add_value(integration_client, study_id, csrf, **fields)
+        assert response.status_code in {400, 422}, (fields, response.text)
+
+
+async def test_an_owner_value_never_silently_replaces_a_conflicting_stated_one(
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    study_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Science audit M-5: two stated values that disagree are for a person to resolve."""
+    from app.spec.checks import check_user_parameter
+    from app.studies import understanding
+
+    first = await _add_value(integration_client, study_id, csrf)  # epochs = 40, STATED
+    assert first.status_code == 201, first.text
+
+    def disagreeing(*args: Any, **kwargs: Any) -> Any:  # a second quote stating 50 epochs
+        result = check_user_parameter(*args, **kwargs)
+        assert not isinstance(result, str)
+        entry, quotes = result
+        return entry.model_copy(update={"value": 50.0}), quotes
+
+    monkeypatch.setattr(understanding, "check_user_parameter", disagreeing)
+    second = await _add_value(integration_client, study_id, csrf)
+    assert second.status_code in {400, 422} and "conflict" in second.text

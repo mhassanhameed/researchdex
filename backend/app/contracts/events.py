@@ -77,6 +77,7 @@ class EventType(StrEnum):
     STUDY_RUN_STARTED = "run.started"
     STUDY_RUN_METRIC = "run.metric"
     STUDY_RUN_FINISHED = "run.finished"
+    STUDY_RUN_RESUMED = "run.resumed"  # Stage 6: a segment ended; the run goes on from a checkpoint
     PLAN_APPROVAL_REQUESTED = "plan.approval_requested"
     PLAN_DECIDED = "plan.decided"
     IMPLEMENTATION_GENERATED = "implementation.generated"

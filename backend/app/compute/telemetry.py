@@ -15,10 +15,13 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.contracts.execution import (
     ArtifactRecord,
+    CheckpointRecord,
     EndRecord,
     ErrorRecord,
     HealthRecord,
     MetricRecord,
+    ProgressRecord,
+    RestoredRecord,
     StartRecord,
     TelemetryRecord,
 )
@@ -39,6 +42,11 @@ class ParsedOutput:
     log: bytes = b""
     rejected: int = 0
     dropped_metrics: int = 0
+    # (n, metrics before it in this chunk): checkpoint n covers exactly those metric points.
+    checkpoints: list[tuple[int, int]] = field(default_factory=list)
+    progress: ProgressRecord | None = None  # the last one in this chunk
+    progress_first: ProgressRecord | None = None  # the first one in this chunk
+    restored: int | None = None  # a resumed segment says which checkpoint it restored
 
 
 class TelemetryParser:
@@ -106,6 +114,15 @@ class TelemetryParser:
                 out.health.append(record)
             case ArtifactRecord():
                 out.artifacts.append(record)
+            case CheckpointRecord(n=int() as n):
+                out.checkpoints.append((n, len(out.metrics)))
+            case ProgressRecord():
+                if out.progress_first is None:
+                    out.progress_first = record
+                if out.progress is None or record.done >= out.progress.done:
+                    out.progress = record
+            case RestoredRecord():
+                out.restored = record.n
             case _:
                 pass
         return True

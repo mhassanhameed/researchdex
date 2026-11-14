@@ -53,3 +53,35 @@ blocking the work. Tick them off and note anything wrong next to the item.
 - [ ] Decide on the local tool permissions (security audit M4): `modal *`, `uv run modal *`,
       `uv run alembic downgrade *`, `gh *`, `git merge *`, `git rebase *`, `docker compose down*`
       are allowed without asking. Keep or move back to "ask".
+
+## Stage 6: scale and depth
+
+Run in this order. Evidence and context: `docs/stages/stage-6-report.md`.
+
+1. **CC4 owner additions (U-S6-5).**
+   - Open the CC4 Study in the UI.
+   - Check the targets: the Table 6 ResNet-20 target is "added by the owner", its quote and page
+     are shown, and only it is confirmed.
+   - Check the ledger: the five CIFAR values from p. 7 are STATED with their quotes.
+   - Decide whether you would have made the same additions.
+2. **CC4 GPU choice and stop gate.**
+   - In the plan, read the pilot note: the measured seconds per epoch on L4 and T4, and the GPU
+     chosen.
+   - Compare the three full runs' cost with the Modal dashboard.
+3. **Forced preemption (DoD 2).**
+   - Open `eval/results/stage6/preempt_modal.json`: 5,125 of 5,125 points identical.
+   - Optionally re-run `make preempt-dod backend=docker` (free).
+4. **Reproduction Package (DoD 4).**
+   - Download the package of the CC1 Docker Study from `GET /api/v1/studies/<id>/package` (or the
+     API docs).
+   - Unpack it anywhere and run `sh run.sh`. Every run should print IDENTICAL.
+5. **Repository mode (DoD 3).**
+   - Open the CC7 Study (Kipf & Welling, `tkipf/pygcn`).
+   - Check that the implementation record shows the pinned commit and the README's disclaimer,
+     and that the verdict on Cora is not Equivalent (pre-registered in EVALUATION_PLAN v1.8).
+6. **EVALUATION_PLAN v2.** Read the v2 entry and its outcome: v2 missed its targets, so v1
+   stays. You may want to decide whether the v1 check needs a different v2 attempt in Stage 7.
+7. **Phone and desktop.** Look at the plan panel (pilot note, L2 manifest) and the target list
+   (owner-added label) at 375 px and 1440 px. No Playwright MCP was available to me.
+8. **Modal dashboard against the spend log** (`backend/tests/recordings/modal_spend.jsonl`,
+   stage-6). Note the one probe sandbox of about $0.001 that is outside the log (U-S6-15).

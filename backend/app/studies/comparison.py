@@ -23,7 +23,7 @@ from app.compare.classify import Classification, Facts, StudyClass, classify
 from app.compare.diagnose import FailedRun, Hypothesis, Unstated, diagnose
 from app.compare.mapping import ExperimentData, FigureLine, RunData, Series, TargetData
 from app.compare.policy import Policy, load_policy
-from app.compare.verdicts import FAILS, Context, Verdict, judge
+from app.compare.verdicts import FAILS, Context, Outcome, Verdict, judge
 from app.contracts.comparison import (
     ComparisonOut,
     EvidenceRef,
@@ -300,6 +300,23 @@ class Comparison:
         await self.events.publish_committed(events)
 
 
+def not_run_verdict(target: Any, ctx: Context, not_run: dict[str, str]) -> Verdict | None:
+    """A target the plan does not run (the Coder's not_run, e.g. outside the approved scope) and
+    that no experiment is linked to is never judged against some other experiment's runs (Stage
+    6: CC7's Citeseer target was compared with the Cora runs through the single-experiment
+    shortcut)."""
+    if target.id not in not_run or any(target.id in e.linked for e in ctx.experiments):
+        return None
+    return Verdict(
+        target.id,
+        target.kind,
+        target.primary,
+        Outcome.UNDETERMINED,
+        f"not run (the Coder's reason): {not_run[target.id]}",
+        ctx.policy.version,
+    )
+
+
 def _judge_all(
     loaded: Any, policy: Policy, parsed: ParsedPaper | None
 ) -> tuple[Classification, list[Verdict], list[Hypothesis], Counter[str]]:
@@ -309,7 +326,7 @@ def _judge_all(
     tables = table_locations(parsed, targets)
     verdicts = []
     for t in targets:
-        v = judge(t, ctx)
+        v = not_run_verdict(t, ctx, facts_in["not_run"]) or judge(t, ctx)
         page, quoted = facts_in["evidence"].get(t.id, (None, None))
         where = quoted or tables.get(t.id)
         if page is not None:
@@ -318,6 +335,15 @@ def _judge_all(
                 v,
                 reason=f"{v.reason} [evidence: {place}]",
                 stats={**v.stats, "location": where},
+            )
+        if t.id in facts_in.get("owner_targets", []):
+            owned = facts_in.get("owner_values", [])
+            v = replace(
+                v,
+                reason=f"{v.reason} [target added by the owner from the paper"
+                + (f"; {len(owned)} ledger values added by the owner" if owned else "")
+                + "]",
+                stats={**v.stats, "owner_values": owned},
             )
         verdicts.append(v)
     blocked: dict[str, str] = {}
@@ -542,6 +568,9 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
         "assumed_by_run": assumed_by_run,
         "warnings": [],
         "evidence": evidence_at,
+        # Stage 6 (science audit M-6): who chose a target or a ledger value is shown with it.
+        "owner_targets": sorted(str(t.id) for t in rows if t.origin == "user"),
+        "owner_values": sorted(p.path for p in parameters if p.origin == "user"),
     }
     return targets, experiments, facts, failed, unstated, labels
 

@@ -25,7 +25,14 @@ from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
 from app.compute.runtime import build_runtime
 from app.compute.sandbox_parser import PdfParser, build_pdf_parser
 from app.contracts.events import AgentName, Event, EventIn, EventType
-from app.contracts.extraction import CheckedExtraction
+from app.contracts.extraction import (
+    CheckedExtraction,
+    ExtractedTarget,
+    LedgerEntry,
+    ProvenanceLabel,
+    TargetKind,
+    VerifiedQuote,
+)
 from app.contracts.parsed import DigitisedFigure, ParsedPaper
 from app.contracts.studies import StudyTransitionPayload
 from app.core.artifacts import ArtifactStore
@@ -34,7 +41,7 @@ from app.core.errors import AppError
 from app.core.events import EventStore
 from app.core.llm import LlmGateway, SpendCapExceededError
 from app.core.logging import get_logger
-from app.db.models import Paper, Run, Study
+from app.db.models import Evidence, Paper, Parameter, ParameterSet, Run, Study, Target
 from app.inference.engine import EngineError, build_engine
 from app.inference.service import Inference
 from app.ingest.figures import digitise_page
@@ -82,7 +89,7 @@ _NO_TARGETS: Final = "no target in this paper could be verified and tested"
 DUE_LIMIT: Final = 20
 
 
-def _parsed_key(paper: Paper) -> str:
+def parsed_key(paper: Paper) -> str:
     return f"parsed/{paper.sha256}.v{PARSED_FORMAT}.json"
 
 
@@ -315,7 +322,7 @@ class Pipeline:
                 paper = await session.get(Paper, study.paper_id) if study else None
             if paper is None:
                 raise LookupError("no paper")
-            stored = await self.artifacts.get_bytes(_parsed_key(paper))
+            stored = await self.artifacts.get_bytes(parsed_key(paper))
             parsed = await asyncio.to_thread(ParsedPaper.model_validate_json, stored)
         except Exception as error:
             logger.warning(
@@ -342,12 +349,105 @@ class Pipeline:
         """The extraction again, served by the gateway's cache or recording: it spends nothing,
         and it gives the Coder exactly the input its recording was made from."""
         paper, pdf = await self._load_context(study_id)
-        stored = await self.artifacts.get_bytes(_parsed_key(paper))
+        stored = await self.artifacts.get_bytes(parsed_key(paper))
         parsed = await asyncio.to_thread(ParsedPaper.model_validate_json, stored)
         checked, _ = await extract(
             self.gateway, pdf, parsed, paper_id=paper.id, study_id=study_id, max_retries=0
         )
-        return checked
+        return await self._with_owner_additions(study_id, checked)
+
+    async def _with_owner_additions(
+        self, study_id: UUID, checked: CheckedExtraction
+    ) -> CheckedExtraction:
+        """Targets and ledger values the owner added from the paper (Stage 6) join the
+        Extractor's, with the evidence code verified when they were added (an added value
+        replaces the Extractor's entry for its path). Unchanged for a Study without any."""
+        async with self.sessions() as session:
+            latest = await session.scalar(
+                select(ParameterSet)
+                .where(ParameterSet.study_id == study_id)
+                .order_by(ParameterSet.created_at.desc())
+            )
+            owned = (
+                (
+                    await session.scalars(
+                        select(Parameter).where(
+                            Parameter.set_id == latest.id, Parameter.origin == "user"
+                        )
+                    )
+                ).all()
+                if latest is not None
+                else []
+            )
+            rows = (
+                await session.scalars(
+                    select(Target)
+                    .where(Target.study_id == study_id, Target.origin == "user")
+                    .order_by(Target.created_at, Target.id)
+                )
+            ).all()
+            wanted = [r.evidence_id for r in rows] + [e for p in owned for e in p.evidence_ids]
+            quotes = {
+                e.id: e
+                for e in (
+                    await session.scalars(select(Evidence).where(Evidence.id.in_(wanted)))
+                ).all()
+            } if wanted else {}  # fmt: skip
+        if not rows and not owned:
+            return checked
+        replaced = {p.path for p in owned}
+        ledger = (
+            *(entry for entry in checked.ledger if entry.path not in replaced),
+            *(
+                LedgerEntry(
+                    path=p.path,
+                    value=p.value,
+                    label=ProvenanceLabel(p.label),
+                    evidence_ids=tuple(UUID(str(e)) for e in p.evidence_ids),
+                    confidence=p.confidence,
+                    inferable=p.inferable,
+                    alternatives=tuple(p.alternatives),
+                    impact=p.impact,  # type: ignore[arg-type]  # stored from a checked entry
+                    rationale=p.rationale,
+                    default_source=p.default_source,
+                )
+                for p in owned
+            ),
+        )
+        added = tuple(
+            ExtractedTarget(
+                kind=TargetKind(r.kind),
+                description=r.description,
+                metric=r.metric,
+                split=r.split,
+                observed=dict(r.observed),
+                sigma=r.sigma,
+                primary=r.primary,
+                testable=r.testable,
+                evidence_id=r.evidence_id,
+            )
+            for r in rows
+        )
+        known = {q.id for q in checked.evidence}
+        evidence = tuple(
+            VerifiedQuote(
+                id=e.id,
+                page=e.page,
+                quote=e.quote or e.content or "",
+                score=float(e.match_score or 100.0),
+                bbox=tuple(e.bbox or (0.0, 0.0, 0.0, 0.0)),
+                rects=tuple(tuple(r) for r in (e.data or {}).get("rects", [])),
+            )
+            for e in quotes.values()
+            if e.id not in known
+        )
+        return checked.model_copy(
+            update={
+                "targets": (*checked.targets, *added),
+                "evidence": (*checked.evidence, *evidence),
+                "ledger": ledger,
+            }
+        )
 
     async def _load_context(self, study_id: UUID) -> tuple[Paper, bytes]:
         async with self.sessions() as session:
@@ -365,7 +465,7 @@ class Pipeline:
             parsed = await parse_pdf_isolated(pdf, self.limits)
         body = (await asyncio.to_thread(parsed.model_dump_json)).encode()
         await self.artifacts.put_file(
-            _parsed_key(paper), io.BytesIO(body), content_type="application/json"
+            parsed_key(paper), io.BytesIO(body), content_type="application/json"
         )
         figures = await asyncio.to_thread(_digitise, parsed)
         async with self.sessions.begin() as session:
@@ -385,7 +485,7 @@ class Pipeline:
 
     async def _extract(self, study_id: UUID, token: UUID) -> None:
         paper, pdf = await self._load_context(study_id)
-        stored = await self.artifacts.get_bytes(_parsed_key(paper))
+        stored = await self.artifacts.get_bytes(parsed_key(paper))
         parsed = await asyncio.to_thread(ParsedPaper.model_validate_json, stored)
         checked, result = await extract(
             self.gateway,

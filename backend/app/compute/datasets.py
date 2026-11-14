@@ -12,15 +12,24 @@ Sources, stated on every run record:
   and this form serves the Adam paper's "10,000 most frequent words" directly. The tokenisation is
   Keras's, which is a documented preprocessing difference.
 - `sklearn_digits`: bundled inside scikit-learn in the base image; nothing to fetch.
+- `cifar10`: Krizhevsky's CIFAR-10 "python version" tarball from the author's site, pinned by
+  SHA-256 (measured on 2026-11-13; its MD5 matched torchvision's published c58f3010...349a). The
+  run reads the tarball itself (torchvision's CIFAR10 class or pickle), never the network.
+
+The author's host is slow (about 200 KB/s), so the prepare phase first looks in a local cache of
+files it already verified (`library/cache/datasets/<name>/`); a cached file is used only when it
+matches the same pinned checksum, so the cache can never change what a run sees.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import json
 import tarfile
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final, Literal
 
 import httpx
@@ -28,6 +37,7 @@ import httpx
 from app.core.errors import AppError
 
 MAX_DOWNLOAD: Final = 200 * 2**20
+LOCAL_CACHE: Final = Path(__file__).resolve().parents[3] / "library" / "cache" / "datasets"
 
 
 @dataclass(frozen=True)
@@ -44,6 +54,12 @@ class DatasetSpec:
     source: str
     files: tuple[RemoteFile, ...]
     bundled: bool = False
+    # Large datasets (slow to prepare) are offered to the Coder only when the paper's method
+    # spec names one of `names`; small ones are always offered (Stage 6).
+    offer_when_named: tuple[str, ...] = ()
+    # Stage 6 repository mode: the one file is a source tarball of an official repository at a
+    # pinned commit; it is unpacked (regular files only) into the read-only volume.
+    unpack: bool = False
 
 
 _MNIST = "https://ossci-datasets.s3.amazonaws.com/mnist/"
@@ -81,6 +97,38 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
             ),
         ),
     ),
+    "cifar10": DatasetSpec(
+        "cifar10",
+        "CIFAR-10 python version from www.cs.toronto.edu/~kriz (SHA-256 pinned; matched "
+        "torchvision's MD5)",
+        (
+            RemoteFile(
+                "cifar-10-python.tar.gz",
+                "https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz",
+                "6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce",
+                "sha256",
+            ),
+        ),
+        offer_when_named=("cifar-10", "cifar10"),
+    ),
+    # Repository mode (Stage 6, EVALUATION_PLAN v1.8): the authors' PyTorch code for Kipf &
+    # Welling (2017), with Cora inside. Never built or installed: imported in the sandbox only.
+    "pygcn": DatasetSpec(
+        "pygcn",
+        "github.com/tkipf/pygcn at commit 1600b5b748b3976413d1e307540ccc62605b4d6d (official "
+        "repository; its README says it is not intended to reproduce the paper's results)",
+        (
+            RemoteFile(
+                "pygcn-1600b5b7.tar.gz",
+                "https://codeload.github.com/tkipf/pygcn/tar.gz/"
+                "1600b5b748b3976413d1e307540ccc62605b4d6d",
+                "f5fc0533158f59e07c2ba3ad2eb377366b877f3bbb1ae0d626d8320c1852ba0e",
+                "sha256",
+            ),
+        ),
+        offer_when_named=("pygcn",),
+        unpack=True,
+    ),
     "imdb": DatasetSpec(
         "imdb",
         "Stanford IMDB reviews as Keras imdb.npz (pre-tokenised, words ranked by frequency)",
@@ -94,7 +142,16 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
         ),
     ),
 }
-ALIASES: Final = {"digits": "sklearn_digits", "mnist": "mnist", "imdb": "imdb"}
+ALIASES: Final = {
+    "digits": "sklearn_digits",
+    "mnist": "mnist",
+    "imdb": "imdb",
+    "cifar10": "cifar10",
+    "cifar-10": "cifar10",
+    "pygcn": "pygcn",
+}
+MAX_REPO_FILES: Final = 2000
+MAX_REPO_BYTES: Final = 100 * 2**20
 
 
 class DatasetError(AppError):
@@ -124,10 +181,17 @@ def _verify(item: RemoteFile, data: bytes) -> None:
         raise DatasetError(f"{item.name}: checksum mismatch ({item.algorithm} {digest})")
 
 
-async def fetch(spec: DatasetSpec, http: httpx.AsyncClient) -> PreparedDataset:
-    """Download, verify and pack one dataset. Trusted prepare phase only."""
+async def fetch(
+    spec: DatasetSpec, http: httpx.AsyncClient, *, cache: Path | None = LOCAL_CACHE
+) -> PreparedDataset:
+    """Download (or read a verified local copy), verify and pack one dataset. Trusted only."""
     files: dict[str, bytes] = {}
     for item in spec.files:
+        local = cache / spec.name / item.name if cache is not None else None
+        cached = await asyncio.to_thread(_cached, local, item) if local is not None else None
+        if cached is not None:
+            files[item.name] = cached
+            continue
         async with http.stream("GET", item.url, follow_redirects=True) as response:
             if response.status_code != 200:
                 raise DatasetError(f"{item.name}: HTTP {response.status_code}")
@@ -139,7 +203,46 @@ async def fetch(spec: DatasetSpec, http: httpx.AsyncClient) -> PreparedDataset:
         data = bytes(body)
         _verify(item, data)
         files[item.name] = data
-    return pack(spec, files)
+    if spec.unpack:
+        files = await asyncio.to_thread(unpack_repository, b"".join(files.values()))
+    return await asyncio.to_thread(pack, spec, files)
+
+
+def _cached(local: Path, item: RemoteFile) -> bytes | None:
+    """A verified local copy, or None (a stale or damaged copy is ignored, never trusted)."""
+    if not local.is_file() or local.stat().st_size > MAX_DOWNLOAD:
+        return None
+    data = local.read_bytes()
+    try:
+        _verify(item, data)
+    except DatasetError:
+        return None
+    return data
+
+
+def unpack_repository(archive: bytes) -> dict[str, bytes]:
+    """A repository source tarball's regular files, without its top folder. Trusted prepare.
+
+    Links, devices, absolute or `..` paths are refused; caps on count and size. Nothing in it is
+    executed: the files are only copied into a read-only volume."""
+    files: dict[str, bytes] = {}
+    total = 0
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as source:
+        for member in source.getmembers():
+            if member.isdir():
+                continue
+            if not member.isfile():
+                raise DatasetError(f"repository: {member.name!r} is not a regular file")
+            parts = member.name.split("/")[1:]  # strip "<repo>-<commit>/"
+            if not parts or member.name.startswith("/") or ".." in parts or "" in parts:
+                raise DatasetError(f"repository: unsafe path {member.name!r}")
+            handle = source.extractfile(member)
+            data = handle.read() if handle is not None else b""
+            total += len(data)
+            if len(files) >= MAX_REPO_FILES or total > MAX_REPO_BYTES:
+                raise DatasetError("repository: too many files or too large")
+            files["/".join(parts)] = data
+    return files
 
 
 def pack(spec: DatasetSpec, files: dict[str, bytes]) -> PreparedDataset:

@@ -12,6 +12,7 @@ const DECISION_TEXT: Record<string, string> = {
   rejected: "Rejected",
   not_possible: "Not possible",
   misspecified: "Misspecified",
+  engine_failed: "Engine error",
 };
 
 function Parameter({ p }: { p: PosteriorParameter }) {

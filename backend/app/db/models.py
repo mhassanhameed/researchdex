@@ -100,7 +100,13 @@ CLASSIFICATIONS: Final = ("STRONG", "APPROXIMATE", "PARTIAL", "FAILED", "INCONCL
 INFERENCE_STATUSES: Final = (
     "screening", "round0", "round1", "heldout", "predictive", "validating", "decided", "failed",
 )  # fmt: skip
-INFERENCE_DECISIONS: Final = ("accepted", "rejected", "not_possible", "misspecified")
+INFERENCE_DECISIONS: Final = (
+    "accepted", "rejected", "not_possible", "misspecified", "engine_failed",
+)  # fmt: skip
+
+
+# Stage 6: who put a target or a ledger value there (the owner's additions are checked by code).
+ORIGINS: Final = ("extracted", "user")
 
 
 def one_of(column: str, values: tuple[str, ...]) -> str:
@@ -363,6 +369,7 @@ class Parameter(Base):
     __table_args__ = (
         UniqueConstraint("set_id", "path"),
         CheckConstraint(one_of("label", PROVENANCE_LABELS), name="label"),
+        CheckConstraint(one_of("origin", ORIGINS), name="origin"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -384,6 +391,7 @@ class Parameter(Base):
         ForeignKey("parameters.id", ondelete="SET NULL")
     )
     created_at: Mapped[datetime] = created_at()
+    origin: Mapped[str] = mapped_column(Text, server_default=sql_text("'extracted'"))
 
 
 class Figure(Base):
@@ -433,6 +441,7 @@ class Target(Base):
     __table_args__ = (
         CheckConstraint(one_of("kind", TARGET_KINDS), name="kind"),
         CheckConstraint(f"role IS NULL OR {one_of('role', TARGET_ROLES)}", name="role"),
+        CheckConstraint(one_of("origin", ORIGINS), name="origin"),
         Index("ix_targets_study_id", "study_id"),
     )
 
@@ -450,6 +459,9 @@ class Target(Base):
     primary: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     role: Mapped[str | None] = mapped_column(Text)
     testable: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("true"))
+    # Stage 6: "extracted" (the Extractor proposed it) or "user" (the owner added it from the
+    # paper; the same code checks verified its quote and value). Never "model-free" evidence.
+    origin: Mapped[str] = mapped_column(Text, server_default=sql_text("'extracted'"))
     confirmed_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
@@ -553,6 +565,7 @@ class Run(Base):
             f"backend IS NULL OR {one_of('backend', COMPUTE_BACKENDS)}", name="backend"
         ),
         CheckConstraint(one_of("cost_basis", COST_BASES), name="cost_basis"),
+        CheckConstraint("segment >= 0", name="segment"),
         Index("ix_runs_revision_id", "revision_id"),
         Index("ix_runs_cache_key", "cache_key"),
         Index("ix_runs_plan_id", "plan_id"),
@@ -618,6 +631,17 @@ class Run(Base):
     log_truncated: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     output_offset: Mapped[int] = mapped_column(BigInteger, server_default=sql_text("0"))
     metric_points: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    # Stage 6: segmented runs. A run that is preempted or reaches its sandbox's time limit
+    # resumes in a new sandbox from its last checkpoint; each segment is charged on its own.
+    segment: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    segment_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # [{segment, ended, wall_s, cost_usd, checkpoint}] for the segments before the current one.
+    segments: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    # The last checkpoint copied out of the sandbox: {n, key, bytes, series: {name|split: len}}.
+    # The bytes are never unpickled outside a sandbox of this run.
+    checkpoint: Mapped[dict[str, Any] | None] = mapped_column()
+    # Progress lines timed by the control plane's clock: {total, first: {done, at}, last: ...}.
+    progress: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
     # Consecutive infrastructure errors while handling this run; at the limit only it fails.
     infra_errors: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     telemetry_rejected: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))

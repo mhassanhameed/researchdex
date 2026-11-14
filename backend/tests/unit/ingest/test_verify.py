@@ -225,6 +225,14 @@ def test_a_negation_in_the_previous_sentence_does_not_count() -> None:
     assert verify_quote("adam converges as fast as adagrad.", page).verified
 
 
+def test_a_negation_ending_the_previous_sentence_does_not_count() -> None:
+    """Stage 6 (He et al., p. 7): "...but with no dropout. These models are trained with a
+    mini-batch size of 128" was rejected as negated: the full stop had no space after it once
+    the text was cut at the quote's start."""
+    page = _one_line("bn but with no dropout. these models are trained with a mini-batch of 128")
+    assert verify_quote("these models are trained with a mini-batch of 128", page).verified
+
+
 def test_a_negation_just_before_the_quote_is_seen() -> None:
     page = _one_line("we did not use a learning rate of 0.1 in our final runs")
     match = verify_quote("use a learning rate of 0.1 in our final runs", page)

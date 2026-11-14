@@ -17,6 +17,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import tarfile
 import tempfile
 from collections.abc import Awaitable, Callable
@@ -35,6 +36,12 @@ from app.codegen.bundle import Bundle, ExperimentsFile
 from app.codegen.coder import Coder, CoderResult
 from app.codegen.params import ResolvedParameter
 from app.codegen.prompts import SYSTEM, TOOLS, opening
+from app.codegen.scopes import (
+    excluded_by_scope,
+    scope_repository,
+    scope_rule_name,
+    scoped_compute,
+)
 from app.codegen.service import (
     L0_HARDWARE,
     L0_TIMEOUT_S,
@@ -42,10 +49,27 @@ from app.codegen.service import (
     SmokeRunner,
     coder_input,
     dataset_choices,
+    repository_text,
 )
-from app.compute.backend import HARNESS_VERSION, DatasetMount, RunSpec, SandboxState
+from app.compute.backend import (
+    HARNESS_VERSION,
+    DatasetMount,
+    RunSpec,
+    SandboxState,
+    sandbox_key,
+)
 from app.compute.factory import ComputeSpendCapError
-from app.compute.planner import PILOT_FRACTION, PlanPolicy, plan_experiments, run_cost
+from app.compute.planner import (
+    GPU_MIN_TIMEOUT_S,
+    MAX_TIMEOUT_S,
+    MIN_TIMEOUT_S,
+    PILOT_FRACTION,
+    TIMEOUT_FACTOR,
+    PlanPolicy,
+    plan_experiments,
+    run_cost,
+    time_budget,
+)
 from app.compute.run_states import TERMINAL
 from app.compute.run_states import assert_transition as assert_run_transition
 from app.compute.runtime import Runtime, dataset_json
@@ -64,6 +88,7 @@ from app.contracts.execution import (
     RunFinishedPayload,
     RunMetricsPayload,
     RunPurpose,
+    RunResumedPayload,
     RunStartedPayload,
     RunStatus,
 )
@@ -104,6 +129,12 @@ POLL_SECONDS: Final = 3.0
 MAX_EVENT_POINTS: Final = 200
 MAX_INFRA_ERRORS: Final = 5
 UNVERIFIED: Final = "data integrity not verified"
+MAX_SEGMENTS: Final = 12  # a run resumes at most 11 times (preemption or segment time limit)
+MAX_IDLE_PREEMPTIONS: Final = 2  # preemptions in a row without a new checkpoint
+RESUMABLE_FIDELITIES: Final = frozenset({Fidelity.L2.value, Fidelity.L3.value})
+FULL_FIDELITIES: Final = RESUMABLE_FIDELITIES  # the runs pilots gate and correct (L3, or C4's L2)
+PILOT_TIMEOUT_FACTOR: Final = 1.5  # a full run's sandbox limit over its pilot projection
+MIN_MEASURED_S: Final = 20.0  # our clock must see progress over at least this long
 ACTIVE_STATUSES: Final = frozenset({RunStatus.QUEUED.value, RunStatus.RUNNING.value})
 BYPASS_CACHE: Final = "bypass-cache"
 SIMULATE_REASON: Final = "simulator check, not a reproduction"
@@ -161,8 +192,10 @@ def cache_key(
     fidelity: str,
     fake: bool,
     entry_key: str = "",
+    gpu: str | None = None,
 ) -> str:
-    """Blueprint §9.4. Fake runs never share a key with real ones."""
+    """Blueprint §9.4. Fake runs never share a key with real ones. A GPU run's key names its GPU
+    (Stage 6: a T4 pilot was served an L4 pilot's run); CPU keys are unchanged."""
     material = {
         "code": code_hash,
         "environment": image_digest,
@@ -172,6 +205,7 @@ def cache_key(
         "entry": entry_key.split(":", 1)[0],
         "harness": HARNESS_VERSION,
         "backend": "fake" if fake else "sandbox",
+        **({"gpu": gpu} if gpu else {}),
     }
     return hashlib.sha256(json.dumps(material, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -181,6 +215,10 @@ def comparability(entry: PlanEntry) -> tuple[bool, str]:
         return False, SIMULATE_REASON
     if entry.purpose is RunPurpose.PILOT:
         return False, f"L1 pilot at {PILOT_FRACTION:.0%} of a full run, for cost calibration"
+    if entry.fidelity is Fidelity.L2:
+        return False, (
+            "L2 reduced run (see its manifest): absolute values are projections, never verdicts"
+        )
     if entry.fidelity is not Fidelity.L3:
         return False, f"fidelity {entry.fidelity.value}: absolute targets need L3"
     labels: dict[str, int] = {}
@@ -273,7 +311,12 @@ class Execution:
             db_targets = list(
                 (await session.scalars(select(Target).where(Target.study_id == study_id))).all()
             )
-        item, parameters, refs = coder_input(checked, title="", scope=scope)
+        if scope and (scope_rule_name(scope) or "").startswith("none"):
+            log.warning("scope_matches_no_rule", study_id=str(study_id))
+        repository = await _repository_for(scope)
+        repository_record = _repository_record(scope, repository)
+        item, parameters, refs = coder_input(checked, title="", scope=scope, repository=repository)
+        compute_class, gpu = scoped_compute(scope, checked.profile.compute_class)
         target_ids = {
             ref: next(
                 (
@@ -301,7 +344,8 @@ class Execution:
         planning = {
             "experiments": result.experiments.model_dump(mode="json"),
             "parameters": [_parameter_json(p) for p in parameters],
-            "compute_class": checked.profile.compute_class.value,
+            "compute_class": compute_class.value,
+            "gpu": gpu,
             "target_ids": {ref: str(tid) for ref, tid in target_ids.items() if tid},
             "simulate_probe": probe,
         }
@@ -322,6 +366,17 @@ class Execution:
                     "cost_usd": str(result.cost_usd),
                     "replayed": result.replayed,
                     "requirements": requirements,
+                    **({"repository": repository_record} if repository_record else {}),
+                    **({"scope_rule": scope_rule_name(scope)} if scope else {}),
+                    **(
+                        {"excluded_by_scope": excluded}
+                        if (
+                            excluded := [
+                                e.path for e in checked.ledger if excluded_by_scope(scope, e.path)
+                            ]
+                        )
+                        else {}
+                    ),
                 },
                 files=files,
                 experiments=planning,
@@ -692,6 +747,7 @@ class Execution:
             row.infra_errors += 1
             give_up = row.infra_errors >= MAX_INFRA_ERRORS
             ref = row.sandbox_ref
+            key = sandbox_key(str(run_id), row.segment)
         if give_up:
             await self._end_run(
                 run_id,
@@ -704,7 +760,7 @@ class Execution:
                     await self.runtime.backend.cancel(ref)
                     await self.runtime.backend.cleanup(ref)
                 else:
-                    await self.runtime.backend.cancel_run(str(run_id))
+                    await self.runtime.backend.cancel_run(key)
 
     async def _hard_stop(self, run_id: UUID, reason: str) -> str:
         """The stage's hard compute cap: the Study is blocked until a person raises it."""
@@ -754,13 +810,15 @@ class Execution:
                             comparable=comparable,
                             comparable_reason=reason,
                             est_cost_usd=entry.est_cost_usd,
-                            manifest=None,
+                            manifest=(
+                                entry.manifest.model_dump(mode="json") if entry.manifest else None
+                            ),
                         )
                     )
 
     async def _ready(self, run: Run, runs: list[Run]) -> bool:
         """An L3 run waits for its experiment's pilot; a failed pilot cancels it."""
-        if run.fidelity != Fidelity.L3.value or run.entry_key is None:
+        if run.fidelity not in FULL_FIDELITIES or run.entry_key is None:
             return True
         experiment = run.entry_key.split(":", 1)[0]
         pilots = [
@@ -772,15 +830,16 @@ class Execution:
         ]
         if not pilots:
             return True
-        if all(p.status == RunStatus.DONE.value for p in pilots):
+        if any(RunStatus(p.status) not in TERMINAL for p in pilots):
+            return False  # every candidate pilot ends first (the hardware is chosen then)
+        if any(p.status == RunStatus.DONE.value for p in pilots):
             return True
-        if any(p.status in {RunStatus.FAILED.value, RunStatus.CANCELLED.value} for p in pilots):
-            async with self.sessions.begin() as session:
-                row = await session.get(Run, run.id, with_for_update=True)
-                if row is not None and row.status == RunStatus.PLANNED.value:
-                    row.status = RunStatus.CANCELLED.value
-                    row.failure_class = FailureClass.CANCELLED.value
-                    row.failure_detail = "its L1 pilot did not finish"
+        async with self.sessions.begin() as session:  # every pilot failed or was cancelled
+            row = await session.get(Run, run.id, with_for_update=True)
+            if row is not None and row.status == RunStatus.PLANNED.value:
+                row.status = RunStatus.CANCELLED.value
+                row.failure_class = FailureClass.CANCELLED.value
+                row.failure_detail = "its L1 pilot did not finish"
         return False
 
     async def _start(
@@ -798,6 +857,8 @@ class Execution:
             entry_key = run.entry_key or ""
             config = dict(run.config)
             claimed = run.status == RunStatus.QUEUED.value
+            segment = run.segment
+            checkpoint_key = (run.checkpoint or {}).get("key") if segment else None
         experiment = entry_key.split(":", 1)[0]
         mounts, records = await runtime.datasets(_datasets_of(implementation, experiment))
         env = await runtime.environment(_requirements(implementation))
@@ -821,6 +882,7 @@ class Execution:
             fidelity=run.fidelity or "",
             fake=runtime.name.value == "fake",
             entry_key=entry_key,
+            gpu=_entry_of(await self._plan_entries(run.plan_id), entry_key).hardware.gpu,
         )
         if not claimed:
             bypass = run.cache_key == BYPASS_CACHE  # a one-click re-run
@@ -841,7 +903,24 @@ class Execution:
                 assert_run_transition(RunStatus.PLANNED, RunStatus.QUEUED)
                 row.status = RunStatus.QUEUED.value
                 row.cache_key = key
+        if claimed and segment > 0:
+            # Stage 6 review M1: every submission checks the budget, a resumed segment too.
+            async with self.sessions() as session:
+                fresh = await session.get(Run, run_id)
+            if fresh is not None:
+                ok, why, hard = await self._affordable(study_id, fresh)
+                if not ok:
+                    if hard:
+                        await self._hard_stop(run_id, why)
+                    else:
+                        await self._await_approval(study_id, token, why)
+                    return "gate"
+            previous = fresh.segments[-1].get("sandbox_ref") if fresh and fresh.segments else None
+            if previous:  # review minor 2: a crash between segments may have left it behind
+                with contextlib.suppress(Exception):
+                    await runtime.backend.cleanup(previous)
         payload = await self.artifacts.get_bytes(implementation.object_key)
+        restore = await self.artifacts.get_bytes(checkpoint_key) if checkpoint_key else None
         with tempfile.TemporaryDirectory(prefix="rdx-run-") as directory:
             folder = Path(directory)
             untar_flat(payload, folder)
@@ -854,8 +933,10 @@ class Execution:
                 hardware=entry.hardware,
                 timeout_s=entry.timeout_s,
                 datasets=mounts,
+                segment=segment,
+                restore=restore,
             )
-            submitted = await runtime.backend.submit(spec)  # idempotent by run id
+            submitted = await runtime.backend.submit(spec)  # idempotent by (run, segment)
         async with self.sessions.begin() as session:
             await self.owned(session, study_id, token)
             row = await session.get(Run, run_id, with_for_update=True)
@@ -872,6 +953,7 @@ class Execution:
             row.image_digest = submitted.image_digest or env.image_digest
             row.dataset_checksums = data_json
             row.started_at = row.started_at or datetime.now(UTC)
+            row.segment_started_at = datetime.now(UTC)
             items = [
                 event(
                     study,
@@ -936,6 +1018,8 @@ class Execution:
                 "log_bytes",
                 "log_truncated",
                 "metric_points",
+                "progress",
+                "segment_started_at",  # the projection is timed against the original sandbox
             ):
                 setattr(row, name, getattr(origin, name))
             row.started_at = row.ended_at = datetime.now(UTC)
@@ -952,6 +1036,11 @@ class Execution:
                         steps=list(item.steps),
                         values=list(item.values),
                     )
+                )
+            if row.purpose == RunPurpose.PILOT.value:
+                # A reused pilot measured what a fresh one would (same code, config and GPU).
+                await _correct_estimates(
+                    session, row, float(origin.wall_s or 0.0), bills=self.runtime.bills
                 )
             items = [
                 event(
@@ -980,17 +1069,31 @@ class Execution:
         """(ok, reason, hard). The study budget asks for approval; the stage cap is a hard stop."""
         if not self.runtime.bills:
             return True, "", False
-        estimate = Decimal(run.est_cost_usd or 0)
         async with self.sessions() as session:
             study = await session.get(Study, study_id)
-            # Runs in flight have not been charged yet: their estimates are reserved.
-            reserved = await session.scalar(
-                select(func.coalesce(func.sum(Run.est_cost_usd), 0)).where(
-                    Run.study_id == study_id,
-                    Run.status.in_([RunStatus.QUEUED.value, RunStatus.RUNNING.value]),
-                    Run.id != run.id,
+            plan = await session.get(ExperimentPlan, run.plan_id) if run.plan_id else None
+            entries = list(plan.entries) if plan else []
+            estimate = reservation(run, entries)
+            # Runs in flight have not been charged yet: their worst cases are reserved.
+            in_flight = (
+                await session.scalars(
+                    select(Run).where(
+                        Run.study_id == study_id,
+                        Run.status.in_([RunStatus.QUEUED.value, RunStatus.RUNNING.value]),
+                        Run.id != run.id,
+                    )
                 )
-            )
+            ).all()
+            reserved = Decimal(0)
+            for other in in_flight:
+                other_plan = (
+                    plan
+                    if plan is not None and other.plan_id == plan.id
+                    else (
+                        await session.get(ExperimentPlan, other.plan_id) if other.plan_id else None
+                    )
+                )
+                reserved += reservation(other, list(other_plan.entries) if other_plan else [])
             stage = await session.scalar(
                 select(func.coalesce(func.sum(ComputeLedgerEntry.usd), 0)).where(
                     ComputeLedgerEntry.provider == "modal",
@@ -1052,6 +1155,9 @@ class Execution:
                 run.metric_points,
             )
             study_id = run.study_id
+            segment = run.segment
+            resumable = _resumable(run)
+            checkpoint_now = run.checkpoint
         result = await runtime.backend.poll(ref, offset)
         done = result.state is not SandboxState.RUNNING
         data = result.output
@@ -1064,7 +1170,24 @@ class Execution:
             metrics_seen=points,
         )
         parsed = parser.feed(data, final=done)
-        log_key = f"runs/{run_id}/log/{offset:012d}.txt"
+        log_name = (
+            f"log-{offset:012d}.txt" if not segment else f"log-s{segment:02d}-{offset:012d}.txt"
+        )
+        log_key = f"runs/{run_id}/log/{log_name}"
+        # Stage 6: copy the newest checkpoint out now, while the sandbox still exists. It is
+        # exactly what the metrics before its line describe (the stream is ordered).
+        pulled: tuple[int, int, str, int] | None = None
+        stored_n = int((checkpoint_now or {}).get("n") or 0)
+        if resumable and parsed.checkpoints and parsed.checkpoints[-1][0] > stored_n:
+            # Security audit L-2: only a newer checkpoint is ever copied.
+            n, before = parsed.checkpoints[-1]
+            blob = await runtime.backend.read_checkpoint(ref, n)
+            if blob is not None:
+                blob_key = f"runs/{run_id}/checkpoints/{n:06d}"
+                await self.artifacts.put_file(
+                    blob_key, io.BytesIO(blob), content_type="application/octet-stream"
+                )
+                pulled = (n, before, blob_key, len(blob))
         if parsed.log:
             await self.artifacts.put_file(
                 log_key,
@@ -1095,14 +1218,37 @@ class Execution:
                     **row.hardware_reported,
                     "reported_by_sandbox": True,
                     "harness_wall_s": parsed.end.wall_s,
+                    "end_status": parsed.end.status,
+                }
+            if parsed.progress is not None:
+                row.progress = _progress(row.progress, parsed.progress, segment)
+            if parsed.restored is not None:
+                row.progress = {
+                    **(row.progress or {}),
+                    "restored": {"segment": segment, "n": parsed.restored},
+                }
+            if pulled is not None:
+                n, before, blob_key, size = pulled
+                superseded = (row.checkpoint or {}).get("key")
+                lengths = await _series_lengths(session, run_id)
+                for m in parsed.metrics[:before]:
+                    lengths[f"{m.name}|{m.split}"] = lengths.get(f"{m.name}|{m.split}", 0) + 1
+                row.checkpoint = {
+                    "n": n,
+                    "key": blob_key,
+                    "bytes": size,
+                    "segment": segment,
+                    "series": lengths,
+                    "metric_points": points + before,
                 }
             await _append_metrics(session, run_id, parsed.metrics)
+            stale = superseded if pulled is not None and superseded != pulled[2] else None
             if parsed.log:
                 session.add(
                     RunArtifact(
                         run_id=run_id,
                         kind="log",
-                        name=f"log-{offset:012d}.txt",
+                        name=log_name,
                         object_key=log_key,
                         sha256=hashlib.sha256(parsed.log).hexdigest(),
                         bytes=len(parsed.log),
@@ -1130,6 +1276,9 @@ class Execution:
                 )
             events = await self.publish(session, items)
         await self.events.publish_committed(events)
+        if stale:  # review M9: only the newest checkpoint of a run is kept
+            with contextlib.suppress(Exception):
+                await self.artifacts.delete(stale)
         if done:
             await self._collect(run_id, result, parsed, implementation)
 
@@ -1145,6 +1294,32 @@ class Execution:
             ref = run.sandbox_ref
             mounts = _mounts_of(run)
             earlier_error = run.failure_detail
+            resumable = _resumable(run)
+            stopped = run.hardware_reported.get("end_status") == "stopped"
+            forced = (run.progress or {}).get("preempt_requested_segment") == run.segment
+            # Another segment only after progress: a checkpoint taken in THIS segment (Stage 6
+            # review B1: a run that never reaches a new checkpoint must not loop to MAX_SEGMENTS).
+            checkpoint = run.checkpoint or {}
+            own_checkpoint = bool(checkpoint) and checkpoint.get("segment") == run.segment
+            # Review round 2 R1: a preemption is external, so a segment lost before its first
+            # checkpoint (GPU start-up) may resume from the inherited one, at most twice in a row.
+            same = 0  # trailing earlier segments that ended on this same checkpoint
+            for earlier in reversed(run.segments):
+                if earlier.get("checkpoint") != checkpoint.get("n"):
+                    break
+                same += 1
+            idle_preemptions = max(0, same - 1)  # the first of them wrote the checkpoint
+            inherited_ok = bool(checkpoint) and idle_preemptions < MAX_IDLE_PREEMPTIONS
+            under_cap = run.segment + 1 < MAX_SEGMENTS
+            # A resumed segment that logged anything must say it restored its checkpoint.
+            expected = run.segments[-1].get("checkpoint") if run.segment and run.segments else None
+            restored = (run.progress or {}).get("restored") or {}
+            logged = run.metric_points > int(checkpoint.get("metric_points") or 0) or own_checkpoint
+            not_restored = (
+                run.segment > 0
+                and logged
+                and not (restored.get("segment") == run.segment and restored.get("n") == expected)
+            )
         collected = await runtime.backend.collect(ref)
         unchanged = await runtime.unchanged(mounts)
         artifacts = []
@@ -1155,7 +1330,7 @@ class Execution:
             )
             artifacts.append((item, key))
         exit_info = result.exit
-        lost = result.state is SandboxState.LOST
+        lost = result.state is SandboxState.LOST or forced  # a forced preemption kills it
         errored = parsed.error is not None or earlier_error is not None
         # Time and timeouts come from the backend's trusted clock only: the run's own end
         # record is telemetry the experiment code can forge, so it never lowers cost.
@@ -1168,9 +1343,42 @@ class Execution:
             and unchanged is not False
             and not truncated
         )
+        # Stage 6: a full or reduced run that was preempted, timed out or stopped at its time
+        # budget goes on from its last checkpoint in a new sandbox (a crash or OOM never does).
+        timed_out = bool(exit_info and exit_info.timed_out)
+        segment_end = resumable and not errored and (lost or timed_out or (ok and stopped))
+        # B1: the run's own time limit needs progress (its own checkpoint); a preemption may
+        # also resume from the inherited one (R1).
+        has_checkpoint = under_cap and (own_checkpoint or (lost and inherited_ok))
+        if (
+            segment_end
+            and has_checkpoint
+            and not not_restored
+            and unchanged is not False
+            and not truncated
+        ):
+            reason = "preempted" if lost else "time_limit"
+            if await self._next_segment(run_id, reason, exit_info):
+                await runtime.backend.cleanup(ref)
+                return
+        if ok and stopped and resumable:  # never DONE: the run did not finish its work
+            ok = False
         failure = None
         detail = None
-        if not ok:
+        if not_restored and not errored:
+            ok = False
+            failure = FailureClass.TELEMETRY_INVALID
+            detail = (
+                f"segment {run.segment} did not restore checkpoint {expected}: its metrics would "
+                "start again from the beginning, so the run is not resumed or compared"
+            )
+        elif not ok and stopped and resumable and not errored:
+            failure = FailureClass.TIMEOUT
+            detail = (
+                "the run stopped at its time limit before finishing and has no checkpoint to "
+                "resume from"
+            )
+        elif not ok:
             if truncated:
                 failure = FailureClass.TELEMETRY_INVALID
                 detail = "the sandbox exited but its output could not be read to the end"
@@ -1209,6 +1417,7 @@ class Execution:
                 return
             ref = run.sandbox_ref
             queued = run.status == RunStatus.QUEUED.value
+            key = sandbox_key(str(run_id), run.segment)
         if ref:
             await self.runtime.backend.cancel(ref)
             result = await self.runtime.backend.poll(ref, 0)
@@ -1222,7 +1431,7 @@ class Execution:
             await self.runtime.backend.cleanup(ref)
         else:
             if queued:  # a submit may have happened before its ref was recorded
-                await self.runtime.backend.cancel_run(str(run_id))
+                await self.runtime.backend.cancel_run(key)
             await self._end_run(
                 run_id,
                 RunStatus.CANCELLED,
@@ -1256,50 +1465,15 @@ class Execution:
             row.failure_detail = detail
             row.ended_at = now
             row.exit_code = exit_info.code if exit_info else None
-            wall = (
-                exit_info.wall_s
-                if exit_info and exit_info.wall_s
-                else ((now - row.started_at).total_seconds() if row.started_at else None)
-            )
-            limit = row.limits.get("timeout_s")
-            if wall is not None and isinstance(limit, int | float):
-                # A sandbox never runs past its timeout; a late poll must not bill the gap.
-                wall = min(wall, float(limit) + 60)
-            row.wall_s = wall
+            wall = _segment_wall(row, exit_info, now)
+            earlier_wall = sum(float(s.get("wall_s") or 0) for s in row.segments)
+            row.wall_s = (earlier_wall + wall) if wall is not None else (earlier_wall or None)
             if used_data and unchanged is None and status is RunStatus.DONE:
                 row.failure_detail = ((row.failure_detail or "") + " | " + UNVERIFIED).strip(" |")
                 row.comparable = False
                 row.comparable_reason = f"{UNVERIFIED}: the dataset could not be re-checked"
             if row.started_at and row.sandbox_ref:
-                from app.compute.planner import run_cost as cost_of
-                from app.contracts.execution import Hardware
-
-                hardware = Hardware(
-                    cpu=float(row.limits.get("cpus") or 2),
-                    memory_mb=int(row.limits.get("memory_mb") or 4096),
-                    gpu=row.hardware.get("gpu"),
-                )
-                row.cost_usd = cost_of(wall or 0, hardware, bills=runtime.bills)
-                row.cost_basis = (
-                    CostBasis.ESTIMATED_FROM_RATES if runtime.bills else CostBasis.NONE
-                ).value
-                session.add(
-                    ComputeLedgerEntry(
-                        study_id=row.study_id,
-                        run_id=row.id,
-                        provider=row.backend or runtime.name.value,
-                        usd=row.cost_usd,
-                        basis=row.cost_basis,
-                        detail={
-                            "stage": self.settings.compute_stage,
-                            "wall_s": wall,
-                            "hardware": row.hardware,
-                            "rates": "blueprint §10.2 (2026-11)",
-                        },
-                    )
-                )
-                if study is not None:
-                    study.spent_usd = Decimal(study.spent_usd) + Decimal(row.cost_usd)
+                self._charge(session, row, study, wall)
             if artifacts_note is not None:
                 row.artifacts_truncated = bool(artifacts_note.truncated)
                 if artifacts_note.skipped:
@@ -1322,8 +1496,14 @@ class Execution:
                 )
             if row.log_bytes:
                 row.log_object_key = f"runs/{run_id}/log/"
-            if status is RunStatus.DONE and row.purpose == RunPurpose.PILOT.value and wall:
-                await _correct_estimates(session, row, wall, bills=runtime.bills)
+            if row.purpose == RunPurpose.PILOT.value:
+                # Review M2: the last pilot to end decides, whether it finished or failed.
+                await _correct_estimates(
+                    session, row, wall or 0.0, bills=runtime.bills, done=status is RunStatus.DONE
+                )
+            # Security audit L-3: a run that ended keeps no checkpoint blob, whatever the end.
+            final_blob = (row.checkpoint or {}).get("key")
+            row.checkpoint = None
             items = []
             if study is not None:
                 items.append(
@@ -1346,6 +1526,127 @@ class Execution:
             else:
                 events = []
         await self.events.publish_committed(events)
+        if final_blob:  # review M9: a finished run keeps no checkpoint
+            with contextlib.suppress(Exception):
+                await self.artifacts.delete(final_blob)
+
+    def _charge(
+        self, session: AsyncSession, row: Run, study: Study | None, wall: float | None
+    ) -> Decimal:
+        """Charge one sandbox (a whole run, or one segment of it) to the ledger and the Study."""
+        from app.compute.planner import run_cost as cost_of
+        from app.contracts.execution import Hardware
+
+        runtime = self.runtime
+        hardware = Hardware(
+            cpu=float(row.limits.get("cpus") or 2),
+            memory_mb=int(row.limits.get("memory_mb") or 4096),
+            gpu=row.hardware.get("gpu"),
+        )
+        usd = cost_of(wall or 0, hardware, bills=runtime.bills)
+        earlier = sum((Decimal(str(s.get("cost_usd") or 0)) for s in row.segments), Decimal(0))
+        row.cost_usd = earlier + usd
+        row.cost_basis = (CostBasis.ESTIMATED_FROM_RATES if runtime.bills else CostBasis.NONE).value
+        session.add(
+            ComputeLedgerEntry(
+                study_id=row.study_id,
+                run_id=row.id,
+                provider=row.backend or runtime.name.value,
+                usd=usd,
+                basis=row.cost_basis,
+                detail={
+                    "stage": self.settings.compute_stage,
+                    "wall_s": wall,
+                    "segment": row.segment,
+                    "hardware": row.hardware,
+                    "rates": "blueprint §10.2 (2026-11)",
+                },
+            )
+        )
+        if study is not None:
+            study.spent_usd = Decimal(study.spent_usd) + usd
+        return usd
+
+    async def _next_segment(self, run_id: UUID, reason: str, exit_info: Any) -> bool:
+        """End this sandbox's segment and queue the run again from its last checkpoint.
+
+        The segment is charged now; whatever it logged after that checkpoint is dropped (the
+        next segment logs it again). False when the run is no longer running here."""
+        async with self.sessions.begin() as session:
+            row = await session.get(Run, run_id, with_for_update=True)
+            if row is None or row.status != RunStatus.RUNNING.value or not row.checkpoint:
+                return False
+            study = await session.get(Study, row.study_id) if row.study_id else None
+            now = datetime.now(UTC)
+            wall = _segment_wall(row, exit_info, now)
+            usd = self._charge(session, row, study, wall) if row.sandbox_ref else Decimal(0)
+            checkpoint = dict(row.checkpoint)
+            await _truncate_series(session, run_id, dict(checkpoint.get("series") or {}))
+            row.metric_points = int(checkpoint.get("metric_points") or 0)
+            row.segments = [
+                *row.segments,
+                {
+                    "segment": row.segment,
+                    "ended": reason,
+                    "wall_s": wall,
+                    "cost_usd": str(usd),
+                    "checkpoint": checkpoint.get("n"),
+                    "sandbox_ref": row.sandbox_ref,
+                },
+            ]
+            row.segment += 1
+            row.sandbox_ref = None
+            row.output_offset = 0
+            row.exit_code = exit_info.code if exit_info else None
+            progress = dict(row.progress or {})
+            progress.pop("preempt_requested_segment", None)
+            row.progress = progress
+            row.hardware_reported = {
+                k: v for k, v in row.hardware_reported.items() if k != "end_status"
+            }
+            assert_run_transition(RunStatus.RUNNING, RunStatus.PAUSED)
+            assert_run_transition(RunStatus.PAUSED, RunStatus.QUEUED)
+            row.status = RunStatus.QUEUED.value
+            items = []
+            if study is not None:
+                items.append(
+                    event(
+                        study,
+                        EventType.STUDY_RUN_RESUMED,
+                        RunResumedPayload(
+                            run_id=row.id,
+                            segment=row.segment,
+                            reason="preempted" if reason == "preempted" else "time_limit",
+                            checkpoint=int(checkpoint.get("n") or 1),
+                            wall_s=wall,
+                            cost_usd=usd,
+                        ).model_dump(mode="json"),
+                        AgentName.RUNNER,
+                    )
+                )
+            events = await self.publish(session, items)
+            log.info(
+                "run_segment_ended",
+                run_id=str(run_id),
+                reason=reason,
+                segment=row.segment - 1,
+                checkpoint=checkpoint.get("n"),
+            )
+        await self.events.publish_committed(events)
+        return True
+
+    async def force_preemption(self, run_id: UUID) -> bool:
+        """Kill a running sandbox as a preemption would (the Stage 6 DoD check, an Ops action).
+
+        The run then resumes from its last checkpoint like after a real preemption."""
+        async with self.sessions.begin() as session:
+            row = await session.get(Run, run_id, with_for_update=True)
+            if row is None or row.status != RunStatus.RUNNING.value or not row.sandbox_ref:
+                return False
+            row.progress = {**(row.progress or {}), "preempt_requested_segment": row.segment}
+            ref = row.sandbox_ref
+        await self.runtime.backend.cancel(ref)
+        return True
 
     async def _finish_tick(self, study_id: UUID, token: UUID, plan_id: UUID | None) -> None:
         async with self.sessions.begin() as session:
@@ -1389,6 +1690,7 @@ def replan(planning: dict[str, Any], overrides: dict[str, Any], settings: Settin
         backend_bills=bills(settings),
         simulate_probe=dict(planning.get("simulate_probe") or {}),
         overrides=overrides,
+        gpus=tuple(settings.compute_gpus) if bills(settings) and planning.get("gpu") else (),
     )
     return plan_experiments(
         experiments=ExperimentsFile.model_validate(planning["experiments"]),
@@ -1408,8 +1710,12 @@ async def decide_plan(
     study_id: UUID,
     approve: bool,
     overrides: dict[str, Any] | None = None,
+    actor: str | None = None,
+    max_budget_usd: Decimal | None = None,
 ) -> ExperimentPlan:
-    """The owner approves (overrides become USER_CONFIRMED) or denies the waiting plan."""
+    """The owner approves (overrides become USER_CONFIRMED) or denies the waiting plan.
+
+    `actor` names a script that decided on the owner's account (recorded with the decision)."""
     study = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
     if study is None or study.owner_id != owner_id or study.is_fake:
         raise NotFoundError("study not found")
@@ -1425,15 +1731,25 @@ async def decide_plan(
         raise ConflictError("overrides can be set only before the plan's runs start")
     if approve and started:
         # A gate reached during execution: approving accepts the estimated cost of what is left.
-        remaining = await session.scalar(
-            select(func.coalesce(func.sum(Run.est_cost_usd), 0)).where(
-                Run.plan_id == row.id,
-                Run.status.in_(
-                    [RunStatus.PLANNED.value, RunStatus.QUEUED.value, RunStatus.RUNNING.value]
-                ),
+        left = (
+            await session.scalars(
+                select(Run).where(
+                    Run.plan_id == row.id,
+                    Run.status.in_(
+                        [RunStatus.PLANNED.value, RunStatus.QUEUED.value, RunStatus.RUNNING.value]
+                    ),
+                )
             )
-        )
-        needed = Decimal(study.spent_usd) + Decimal(remaining or 0)
+        ).all()
+        # The same reservation the budget check uses, so an approval always lets the run start.
+        remaining = sum((reservation(r, list(row.entries)) for r in left), Decimal(0))
+        needed = Decimal(study.spent_usd) + remaining
+        if max_budget_usd is not None and needed > max_budget_usd:
+            # Security round 3: a ceiling refuses before anything is saved.
+            raise ConflictError(
+                f"approval refused: it needs a budget of ${needed:.2f}, over the ceiling "
+                f"${max_budget_usd:.2f}"
+            )
         if needed > Decimal(study.budget_usd):
             row.approval_reasons = [
                 *row.approval_reasons,
@@ -1468,6 +1784,7 @@ async def decide_plan(
             "overrides": overrides or {},
             "est_cost_usd": str(row.est_cost_usd),
             "budget_usd": str(study.budget_usd),
+            "actor": actor or "owner",
         },
     )
     items = [
@@ -1548,7 +1865,7 @@ def _run_config(entry: PlanEntry, seed: int) -> dict[str, Any]:
         "seed": seed,
         "fidelity": entry.fidelity.value,
         "device": "cuda" if entry.hardware.gpu else "cpu",
-        "time_budget_s": float(entry.timeout_s),
+        "time_budget_s": time_budget(entry.timeout_s),
     }
 
 
@@ -1568,6 +1885,118 @@ def _mounts_of(run: Run) -> tuple[DatasetMount, ...]:
         for name, info in (run.dataset_checksums or {}).items()
         if isinstance(info, dict) and info.get("volume") and info.get("fingerprint")
     )
+
+
+_README_NOTE: Final = re.compile(r"reproduc|not intended|differences?", re.I)
+_SENTENCE: Final = re.compile(r"(?<=[.!?])\s+(?=[A-Z\[])")
+
+
+def _repository_record(scope: str | None, repository: tuple[str, str] | None) -> dict[str, Any]:
+    """What a repository-mode implementation records: the pinned source and, verbatim, the
+    README's own statements about reproduction or differences (EVALUATION_PLAN v1.8)."""
+    if repository is None:
+        return {}
+    from app.compute.data_service import canonical
+
+    name, text = repository
+    readme = (
+        text.split("--- README.md\n", 1)[1].split("\n--- ", 1)[0]
+        if "--- README.md\n" in text
+        else ""
+    )
+    notes = [
+        sentence.strip()
+        for paragraph in re.split(r"\n\s*\n", readme)
+        for sentence in _SENTENCE.split(" ".join(paragraph.split()))
+        if _README_NOTE.search(sentence)
+    ]
+    return {"name": name, "source": canonical(name).source, "readme_notes": notes[:10]}
+
+
+async def _repository_for(scope: str | None) -> tuple[str, str] | None:
+    """Repository mode: the pinned official repository's files, for the Coder (trusted prepare:
+    downloaded or read from the verified cache, checked against the pinned checksum)."""
+    name = scope_repository(scope)
+    if name is None:
+        return None
+    import httpx
+
+    from app.compute.data_service import canonical
+    from app.compute.datasets import fetch
+
+    async with httpx.AsyncClient(timeout=120.0) as http:
+        prepared = await fetch(canonical(name), http)
+    with tarfile.open(fileobj=io.BytesIO(prepared.payload)) as archive:
+        files = {
+            m.name: archive.extractfile(m).read()  # type: ignore[union-attr]
+            for m in archive.getmembers()
+            if m.isfile()
+        }
+    return repository_text(name, files)
+
+
+def _segment_wall(row: Run, exit_info: Any, now: datetime) -> float | None:
+    """The backend's clock for this sandbox, capped at its timeout (a late poll never bills)."""
+    started = row.segment_started_at or row.started_at
+    wall = (
+        exit_info.wall_s
+        if exit_info and exit_info.wall_s
+        else ((now - started).total_seconds() if started else None)
+    )
+    limit = row.limits.get("timeout_s")
+    if wall is not None and isinstance(limit, int | float):
+        wall = min(wall, float(limit) + 60)
+    return wall
+
+
+def _resumable(run: Run) -> bool:
+    """Full and reduced runs resume from checkpoints; smoke tests, pilots and banks never do."""
+    return (
+        run.fidelity in RESUMABLE_FIDELITIES
+        and run.purpose not in {RunPurpose.PILOT.value, RunPurpose.SIMULATE.value}
+        and not (run.config or {}).get("batch")
+    )
+
+
+def _progress(current: dict[str, Any], record: Any, segment: int) -> dict[str, Any]:
+    """Progress lines timed by the control plane's clock (the run's own `t` is never used)."""
+    now = datetime.now(UTC).isoformat()
+    seen = {"done": int(record.done), "at": now, "segment": segment}
+    out = dict(current or {})
+    out["total"] = int(record.total)
+    if "first" not in out or out["first"].get("segment") != segment:
+        out["first"] = seen  # throughput is measured within one sandbox
+    out["last"] = seen
+    return out
+
+
+async def _series_lengths(session: AsyncSession, run_id: UUID) -> dict[str, int]:
+    rows = (
+        await session.execute(
+            select(
+                MetricSeries.name,
+                MetricSeries.split,
+                func.coalesce(func.cardinality(MetricSeries.steps), 0),
+            ).where(MetricSeries.run_id == run_id)
+        )
+    ).all()
+    return {f"{name}|{split}": int(length) for name, split, length in rows}
+
+
+async def _truncate_series(session: AsyncSession, run_id: UUID, lengths: dict[str, int]) -> None:
+    """Drop what a segment logged after its last checkpoint: the next segment logs it again."""
+    rows = (
+        await session.scalars(
+            select(MetricSeries).where(MetricSeries.run_id == run_id).with_for_update()
+        )
+    ).all()
+    for row in rows:
+        keep = lengths.get(f"{row.name}|{row.split}", 0)
+        if keep <= 0:
+            await session.delete(row)
+        elif len(row.steps) > keep:
+            row.steps = list(row.steps[:keep])
+            row.values = list(row.values[:keep])
 
 
 async def _append_metrics(session: AsyncSession, run_id: UUID, metrics: list[Any]) -> None:
@@ -1592,23 +2021,130 @@ async def _append_metrics(session: AsyncSession, run_id: UUID, metrics: list[Any
 
 
 async def _correct_estimates(
-    session: AsyncSession, pilot: Run, wall_s: float, *, bills: bool
+    session: AsyncSession, pilot: Run, wall_s: float, *, bills: bool, done: bool = True
 ) -> None:
-    """Blueprint §10.4: the L1 pilot corrects the formula estimate of its experiment's L3 runs,
-    on the hardware those runs are planned for."""
+    """Blueprint §10.4: the L1 pilots correct the formula estimate of their experiment's L3 runs.
+
+    Stage 6: a pilot that printed progress lines is projected from its measured throughput
+    (timed by our clock); otherwise from its wall time over the pilot fraction, labelled
+    unmeasured. With several candidate GPUs, once every pilot has ended the L3 runs take the
+    hardware with the lowest projected cost per run."""
     experiment = (pilot.entry_key or "").split(":", 1)[0]
+    if done and wall_s:
+        full, method = _projected_full_s(pilot, wall_s)
+        pilot.progress = {**(pilot.progress or {}), "projected_full_s": full, "projection": method}
     plan = await session.get(ExperimentPlan, pilot.plan_id)
-    entries = list(plan.entries) if plan else []
-    full = wall_s / PILOT_FRACTION
+    if plan is None:
+        return
+    pilots = (
+        await session.scalars(
+            select(Run).where(Run.plan_id == pilot.plan_id, Run.purpose == RunPurpose.PILOT.value)
+        )
+    ).all()
+    mine = [r for r in pilots if (r.entry_key or "").split(":", 1)[0] == experiment]
+    if any(RunStatus(r.status) not in TERMINAL for r in mine if r.id != pilot.id):
+        return  # another candidate is still measuring
+    entries = list(plan.entries)
+    measured: list[tuple[Decimal, float, Any, str]] = []
+    for r in mine:
+        projected = (r.progress or {}).get("projected_full_s")
+        finished = (r.id == pilot.id and done) or (
+            r.id != pilot.id and r.status == RunStatus.DONE.value
+        )
+        if finished and projected:
+            hardware = _entry_of(entries, r.entry_key or "").hardware
+            cost = run_cost(float(projected), hardware, bills=bills)
+            how = (r.progress or {}).get("projection", "")
+            measured.append((cost, float(projected), hardware, f"{hardware.gpu or 'cpu'}: {how}"))
+    if not measured:
+        return
+    cost, full, hardware, _ = min(measured, key=lambda m: m[0])
+    note = "; ".join(
+        f"{label}, about {seconds / 60:.0f} min, ${c:.2f} per run"
+        for c, seconds, _h, label in sorted(measured, key=lambda m: m[0])
+    )
+    floor = GPU_MIN_TIMEOUT_S if hardware.gpu else MIN_TIMEOUT_S
+    timeout = int(min(MAX_TIMEOUT_S, max(floor, full * PILOT_TIMEOUT_FACTOR)))
+    updated = []
+    for raw in entries:
+        entry = PlanEntry.model_validate(raw)
+        if entry.experiment == experiment and entry.fidelity.value in FULL_FIDELITIES:
+            entry = entry.model_copy(
+                update={
+                    "hardware": hardware,
+                    "est_seconds_per_run": full,
+                    "est_cost_usd": cost,
+                    "timeout_s": timeout,
+                    "pilot_note": f"chosen from L1 pilots: {note}"[:1000],
+                }
+            )
+        updated.append(entry.model_dump(mode="json"))
+    plan.entries = updated
     rows = (
         await session.scalars(
             select(Run).where(Run.plan_id == pilot.plan_id, Run.status == RunStatus.PLANNED.value)
         )
     ).all()
     for row in rows:
-        if (row.entry_key or "").split(":", 1)[0] == experiment and row.fidelity == "L3":
-            entry = _entry_of(entries, row.entry_key or "")
-            row.est_cost_usd = run_cost(full, entry.hardware, bills=bills)
+        if (row.entry_key or "").split(":", 1)[0] == experiment and row.fidelity in FULL_FIDELITIES:
+            row.est_cost_usd = cost
+            row.config = {
+                **row.config,
+                "device": "cuda" if hardware.gpu else "cpu",
+                "time_budget_s": time_budget(timeout),
+            }
+
+
+def _projected_full_s(pilot: Run, wall_s: float) -> tuple[float, str]:
+    progress = pilot.progress or {}
+    first, last, total = progress.get("first"), progress.get("last"), progress.get("total")
+    started = pilot.segment_started_at or pilot.started_at
+    if (
+        first
+        and last
+        and total
+        and started
+        and int(last["done"]) > int(first["done"])
+        and (
+            datetime.fromisoformat(last["at"]) - datetime.fromisoformat(first["at"])
+        ).total_seconds()
+        >= MIN_MEASURED_S
+    ):
+        t_first = datetime.fromisoformat(first["at"])
+        t_last = datetime.fromisoformat(last["at"])
+        per_unit = (t_last - t_first).total_seconds() / (int(last["done"]) - int(first["done"]))
+        startup = max(0.0, (t_first - started).total_seconds() - per_unit * int(first["done"]))
+        if per_unit > 0:
+            full = startup + per_unit * int(total)
+            return full, (
+                f"measured {per_unit:.1f} s per unit over {int(last['done']) - int(first['done'])}"
+                f" of {int(total)} units, plus {startup:.0f} s start-up"
+            )
+    if last and total and started and int(last["done"]) > 0:
+        # Our polls saw the progress lines together (a busy worker): our clock still bounds the
+        # rate from above, start-up included. The run's own clock is never used (review M3); its
+        # progress counts are still telemetry, so a forged count could lower an estimate, which
+        # the per-segment budget re-check, MAX_SEGMENTS and the stage's hard cap bound (R2).
+        elapsed = (datetime.fromisoformat(last["at"]) - started).total_seconds()
+        per_unit = elapsed / int(last["done"])
+        if per_unit > 0:
+            return per_unit * int(total), (
+                f"measured by our clock with start-up included (conservative): at most "
+                f"{per_unit:.1f} s per unit over {int(last['done'])} of {int(total)} units"
+            )
+    return wall_s / PILOT_FRACTION, "unmeasured: pilot wall time over the pilot fraction"
+
+
+def reservation(run: Run, entries: list[dict[str, Any]]) -> Decimal:
+    """What a run may cost in one sandbox: at least its worst case (its timeout on its hardware),
+    since an estimate can rest on the run's own progress lines (security audit M-1). The budget
+    check and the approval use this same number (round 2, R2-M1). Fails closed."""
+    estimate = Decimal(run.est_cost_usd or 0)
+    try:
+        entry = _entry_of(entries, run.entry_key or "")
+    except AppError:
+        return estimate * Decimal(str(TIMEOUT_FACTOR))
+    return max(estimate, run_cost(entry.timeout_s, entry.hardware, bills=True))
 
 
 def _entry_of(entries: list[dict[str, Any]], key: str) -> PlanEntry:

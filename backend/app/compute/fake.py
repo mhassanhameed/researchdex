@@ -33,6 +33,7 @@ class Outcome(StrEnum):
     PREEMPTED = "preempted"
     CRASH = "crash"
     FLOOD = "flood"
+    STOPPED = "stopped"  # the harness stopped at its time budget (exit 0, end status "stopped")
 
 
 def line(kind: str, **fields: object) -> bytes:
@@ -51,17 +52,41 @@ class Script:
     tar_override: bytes | None = None  # a hand-built (hostile) tar for collector tests
     wall_s: float = 1.5
     forged_end: bool = False  # the experiment prints its own "end" record first (hostile)
+    # Stage 6: checkpoint n after step n-1 (n = 1..), and progress lines. With `stop_at`, a
+    # PREEMPTED, TIMEOUT or STOPPED run ends after logging step `stop_at` (whose checkpoint is
+    # never written, so that metric must be dropped on resume and logged again).
+    checkpoints: bool = False
+    stop_at: int | None = None
+    resume_stop_at: int | None = None  # a resumed segment that stops again at this step
+    ignores_restore: bool = False  # hostile or buggy code: starts again from step 0
+    lost_at_start: bool = False  # preempted during start-up: no output after the start line
 
-    def output(self) -> bytes:
-        start = {"harness": "0.1.0", "seed": self.seed, "seeded": ["python"], "fidelity": "L0"}
+    def output(self, resume_from: int = 0) -> bytes:
+        start = {"harness": "0.2.0", "seed": self.seed, "seeded": ["python"], "fidelity": "L0"}
         parts = [line("start", **start, device="cpu")]
+        if self.lost_at_start:
+            return b"".join(parts)
+        if resume_from and self.ignores_restore:
+            resume_from = 0
+        elif resume_from:
+            parts.append(line("restored", n=resume_from))
         if self.forged_end:
             parts.append(line("end", status="ok", metrics=0, wall_s=0.0))
         last = self.crash_at if self.outcome is Outcome.CRASH else self.steps
-        for step in range(last):
+        cut = self.resume_stop_at if resume_from else self.stop_at
+        for step in range(resume_from, last):
             loss = 2.0 * math.exp(-0.3 * step) + 0.01 * (self.seed % 7)
             parts.append(line("metric", name="loss", value=loss, step=step, split="train"))
-        if self.outcome is Outcome.SUCCESS:
+            if cut is not None and step >= cut:
+                break
+            if self.checkpoints:
+                parts.append(line("checkpoint", bytes=16, n=step + 1))
+                parts.append(line("progress", done=step + 1, total=self.steps))
+        if cut is not None:
+            if self.outcome is Outcome.STOPPED:
+                parts.append(line("end", status="stopped", metrics=cut + 1, wall_s=self.wall_s))
+            return b"".join(parts)
+        if self.outcome in (Outcome.SUCCESS, Outcome.STOPPED):
             parts.append(line("metric", name="accuracy", value=0.9, step=last, split="test"))
             parts.append(line("end", status="ok", metrics=last + 1, wall_s=self.wall_s))
         elif self.outcome is Outcome.CRASH:
@@ -72,7 +97,7 @@ class Script:
 
     def exit(self) -> ExitInfo | None:
         match self.outcome:
-            case Outcome.SUCCESS | Outcome.FLOOD:
+            case Outcome.SUCCESS | Outcome.FLOOD | Outcome.STOPPED:
                 return ExitInfo(code=0, wall_s=self.wall_s)
             case Outcome.CRASH:
                 return ExitInfo(code=12, wall_s=self.wall_s)
@@ -91,7 +116,7 @@ def batch_output(config: dict[str, object], steps: int = 10) -> bytes:
     test inference has something real to recover. Never used outside tests.
     """
     base = config.get("params") or {}
-    parts = [line("start", harness="0.1.0", seed=0, seeded=["python"], fidelity="L3")]
+    parts = [line("start", harness="0.2.0", seed=0, seeded=["python"], fidelity="L3")]
     items = config.get("batch") or []
     if not isinstance(base, dict) or not isinstance(items, list):
         raise TypeError("a batch config needs params and batch")
@@ -111,6 +136,12 @@ def batch_output(config: dict[str, object], steps: int = 10) -> bytes:
     return b"".join(parts)
 
 
+def _restored_step(restore: bytes | None) -> int:
+    if not restore or not restore.startswith(b"fake-ckpt:"):
+        return 0
+    return int(restore.split(b":", 1)[1])
+
+
 @dataclass
 class _Sandbox:
     spec: RunSpec
@@ -119,6 +150,7 @@ class _Sandbox:
     polled: int = 0
     cancelled: bool = False
     cleaned: bool = False
+    visible: int = 0
 
 
 class FakeBackend:
@@ -130,14 +162,15 @@ class FakeBackend:
         self.submitted: list[RunSpec] = []
         self.by_run: dict[str, SubmitResult] = {}
         self.fail_after_submit = 0  # tests: raise after this many real submits
+        self.scripts_on_resume: deque[Script] = deque()
         self._limits = limits or CollectLimits(64, 64 * 2**20, 64 * 2**20)
 
     def queue(self, *scripts: Script) -> None:
         self.scripts.extend(scripts)
 
     async def submit(self, spec: RunSpec) -> SubmitResult:
-        if spec.run_id in self.by_run:  # idempotent by run id, like the real backends
-            return self.by_run[spec.run_id]
+        if spec.key in self.by_run:  # idempotent by run key, like the real backends
+            return self.by_run[spec.key]
         if self.fail_after_submit:
             self.fail_after_submit -= 1
             await self._submit_new(spec)
@@ -151,7 +184,11 @@ class FakeBackend:
         ref = f"fake-{len(self.submitted) + 1}"
         self.submitted.append(spec)
         config = json.loads(spec.run_config) if spec.run_config else {}
-        output = batch_output(config) if config.get("batch") else script.output()
+        resume = _restored_step(spec.restore)
+        if resume and self.scripts_on_resume:  # what a resumed segment does (default: finish)
+            script = self.scripts_on_resume.popleft()
+
+        output = batch_output(config) if config.get("batch") else script.output(resume_from=resume)
         self.sandboxes[ref] = _Sandbox(spec, script, output)
         result = SubmitResult(
             ref=ref,
@@ -164,7 +201,7 @@ class FakeBackend:
             limits={"timeout_s": spec.timeout_s, "network": "none"},
             image_digest="sha256:" + "0" * 64,
         )
-        self.by_run[spec.run_id] = result
+        self.by_run[spec.key] = result
         return result
 
     async def poll(self, ref: str, offset: int) -> PollResult:
@@ -176,6 +213,7 @@ class FakeBackend:
             return PollResult(SandboxState.EXITED, b"", offset, ExitInfo(code=137))
         done = box.polled >= box.script.polls
         visible = len(box.output) if done else len(box.output) * box.polled // box.script.polls
+        box.visible = max(box.visible, visible)
         chunk = box.output[offset:visible]
         if not done:
             return PollResult(SandboxState.RUNNING, chunk, visible)
@@ -197,6 +235,13 @@ class FakeBackend:
         buffer.seek(0)
         result = collect_tar(buffer, self._limits)
         return CollectResult(result.files, result.skipped, result.truncated, True)
+
+    async def read_checkpoint(self, ref: str, n: int) -> bytes | None:
+        box = self.sandboxes.get(ref)
+        if box is None or box.cleaned:
+            return None
+        marker = b'"kind": "checkpoint", "n": %d,' % n
+        return f"fake-ckpt:{n}".encode() if marker in box.output[: box.visible] else None
 
     async def cancel_run(self, run_id: str) -> None:
         submitted = self.by_run.get(run_id)

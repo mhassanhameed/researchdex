@@ -42,6 +42,8 @@ from modal.types import FileEntryType
 
 from app.compute.backend import (
     BUNDLE_SUBDIR,
+    CHECKPOINT_MAX_BYTES,
+    RESTORE_PATH,
     RUN_CONFIG_NAME,
     CollectResult,
     DatasetMount,
@@ -50,6 +52,7 @@ from app.compute.backend import (
     RunSpec,
     SandboxState,
     SubmitResult,
+    checkpoint_file,
 )
 from app.compute.data_service import DatasetRecord, canonical
 from app.compute.datasets import fetch, fingerprint
@@ -269,7 +272,7 @@ def build_image(steps: list[ImageStep]) -> modal.Image:
     return image
 
 
-def program(command: tuple[str, ...] | None) -> list[str]:
+def program(command: tuple[str, ...] | None, *, restore: bool = False) -> list[str]:
     """The sandbox's only program, with nothing inherited from the image's environment."""
     if command is None:
         command = (
@@ -285,6 +288,7 @@ def program(command: tuple[str, ...] | None) -> list[str]:
             "/work",
             "--data",
             "/data",
+            *(("--restore", RESTORE_PATH) if restore else ()),
         )
     # Drop root before anything of the run starts: uid/gid 65534, no supplementary groups.
     return [
@@ -373,17 +377,22 @@ class ModalBackend:
         with tempfile.TemporaryDirectory(prefix="rdx-modal-") as directory:
             config = Path(directory) / RUN_CONFIG_NAME
             config.write_bytes(spec.run_config)
+            extra = {str(config): f"/rdx/config/{RUN_CONFIG_NAME}"}
+            if spec.restore is not None:  # this run's own checkpoint, read-only in the image
+                restore = Path(directory) / "checkpoint.pkl"
+                restore.write_bytes(spec.restore)
+                extra[str(restore)] = RESTORE_PATH
             steps = image_steps(
                 lock=lock,
                 wheel_dir=HARNESS_WHEEL_DIR,
                 bundle_dir=spec.bundle_dir,
-                extra_files={str(config): f"/rdx/config/{RUN_CONFIG_NAME}"},
+                extra_files=extra,
             )
             image = build_image(steps)
             volumes = {
                 f"/data/{m.name}": modal.Volume.from_name(m.ref).read_only() for m in spec.datasets
             }
-            name = f"rdx-run-{spec.run_id}"
+            name = f"rdx-run-{spec.key}"
             self.spend.start(
                 name=name, purpose="run", hardware=spec.hardware, timeout_s=spec.timeout_s
             )
@@ -432,7 +441,7 @@ class ModalBackend:
             )
         try:
             return await modal.Sandbox.create.aio(
-                *program(spec.command),
+                *program(spec.command, restore=spec.restore is not None),
                 name=name,
                 **create_kwargs(spec, app=app, image=image, volumes=volumes),
             )
@@ -546,6 +555,41 @@ class ModalBackend:
 
     async def collect(self, ref: str) -> CollectResult:
         return CollectResult(files=(), skipped=(COLLECT_NOTE,), truncated=False)
+
+    async def read_checkpoint(self, ref: str, n: int) -> bytes | None:
+        """Copied out by a fixed command of ours run in the sandbox: a regular file only, read
+        with `head -c` so at most CHECKPOINT_MAX_BYTES + 1 bytes ever reach this worker (review
+        M4: a stat-then-read could be raced into reading a huge file)."""
+        path = checkpoint_file(int(n))  # an int we format: no shell text from the run
+        script = (
+            f"[ -f {path} ] && [ ! -L {path} ] && [ ! -p {path} ] && "
+            f"/usr/bin/head -c {CHECKPOINT_MAX_BYTES + 1} {path}"
+        )
+        try:
+            sandbox = await modal.Sandbox.from_id.aio(ref)
+            # As the run's own user, never root (security audit L-1): a swapped link reads only
+            # what the run itself could read.
+            process = await sandbox.exec.aio(
+                "/usr/bin/setpriv",
+                "--reuid=65534",
+                "--regid=65534",
+                "--clear-groups",
+                "/bin/sh",
+                "-c",
+                script,
+                text=False,
+                timeout=120,
+            )
+            data = await process.stdout.read.aio()
+            code = await process.wait.aio()
+        except Exception as error:  # missing, gone or refused: the run simply cannot resume yet
+            log.info("modal_checkpoint_unreadable", ref=ref, n=n, error=type(error).__name__)
+            return None
+        if code != 0 or not isinstance(data, bytes | bytearray) or not data:
+            return None
+        if len(data) > CHECKPOINT_MAX_BYTES:
+            return None
+        return bytes(data)
 
     async def cancel_run(self, run_id: str) -> None:
         name = f"rdx-run-{run_id}"

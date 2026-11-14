@@ -155,6 +155,17 @@
           "title": "Key",
           "type": "string"
         },
+        "manifest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReductionManifest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "needs_approval": {
           "items": {
             "type": "string"
@@ -166,6 +177,19 @@
           "additionalProperties": true,
           "title": "Params",
           "type": "object"
+        },
+        "pilot_note": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pilot Note"
         },
         "purpose": {
           "$ref": "#/$defs/RunPurpose"
@@ -206,9 +230,79 @@
         "est_cost_usd",
         "target_ids",
         "config_diff",
-        "needs_approval"
+        "needs_approval",
+        "pilot_note",
+        "manifest"
       ],
       "title": "PlanEntry",
+      "type": "object"
+    },
+    "Reduction": {
+      "additionalProperties": false,
+      "description": "One value an L2 run changes from the paper, and why (blueprint \u00a79.3).",
+      "properties": {
+        "factor": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Factor",
+          "type": "number"
+        },
+        "paper_value": {
+          "title": "Paper Value"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "run_value": {
+          "title": "Run Value"
+        },
+        "why": {
+          "maxLength": 300,
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "paper_value",
+        "run_value",
+        "factor",
+        "why"
+      ],
+      "title": "Reduction",
+      "type": "object"
+    },
+    "ReductionManifest": {
+      "additionalProperties": false,
+      "description": "What an L2 run reduces. Its absolute values are projections, never verdicts.",
+      "properties": {
+        "comparable_to_paper": {
+          "const": false,
+          "default": false,
+          "title": "Comparable To Paper",
+          "type": "boolean"
+        },
+        "reason": {
+          "maxLength": 500,
+          "title": "Reason",
+          "type": "string"
+        },
+        "reductions": {
+          "items": {
+            "$ref": "#/$defs/Reduction"
+          },
+          "minItems": 1,
+          "title": "Reductions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "reductions",
+        "reason",
+        "comparable_to_paper"
+      ],
+      "title": "ReductionManifest",
       "type": "object"
     },
     "RunPurpose": {
@@ -224,7 +318,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.14.0/experiment_plan_entries.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.18.0/experiment_plan_entries.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -249,5 +343,5 @@
   ],
   "title": "ExperimentPlanEntries",
   "type": "object",
-  "x-schema-version": "0.14.0"
+  "x-schema-version": "0.18.0"
 }

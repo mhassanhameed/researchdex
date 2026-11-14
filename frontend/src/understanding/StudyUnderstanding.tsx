@@ -195,6 +195,7 @@ export function Targets({ data, status, studyId, map }: TargetsProps) {
                   target.kind,
                   target.primary ? "primary" : null,
                   target.testable ? null : "not testable",
+                  target.origin === "user" ? "added by the owner" : null,
                   target.confirmed_at ? "confirmed" : null,
                 ]
                   .filter(Boolean)

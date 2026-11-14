@@ -33,6 +33,8 @@ from app.contracts.execution import (
     Hardware,
     NotRun,
     PlanEntry,
+    Reduction,
+    ReductionManifest,
     RunPurpose,
 )
 from app.contracts.extraction import ComputeClass, ProvenanceLabel
@@ -54,9 +56,22 @@ PILOT_FRACTION: Final = 0.05
 SEEDS_CPU: Final = 5  # decision 2 (ADR 0011)
 SEEDS_GPU: Final = 3
 CPU_HARDWARE: Final = Hardware(cpu=2, memory_mb=4096)
+GPU_CPU: Final = 4.0  # cores beside one GPU (data loading); charged at the CPU core rate
+GPU_MEMORY_MB: Final = 16384
+GPU_CLASSES: Final = frozenset({ComputeClass.C2, ComputeClass.C3, ComputeClass.C4})
 TIMEOUT_FACTOR: Final = 3.0
 MIN_TIMEOUT_S: Final = 300
 MAX_TIMEOUT_S: Final = 2 * 3600  # one segment (blueprint §10.4)
+# Stage 6: a GPU sandbox spends minutes before the run starts (image, CUDA, data loading).
+GPU_MIN_TIMEOUT_S: Final = 600
+
+
+def time_budget(timeout_s: float) -> float:
+    """The harness's time budget inside a sandbox of this timeout. The sandbox's clock starts
+    before the harness (image, data, CUDA), so the budget leaves room for start-up; a run that
+    reaches it stops gracefully (and resumes from its checkpoint) instead of being killed."""
+    return float(max(60.0, timeout_s - min(180.0, 0.25 * timeout_s)))
+
 
 # Tokens for "the library's default" (decision 15). DEFAULTED only when the library is in the
 # base lock, and the reason names it with its version; anything else stays ASSUMED.
@@ -75,6 +90,8 @@ class PlanPolicy:
     study_budget_usd: Decimal
     backend_bills: bool  # False for local Docker: estimates are shown, cost is zero
     gpu: str | None = None
+    # Stage 6: candidate GPUs for C2+ (piloted each; the first is the provisional choice).
+    gpus: tuple[str, ...] = ()
     simulate_probe: dict[str, Any] = field(default_factory=dict)  # declared probe point (CC2)
     overrides: dict[str, Any] = field(default_factory=dict)  # path -> USER_CONFIRMED value
 
@@ -94,6 +111,95 @@ class Plan:
     @property
     def runs(self) -> int:
         return sum(len(entry.seeds) for entry in self.entries.entries)
+
+
+L2_BUDGET_SECONDS: Final = 3600.0  # an L2 run aims at about one hour of its hardware
+BUDGET_WORDS: Final = ("epochs", "epoch", "iterations", "iters", "steps", "max_steps")
+L3_BLOCKED: Final = (
+    "L3 Blocked (hardware): a C4 run needs about {hours:.0f} hours of one GPU or more GPUs; it "
+    "can run only on an external runner (F34). The L2 run below is a declared reduction."
+)
+
+
+def _budget_number(value: Any) -> float | None:
+    """64000, 164, "64k" or "1.2M": the number a training-length value states."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip().lower().replace(",", "")
+        scale = {"k": 1e3, "m": 1e6}.get(text[-1:], 1.0)
+        try:
+            return float(text[:-1] if scale != 1.0 else text) * scale
+        except ValueError:
+            return None
+    return None
+
+
+def reduction_manifest(
+    params: dict[str, Any], parameters: list[ResolvedParameter], prior_seconds: float
+) -> tuple[dict[str, Any], list[ConfigDiff], ReductionManifest] | None:
+    """An L2 configuration: every training-length value scaled so the run takes about
+    L2_BUDGET_SECONDS, each change labelled REDUCED. None when nothing can be reduced."""
+    factor = min(1.0, L2_BUDGET_SECONDS / prior_seconds)
+    if factor >= 1.0:
+        return None  # nothing to reduce: an L2 run would equal the full run
+    reduced = dict(params)
+    reductions: list[Reduction] = []
+    diffs: list[ConfigDiff] = []
+    paths = {p.name: p for p in parameters}
+    for name, value in params.items():
+        last = name.lower().split("_")[-1]
+        if last not in BUDGET_WORDS and name.lower() not in BUDGET_WORDS:
+            continue
+        number = _budget_number(value)
+        if number is None or number <= 1:
+            continue
+        new = max(1, round(number * factor))
+        run_value: Any = str(new) if isinstance(value, str) else new
+        reduced[name] = run_value
+        p = paths.get(name)
+        why = f"scaled by {factor:.3g} so the run takes about {L2_BUDGET_SECONDS / 3600:.0f} h"
+        reductions.append(
+            Reduction(
+                path=p.path if p else name,
+                paper_value=value,
+                run_value=run_value,
+                factor=factor,
+                why=why,
+            )
+        )
+        diffs.append(
+            ConfigDiff(
+                path=p.path if p else name,
+                ledger_value=value,
+                ledger_label=p.label.value if p else "ASSUMED",
+                run_value=run_value,
+                reason=f"L2 reduction: {why}",
+                run_label="REDUCED",
+                inferable=bool(p and p.inferable),
+            )
+        )
+    if not reductions:
+        return None
+    # Review minor 5: schedule milestones (an LR drop "at 32k and 48k") are not scaled; the
+    # manifest says so, because an L2 run may then never reach them.
+    milestones = [
+        name
+        for name, value in params.items()
+        if any(word in name.lower() for word in ("schedule", "milestone", "decay"))
+        and isinstance(value, str)
+    ]
+    reason = "C4: the full run cannot run here; L2 trains for a declared fraction of its length"
+    if milestones:
+        reason += f"; NOT scaled, so possibly never reached: {', '.join(sorted(milestones))}"
+    manifest = ReductionManifest(reductions=reductions, reason=reason[:500])
+    return reduced, diffs, manifest
+
+
+def gpu_hardware(gpu: str) -> Hardware:
+    return Hardware(cpu=GPU_CPU, memory_mb=GPU_MEMORY_MB, gpu=gpu)
 
 
 def run_cost(seconds: float, hardware: Hardware, *, bills: bool) -> Decimal:
@@ -255,8 +361,9 @@ def plan_experiments(
     target_ids: dict[str, Any],
     policy: PlanPolicy,
 ) -> Plan:
-    gpu = policy.gpu
-    hardware = Hardware(cpu=CPU_HARDWARE.cpu, memory_mb=CPU_HARDWARE.memory_mb, gpu=gpu)
+    candidates = policy.gpus if compute_class in GPU_CLASSES else ()
+    gpu = candidates[0] if candidates else policy.gpu
+    hardware = gpu_hardware(gpu) if gpu else CPU_HARDWARE
     seeds = list(range(SEEDS_GPU if gpu else SEEDS_CPU))
     prior = PRIOR_SECONDS[compute_class]
     entries: list[PlanEntry] = []
@@ -312,21 +419,57 @@ def plan_experiments(
                 )
             continue
         choices += picked
-        if compute_class is not ComputeClass.C0:
-            entries.append(
-                _entry(
+        reduced = (
+            reduction_manifest(params, parameters, prior)
+            if compute_class is ComputeClass.C4
+            else None
+        )
+        # A C4 experiment pilots its L2 configuration: the full run is never planned here.
+        pilot_params = reduced[0] if reduced else params
+        pilot_seconds = (min(prior, L2_BUDGET_SECONDS) if reduced else prior) * PILOT_FRACTION
+        if compute_class is not ComputeClass.C0 and not (
+            compute_class is ComputeClass.C4 and reduced is None
+        ):
+            for pilot_hardware in [gpu_hardware(g) for g in candidates] or [hardware]:
+                entry = _entry(
                     experiment,
-                    params,
+                    pilot_params,
                     Fidelity.L1,
                     RunPurpose.PILOT,
                     [0],
-                    hardware,
-                    prior * PILOT_FRACTION,
+                    pilot_hardware,
+                    pilot_seconds,
                     targets,
                     diffs,
                     policy,
                 )
+                if len(candidates) > 1:  # one pilot per candidate GPU
+                    entry = entry.model_copy(update={"key": f"{entry.key}:{pilot_hardware.gpu}"})
+                entries.append(entry)
+        if compute_class is ComputeClass.C4:  # blueprint §10.3: L3 Blocked, L2 declared
+            not_run.append(
+                NotRun(
+                    subject=experiment.key,
+                    reason=L3_BLOCKED.format(hours=prior / 3600),
+                    target_ids=targets,
+                )
             )
+            if reduced is None:
+                not_run.append(
+                    NotRun(
+                        subject=f"{experiment.key} (L2)",
+                        reason="no training-length value to reduce, so no L2 run is planned",
+                        target_ids=targets,
+                    )
+                )
+                continue
+            l2_params, l2_diffs, manifest = reduced
+            entry = _entry(
+                experiment, l2_params, Fidelity.L2, RunPurpose.REPRODUCE, seeds, hardware,
+                min(prior, L2_BUDGET_SECONDS), targets, [*diffs, *l2_diffs], policy,
+            )  # fmt: skip
+            entries.append(entry.model_copy(update={"manifest": manifest}))
+            continue
         entries.append(
             _entry(
                 experiment,
@@ -403,7 +546,8 @@ def _entry(
         approval.append(f"estimated ${cost:.2f} per run is above ${policy.approval_usd:.2f}")
     if hardware.gpu and seconds / 60 * len(seeds) > policy.approval_gpu_min:
         approval.append(f"about {seconds / 60 * len(seeds):.0f} GPU-minutes")
-    timeout = int(min(MAX_TIMEOUT_S, max(MIN_TIMEOUT_S, seconds * TIMEOUT_FACTOR)))
+    floor = GPU_MIN_TIMEOUT_S if hardware.gpu else MIN_TIMEOUT_S
+    timeout = int(min(MAX_TIMEOUT_S, max(floor, seconds * TIMEOUT_FACTOR)))
     return PlanEntry(
         key=f"{experiment.key}:{fidelity.value}:{purpose.value}",
         experiment=experiment.key,

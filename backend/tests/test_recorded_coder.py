@@ -102,7 +102,7 @@ async def test_a_recorded_coder_conversation_replays_into_its_bundle(
 def test_the_recorded_spend_stays_under_the_stage_cap() -> None:
     log = SpendLog(RECORDINGS / "spend.jsonl")
     coder = [json.loads(line) for line in (RECORDINGS / "spend.jsonl").read_text().splitlines()]
-    stages = {"stage-3": Decimal("1.50"), "stage-5": Decimal("1.00")}  # each stage's own cap
+    stages = {"stage-3": Decimal("1.50"), "stage-5": Decimal("1.00"), "stage-6": Decimal("1.00")}
     assert all(entry.get("stage") in stages for entry in coder if "coder" in entry["purpose"])
     for stage, cap in stages.items():
         assert log.stage_total(stage) <= cap

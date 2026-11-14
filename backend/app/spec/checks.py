@@ -493,3 +493,59 @@ def check_proposal(
         conflicts=tuple(conflicts),
         warnings=(*warnings, *checker.warnings),
     )
+
+
+def check_user_target(
+    item: ProposedTarget,
+    pages: dict[int, PageIndex],
+    *,
+    paper_id: UUID,
+    tables: dict[int, list[ParsedTable]] | None = None,
+) -> tuple[ExtractedTarget, list[VerifiedQuote], list[str]] | str:
+    """A target the owner adds from the paper (Stage 6), checked by exactly the code that checks
+    the Extractor's targets: its quote verified on its page, its value inside that quote, its
+    uncertainty read the same way, its warnings kept (a table row such as "ResNet 20 0.27M 8.75"
+    cannot tie its number to a word, as for the Extractor). Returns the reason when refused."""
+    checker = _Checker(paper_id, pages, tables=tables or {})
+    result = checker.target(item)
+    if isinstance(result, str):
+        reasons = [r.reason for r in checker.rejected]
+        return result + (f" ({'; '.join(reasons)})" if reasons else "")
+    return result, list(checker.evidence.values()), list(checker.warnings)
+
+
+OWNER_ADDED: Final = "Added by the owner from the paper; the quote and value were verified by code."
+
+
+def check_user_parameter(
+    path: str,
+    value: str,
+    quote: ProposedEvidence,
+    pages: dict[int, PageIndex],
+    *,
+    paper_id: UUID,
+) -> tuple[LedgerEntry, list[VerifiedQuote]] | str:
+    """A ledger value the owner adds from the paper (Stage 6), checked by the Extractor's own
+    parameter checks. Only a value that stays STATED (quote on its page, value in the quote,
+    about the parameter, no unit conflict) is accepted; anything else is refused with why."""
+    checker = _Checker(paper_id, pages)
+    entry = checker.parameter(
+        ProposedParameter(
+            path=path,
+            value=value,
+            label="STATED",
+            evidence=[quote],
+            default_source="",
+            confidence=1.0,
+            inferable=False,
+            alternatives=[],
+            impact="medium",
+            rationale=OWNER_ADDED,
+        )
+    )
+    if entry.label is not ProvenanceLabel.STATED:
+        reasons = [r.reason for r in checker.rejected]
+        why = entry.rationale or ""
+        return f"{path} = {value!r} is not supported by the quote: {why} {'; '.join(reasons)}"
+    used = set(entry.evidence_ids)
+    return entry, [q for q in checker.evidence.values() if q.id in used]

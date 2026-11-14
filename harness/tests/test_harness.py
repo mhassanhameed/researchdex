@@ -71,15 +71,59 @@ def test_nonfinite_values_are_null_with_a_flag_and_stop_the_run(tmp_path: Path) 
     assert ctx.should_stop()
 
 
-def test_checkpoint_is_atomic_and_restores(tmp_path: Path) -> None:
-    ctx = context(tmp_path, io.StringIO())
+def test_checkpoints_are_numbered_atomic_and_keep_two(tmp_path: Path) -> None:
+    out = io.StringIO()
+    ctx = context(tmp_path, out)
     assert ctx.restore() is None
-    ctx.checkpoint({"step": 1})
-    ctx.checkpoint({"step": 2})
-    assert ctx.restore() == {"step": 2}
+    for step in (1, 2, 3):
+        ctx.checkpoint({"step": step})
     folder = tmp_path / "work" / "checkpoints"
-    assert sorted(p.name for p in folder.iterdir()) == ["latest.pkl"]
-    assert pickle.loads((folder / "latest.pkl").read_bytes()) == {"step": 2}  # noqa: S301
+    assert sorted(p.name for p in folder.iterdir()) == ["ckpt-000002.pkl", "ckpt-000003.pkl"]
+    payload = pickle.loads((folder / "ckpt-000003.pkl").read_bytes())  # noqa: S301
+    assert payload["state"] == {"step": 3} and payload["_rdx_checkpoint"] == 3
+    records = [json.loads(line[len(PREFIX) :]) for line in out.getvalue().splitlines()]
+    assert [r["n"] for r in records if r["kind"] == "checkpoint"] == [1, 2, 3]
+    assert ctx.restore() == {"step": 3}
+
+
+def test_a_new_sandbox_resumes_from_the_placed_checkpoint_with_the_same_randomness(
+    tmp_path: Path,
+) -> None:
+    """Stage 6: the control plane copies checkpoint n into a fresh /work as restore.pkl."""
+    import random
+
+    import numpy as np
+
+    first = context(tmp_path / "a", io.StringIO())
+    random.seed(1)
+    np.random.seed(1)
+    first.checkpoint({"epoch": 4})
+    expected = (random.random(), float(np.random.rand()))  # noqa: S311
+    placed = tmp_path / "b" / "work" / "checkpoints"
+    placed.mkdir(parents=True)
+    (placed / "restore.pkl").write_bytes(
+        (tmp_path / "a" / "work" / "checkpoints" / "ckpt-000001.pkl").read_bytes()
+    )
+    random.seed(99)
+    np.random.seed(99)
+    out = io.StringIO()
+    second = context(tmp_path / "b", out)
+    assert second.restore() == {"epoch": 4}
+    assert (random.random(), float(np.random.rand())) == expected  # noqa: S311
+    second.checkpoint({"epoch": 5})  # numbering continues across segments
+    assert (placed / "ckpt-000002.pkl").is_file()
+    kinds = [json.loads(line[len(PREFIX) :])["kind"] for line in out.getvalue().splitlines()]
+    assert kinds == ["restored", "checkpoint"]
+
+
+def test_progress_is_validated_and_emitted(tmp_path: Path) -> None:
+    out = io.StringIO()
+    ctx = context(tmp_path, out)
+    ctx.progress(3, 164)
+    assert json.loads(out.getvalue()[len(PREFIX) :])["done"] == 3
+    for bad in ((5, 4), (-1, 4), (0, 0)):
+        with pytest.raises(ValueError):
+            ctx.progress(*bad)
 
 
 def test_dataset_names_cannot_escape_the_data_volume(tmp_path: Path) -> None:
@@ -190,3 +234,32 @@ def test_a_batch_is_bounded(tmp_path: Path) -> None:
     batch = [{"point": i, "seed": 1, "params": {}} for i in range(2000)]
     code, _ = run(tmp_path, "ok", params={}, batch=batch)
     assert code == Exit.CONFIG_INVALID
+
+
+def test_the_restore_flag_resumes_a_run_in_a_fresh_work_directory(tmp_path: Path) -> None:
+    """The bundle `resumable` checkpoints after each of 3 epochs; killed after epoch 1 and resumed
+    from that checkpoint, it logs the same values as one uninterrupted run."""
+    bundle = Path(__file__).parent / "bundles" / "resumable"
+    config = tmp_path / "run.json"
+    config.write_text(json.dumps({"params": {"epochs": 3}, "seed": 7, "fidelity": "L3",
+                                  "time_budget_s": 60}))  # fmt: skip
+
+    def values(out: io.StringIO) -> dict[int, float]:
+        records = [json.loads(line[len(PREFIX) :]) for line in out.getvalue().splitlines()]
+        return {r["step"]: r["value"] for r in records if r["kind"] == "metric"}
+
+    whole = io.StringIO()
+    args = ["--bundle", str(bundle), "--config", str(config), "--data", str(tmp_path / "d")]
+    assert main([*args, "--work", str(tmp_path / "w1")], Emitter(whole)) == Exit.OK
+    first = io.StringIO()
+    stop = tmp_path / "w2" / "stop_after"
+    stop.parent.mkdir()
+    stop.write_text("1")
+    main([*args, "--work", str(tmp_path / "w2")], Emitter(first))
+    saved = tmp_path / "ckpt.pkl"
+    saved.write_bytes((tmp_path / "w2" / "checkpoints" / "ckpt-000001.pkl").read_bytes())
+    second = io.StringIO()
+    resumed = [*args, "--work", str(tmp_path / "w3"), "--restore", str(saved)]
+    assert main(resumed, Emitter(second)) == Exit.OK
+    assert {**values(first), **values(second)} == values(whole)
+    assert min(values(second)) == 2  # it did not redo epoch 1

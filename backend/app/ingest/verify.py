@@ -224,7 +224,8 @@ def complete_sentence(quote: str, page: PageIndex) -> str | None:
 
 def _negated_before(text: str, start: int) -> bool:
     """ "we did not use x" must not verify the quote "use x"."""
-    sentence = re.split(r"[.!?;:]\s", text[:start])[-1]  # a negation never crosses a sentence
+    # A negation never crosses a sentence; the quote may start right after the full stop.
+    sentence = re.split(r"[.!?;:](?:\s|$)", text[:start].rstrip())[-1]
     before = sentence.split()[-_NEGATION_LOOKBEHIND:]
     return any(_bare(word) in _NEGATIONS or _bare(word).endswith("n't") for word in before)
 

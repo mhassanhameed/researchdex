@@ -110,6 +110,23 @@ describe("InferenceView", () => {
     expect(screen.getByText(/flagged: k is close to m/)).toBeInTheDocument();
     expect(screen.getByText(/40% of the paper's calibration points/)).toBeInTheDocument();
   });
+
+  it("shows an engine crash as an engine error, not as 'not possible'", () => {
+    render(
+      <InferenceView
+        inference={{
+          ...BASE,
+          decision: "engine_failed",
+          decision_reason: "the inference engine failed: sbc: SamplingError",
+          validation: [],
+          created_revision_number: null,
+        }}
+      />,
+    );
+    expect(screen.getByTestId("decision")).toHaveTextContent("Engine error");
+    expect(screen.getByText(/sbc: SamplingError/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/not possible/i);
+  });
 });
 
 describe("RevisionDiffView", () => {

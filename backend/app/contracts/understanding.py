@@ -49,6 +49,7 @@ class TargetOut(Contract):
     role: str | None
     evidence_id: UUID
     confirmed_at: datetime | None
+    origin: str = "extracted"  # Stage 6: "user" when the owner added it from the paper
 
 
 class SeriesOut(Contract):
@@ -96,3 +97,27 @@ class StudyUnderstanding(Contract):
 
 class ConfirmTargetsRequest(Contract):
     target_ids: Annotated[list[UUID], Field(min_length=1, max_length=500)]
+
+
+class AddTargetRequest(Contract):
+    """A scalar result the owner adds from the paper (Stage 6). Code checks it exactly as it
+    checks the Extractor's targets: the quote must be on the page and contain the value."""
+
+    description: Annotated[str, Field(min_length=3, max_length=300)]
+    metric: Annotated[str, Field(min_length=1, max_length=100)]
+    split: Annotated[str, Field(max_length=50)] = "test"
+    value: Annotated[str, Field(min_length=1, max_length=40)]
+    uncertainty: Annotated[str, Field(max_length=40)] = ""
+    page: Annotated[int, Field(ge=1, le=2000)]
+    quote: Annotated[str, Field(min_length=8, max_length=600)]
+    primary: bool = True
+
+
+class AddParameterRequest(Contract):
+    """A ledger value the owner adds from the paper (Stage 6). Accepted only as STATED: code
+    checks the quote on its page and the value in the quote, as for the Extractor's values."""
+
+    path: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$", max_length=120)]
+    value: Annotated[str, Field(min_length=1, max_length=120)]
+    page: Annotated[int, Field(ge=1, le=2000)]
+    quote: Annotated[str, Field(min_length=8, max_length=600)]

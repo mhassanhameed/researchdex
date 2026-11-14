@@ -1,0 +1,341 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [
+        {
+          "evidence": [
+            {
+              "page": 4,
+              "quote": "The models are trained on the 1.28 million training images, and evaluated on the 50k validation images."
+            }
+          ],
+          "text": "ImageNet 2012 classification: 1.28M train, 50k val, 100k test"
+        },
+        {
+          "evidence": [
+            {
+              "page": 7,
+              "quote": "which consists of 50k training images and 10k test-"
+            }
+          ],
+          "text": "CIFAR-10: 50k train, 10k test"
+        }
+      ],
+      "environment": {
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "These models are trained with a mini-"
+          }
+        ],
+        "text": "CIFAR-10 trained on two GPUs; Caffe-style implementation; detection uses 8 GPUs."
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "In testing, for comparison studies we adopt the standard\n10-crop testing [21]."
+          }
+        ],
+        "text": "Top-1/top-5 error with 10-crop testing on ImageNet val; single view on CIFAR-10 test."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 7,
+              "quote": "We compare n = {3, 5, 7, 9}, leading to 20, 32, 44, and"
+            }
+          ],
+          "text": "Plain vs ResNet 18/34 layers on ImageNet; shortcut options A/B/C; ResNet-50/101/152; CIFAR-10 depths 20-1202."
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "We initialize the weights\nas in [13] and train all plain/residual nets from scratch."
+          }
+        ],
+        "text": "Weights initialized as in He et al. [13]; trained from scratch with BN."
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "There are totally 6n+2 stacked weighted"
+          }
+        ],
+        "text": "Plain and residual nets with 3x3 convs; ImageNet ResNet-18/34 basic blocks, ResNet-50/101/152 bottleneck blocks; CIFAR ResNet with 6n+2 layers."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We provide comprehensive empirical evidence showing that these residual"
+          }
+        ],
+        "text": "Show that residual learning (identity shortcuts) eases optimization of very deep networks, avoiding degradation, on ImageNet and CIFAR-10."
+      },
+      "objective_fn": {
+        "evidence": [],
+        "text": "Softmax classification (cross-entropy implied) over 1000 classes (ImageNet) or 10 classes (CIFAR-10)."
+      },
+      "optimization": {
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "The learning rate\nstarts from 0.1 and is divided by 10 when the error plateaus"
+          }
+        ],
+        "text": "SGD, momentum 0.9, weight decay 0.0001, batch 256, lr 0.1 divided by 10 on plateau, up to 60e4 iterations."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "We use SGD with a mini-batch size of 256."
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.batch_size.imagenet",
+        "rationale": "Stated.",
+        "value": "256"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "The learning rate\nstarts from 0.1 and is divided by 10 when the error plateaus"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.learning_rate.initial",
+        "rationale": "Stated.",
+        "value": "0.1"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "We\nuse a weight decay of 0.0001 and a momentum of 0.9."
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.momentum",
+        "rationale": "Stated.",
+        "value": "0.9"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "We\nuse a weight decay of 0.0001 and a momentum of 0.9."
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.weight_decay",
+        "rationale": "Stated.",
+        "value": "0.0001"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "These models are trained with a mini-"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.cifar.batch_size",
+        "rationale": "Stated.",
+        "value": "128"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "terminate training at 64k iterations, which is determined on"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.cifar.iterations",
+        "rationale": "Stated with lr drops at 32k and 48k.",
+        "value": "64k"
+      },
+      {
+        "alternatives": [
+          "drops at ~15e4 and ~30e4 iterations as in Fig. 4"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.imagenet.lr_schedule_plateau_epochs",
+        "rationale": "Paper says divided by 10 when error plateaus; exact iterations not given.",
+        "value": ""
+      },
+      {
+        "alternatives": [
+          "5 runs for ResNet-110"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "low",
+        "inferable": false,
+        "label": "ASSUMED",
+        "path": "evaluation.seeds",
+        "rationale": "Seeds not given.",
+        "value": ""
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C4",
+      "data_availability": "public_manual",
+      "evidence": [
+        {
+          "page": 4,
+          "quote": "We use SGD with a mini-batch size of 256."
+        },
+        {
+          "page": 2,
+          "quote": "can be easily implemented using common libraries (e.g., Caffe [19])"
+        }
+      ],
+      "framework": "other",
+      "paper_class": "ml_training"
+    },
+    "targets": [
+      {
+        "description": "ResNet ensemble top-5 error on ImageNet test",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "This leads to 3.57% top-5 error on the test set (Table 5)."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "top-5 error",
+        "primary": true,
+        "split": "test",
+        "testable": false,
+        "uncertainty": "",
+        "value": "3.57"
+      },
+      {
+        "description": "ResNet-152 single-model top-5 val error",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "Our 152-layer ResNet has a single-model\ntop-5 validation error of 4.49%."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "top-5 error",
+        "primary": true,
+        "split": "val",
+        "testable": true,
+        "uncertainty": "",
+        "value": "4.49"
+      },
+      {
+        "description": "34-layer ResNet (option A) top-1 val error vs plain 28.54",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "34 layers 28.54 25.03"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "top-1 error",
+        "primary": true,
+        "split": "val",
+        "testable": true,
+        "uncertainty": "",
+        "value": "25.03"
+      },
+      {
+        "description": "ResNet-110 CIFAR-10 test error",
+        "evidence": [
+          {
+            "page": 8,
+            "quote": "yet is among the state-of-the-art results (6.43%, Table 6)."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "error",
+        "primary": true,
+        "split": "test",
+        "testable": true,
+        "uncertainty": "0.16",
+        "value": "6.43"
+      },
+      {
+        "description": "Plain nets show higher training error with greater depth while ResNets gain accuracy with depth",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "our ResNets\nmanage to overcome the optimization difficulty and demonstrate accuracy gains when the depth increases."
+          }
+        ],
+        "figure_ref": "Figure 4",
+        "kind": "trend",
+        "metric": "training/validation error",
+        "primary": true,
+        "split": "train/val",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-13T19:51:31.252955+00:00",
+  "request_hash": "df95cd6d02a7a2cb612bf0535c3ec9d927234a6ae0ff5a3d0d70b426fad5e70a",
+  "usage": {
+    "cache_creation_input_tokens": 71965,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 2679
+  }
+}

@@ -4,15 +4,27 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, datetime
+from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.events import AgentName, EventIn, EventType
-from app.contracts.extraction import MethodSpec, ReproducibilityProfile
+from app.contracts.extraction import (
+    MethodSpec,
+    ProposedEvidence,
+    ProposedTarget,
+    ProvenanceLabel,
+    ReproducibilityProfile,
+    TargetKind,
+)
+from app.contracts.parsed import ParsedPaper
 from app.contracts.studies import StudyTransitionPayload
 from app.contracts.understanding import (
+    AddParameterRequest,
+    AddTargetRequest,
     EvidenceOut,
     ExtractionInfo,
     FigureOut,
@@ -21,6 +33,7 @@ from app.contracts.understanding import (
     StudyUnderstanding,
     TargetOut,
 )
+from app.core.artifacts import ArtifactStore
 from app.core.audit import record_audit
 from app.core.errors import AppError, ConflictError
 from app.core.events import EventStore
@@ -29,11 +42,14 @@ from app.db.models import (
     Figure,
     FigureSeries,
     MethodSpecRecord,
+    Paper,
     Parameter,
     ParameterSet,
     Study,
     Target,
 )
+from app.ingest.verify import build_page_index
+from app.spec.checks import check_user_parameter, check_user_target
 from app.studies.service import get_study
 from app.studies.states import StudyStatus, assert_transition
 
@@ -65,7 +81,7 @@ def _evidence_out(row: Evidence) -> EvidenceOut:
     )
 
 
-def _parameter_out(row: Parameter) -> ParameterOut:
+def parameter_out(row: Parameter) -> ParameterOut:
     return ParameterOut(
         id=row.id,
         path=row.path,
@@ -81,7 +97,7 @@ def _parameter_out(row: Parameter) -> ParameterOut:
     )
 
 
-def _target_out(row: Target) -> TargetOut:
+def target_out(row: Target) -> TargetOut:
     return TargetOut(
         id=row.id,
         kind=row.kind,
@@ -95,6 +111,7 @@ def _target_out(row: Target) -> TargetOut:
         role=row.role,
         evidence_id=row.evidence_id,
         confirmed_at=row.confirmed_at,
+        origin=row.origin,
     )
 
 
@@ -192,8 +209,8 @@ async def load_understanding(
             warnings=info["warnings"],
         ),
         method_spec=spec,
-        parameters=[_parameter_out(row) for row in parameters],
-        targets=[_target_out(row) for row in targets],
+        parameters=[parameter_out(row) for row in parameters],
+        targets=[target_out(row) for row in targets],
         evidence=[_evidence_out(row) for row in evidence],
         figures=figures,
     )
@@ -251,3 +268,222 @@ async def confirm_targets(
     await events.publish_committed([event])
     await session.refresh(study)  # `updated_at` is set by the database
     return study
+
+
+async def add_target(
+    session: AsyncSession,
+    artifacts: ArtifactStore,
+    *,
+    owner_id: UUID,
+    study_id: UUID,
+    request: AddTargetRequest,
+) -> Target:
+    """Add a scalar target the Extractor did not propose (Stage 6), before confirmation.
+
+    The quote, the page and the value are checked by the Extractor's own target checks; a
+    target that fails them is refused with the reason. The target is stored with
+    origin "user", so reports say who chose it."""
+    await get_study(session, owner_id=owner_id, study_id=study_id)  # 404 for anyone else
+    study = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
+    if study is None:
+        raise ConflictError("this Study no longer exists")
+    if study.is_fake or StudyStatus(study.status) is not StudyStatus.AWAITING_INPUT:
+        raise ConflictError("targets can be added only while the Study waits for confirmation")
+    paper = await session.get(Paper, study.paper_id)
+    if paper is None:
+        raise ConflictError("the Study's paper no longer exists")
+    from app.studies.pipeline import parsed_key  # the stored parse of this paper
+
+    parsed = ParsedPaper.model_validate_json(await artifacts.get_bytes(parsed_key(paper)))
+    proposed = ProposedTarget(
+        kind=TargetKind.SCALAR,
+        description=request.description,
+        metric=request.metric,
+        split=request.split,
+        value=request.value,
+        uncertainty=request.uncertainty,
+        figure_ref="",
+        primary=request.primary,
+        testable=True,
+        evidence=[ProposedEvidence(quote=request.quote, page=request.page)],
+    )
+    pages = {page.number: build_page_index(page) for page in parsed.pages}
+    tables = {page.number: page.tables for page in parsed.pages}
+    checked = check_user_target(proposed, pages, paper_id=paper.id, tables=tables)
+    if isinstance(checked, str):
+        raise AppError(f"the target was not added: {checked}")
+    target, quotes, warnings = checked
+    await _insert_evidence(session, paper.id, quotes)
+    row = Target(
+        study_id=study.id,
+        evidence_id=target.evidence_id,
+        kind=target.kind.value,
+        description=target.description,
+        metric=target.metric,
+        split=target.split,
+        observed=dict(target.observed),
+        sigma=target.sigma,
+        primary=target.primary,
+        testable=target.testable,
+        origin="user",
+    )
+    session.add(row)
+    await session.flush()
+    record_audit(
+        session,
+        action="study.target_added",
+        user_id=owner_id,
+        target=str(study.id),
+        data={
+            "target": str(row.id),
+            "description": row.description,
+            "value": request.value,
+            "page": request.page,
+            "warnings": warnings,
+        },
+    )
+    await session.commit()
+    return row
+
+
+OWNER_ADDED_SET: Final = "owner added from the paper"
+
+
+async def add_parameter(
+    session: AsyncSession,
+    artifacts: ArtifactStore,
+    *,
+    owner_id: UUID,
+    study_id: UUID,
+    request: AddParameterRequest,
+) -> Parameter:
+    """Add (or correct with evidence) one ledger value from the paper before confirmation.
+
+    The value is checked by the Extractor's own parameter checks and accepted only as STATED.
+    History is kept: a new ledger set supersedes the previous one (no row is edited)."""
+    await get_study(session, owner_id=owner_id, study_id=study_id)
+    study = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
+    if study is None:
+        raise ConflictError("this Study no longer exists")
+    if study.is_fake or StudyStatus(study.status) is not StudyStatus.AWAITING_INPUT:
+        raise ConflictError("values can be added only while the Study waits for confirmation")
+    paper = await session.get(Paper, study.paper_id)
+    if paper is None:
+        raise ConflictError("the Study's paper no longer exists")
+    from app.studies.pipeline import parsed_key
+
+    parsed = ParsedPaper.model_validate_json(await artifacts.get_bytes(parsed_key(paper)))
+    pages = {page.number: build_page_index(page) for page in parsed.pages}
+    checked = check_user_parameter(
+        request.path,
+        request.value,
+        ProposedEvidence(quote=request.quote, page=request.page),
+        pages,
+        paper_id=paper.id,
+    )
+    if isinstance(checked, str):
+        raise AppError(f"the value was not added: {checked}")
+    entry, quotes = checked
+    await _insert_evidence(session, paper.id, quotes)
+    latest = await session.scalar(
+        select(ParameterSet)
+        .where(ParameterSet.study_id == study.id)
+        .order_by(ParameterSet.created_at.desc())
+    )
+    previous = (
+        list((await session.scalars(select(Parameter).where(Parameter.set_id == latest.id))).all())
+        if latest
+        else []
+    )
+    conflicting = next(
+        (
+            p
+            for p in previous
+            if p.path == entry.path
+            and p.label == ProvenanceLabel.STATED.value
+            and str(p.value) != str(entry.value)
+        ),
+        None,
+    )
+    if conflicting is not None:  # science audit M-5: never override stated evidence silently
+        raise AppError(
+            f"the value was not added: the paper's text already states {entry.path} = "
+            f"{conflicting.value!r} with a verified quote; two stated values conflict, which only "
+            "a person can resolve"
+        )
+    new_set = ParameterSet(
+        study_id=study.id, parent_id=latest.id if latest else None, created_reason=OWNER_ADDED_SET
+    )
+    session.add(new_set)
+    await session.flush()
+    replaced = None
+    for p in previous:
+        if p.path == entry.path:
+            replaced = p
+            continue
+        session.add(
+            Parameter(
+                set_id=new_set.id, path=p.path, value=p.value, distribution=p.distribution,
+                label=p.label, evidence_ids=list(p.evidence_ids), confidence=p.confidence,
+                inferable=p.inferable, alternatives=list(p.alternatives), impact=p.impact,
+                rationale=p.rationale, default_source=p.default_source, supersedes_id=p.id,
+                origin=p.origin,
+            )
+        )  # fmt: skip
+    row = Parameter(
+        set_id=new_set.id,
+        path=entry.path,
+        value=entry.value,
+        label=entry.label.value,
+        evidence_ids=list(entry.evidence_ids),
+        confidence=entry.confidence,
+        inferable=False,
+        alternatives=list(replaced.alternatives) if replaced else [],
+        impact=entry.impact,
+        rationale=entry.rationale,
+        supersedes_id=replaced.id if replaced else None,
+        origin="user",
+    )
+    session.add(row)
+    await session.flush()
+    record_audit(
+        session,
+        action="study.parameter_added",
+        user_id=owner_id,
+        target=str(study.id),
+        data={
+            "path": entry.path,
+            "value": request.value,
+            "page": request.page,
+            "replaced": {"label": replaced.label, "value": replaced.value} if replaced else None,
+        },
+    )
+    await session.commit()
+    return row
+
+
+async def _insert_evidence(session: AsyncSession, paper_id: UUID, quotes: list[Any]) -> None:
+    if not quotes:
+        return
+    await session.execute(
+        insert(Evidence)
+        .values(
+            [
+                {
+                    "id": quote.id,
+                    "paper_id": paper_id,
+                    "key": f"quote:{quote.id.hex}",
+                    "type": "text",
+                    "page": quote.page,
+                    "bbox": list(quote.bbox),
+                    "content": quote.quote,
+                    "quote": quote.quote,
+                    "verified": True,
+                    "match_score": quote.score,
+                    "data": {"rects": [list(rect) for rect in quote.rects]},
+                }
+                for quote in quotes
+            ]
+        )
+        .on_conflict_do_nothing()
+    )

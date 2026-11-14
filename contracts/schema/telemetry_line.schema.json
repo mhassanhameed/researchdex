@@ -58,6 +58,20 @@
           "title": "Kind",
           "type": "string"
         },
+        "n": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N"
+        },
         "t": {
           "minimum": 0,
           "title": "T",
@@ -73,7 +87,8 @@
         "v",
         "t",
         "kind",
-        "bytes"
+        "bytes",
+        "n"
       ],
       "title": "CheckpointRecord",
       "type": "object"
@@ -327,6 +342,83 @@
       "title": "MetricRecord",
       "type": "object"
     },
+    "ProgressRecord": {
+      "additionalProperties": false,
+      "description": "done of total units (epochs, iterations). Timed by the control plane's own clock.",
+      "properties": {
+        "done": {
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Done",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "progress",
+          "title": "Kind",
+          "type": "string"
+        },
+        "t": {
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "total": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000,
+          "title": "Total",
+          "type": "integer"
+        },
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "t",
+        "kind",
+        "done",
+        "total"
+      ],
+      "title": "ProgressRecord",
+      "type": "object"
+    },
+    "RestoredRecord": {
+      "additionalProperties": false,
+      "description": "The run resumed from checkpoint n (a new segment).",
+      "properties": {
+        "kind": {
+          "const": "restored",
+          "title": "Kind",
+          "type": "string"
+        },
+        "n": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "N",
+          "type": "integer"
+        },
+        "t": {
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v",
+        "t",
+        "kind",
+        "n"
+      ],
+      "title": "RestoredRecord",
+      "type": "object"
+    },
     "StartRecord": {
       "additionalProperties": false,
       "properties": {
@@ -385,7 +477,7 @@
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.14.0/telemetry_line.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.18.0/telemetry_line.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Wrapper used to validate one parsed `@@rdx` line and to export its schema.",
@@ -399,6 +491,8 @@
           "error": "#/$defs/ErrorRecord",
           "health": "#/$defs/HealthRecord",
           "metric": "#/$defs/MetricRecord",
+          "progress": "#/$defs/ProgressRecord",
+          "restored": "#/$defs/RestoredRecord",
           "start": "#/$defs/StartRecord"
         },
         "propertyName": "kind"
@@ -420,6 +514,12 @@
           "$ref": "#/$defs/CheckpointRecord"
         },
         {
+          "$ref": "#/$defs/RestoredRecord"
+        },
+        {
+          "$ref": "#/$defs/ProgressRecord"
+        },
+        {
           "$ref": "#/$defs/EndRecord"
         },
         {
@@ -434,5 +534,5 @@
   ],
   "title": "TelemetryLine",
   "type": "object",
-  "x-schema-version": "0.14.0"
+  "x-schema-version": "0.18.0"
 }

@@ -586,6 +586,11 @@
           "title": "Observed",
           "type": "object"
         },
+        "origin": {
+          "default": "extracted",
+          "title": "Origin",
+          "type": "string"
+        },
         "primary": {
           "title": "Primary",
           "type": "boolean"
@@ -643,13 +648,14 @@
         "testable",
         "role",
         "evidence_id",
-        "confirmed_at"
+        "confirmed_at",
+        "origin"
       ],
       "title": "TargetOut",
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.14.0/study_understanding.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.18.0/study_understanding.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Empty until extraction has finished.",
@@ -724,5 +730,5 @@
   ],
   "title": "StudyUnderstanding",
   "type": "object",
-  "x-schema-version": "0.14.0"
+  "x-schema-version": "0.18.0"
 }

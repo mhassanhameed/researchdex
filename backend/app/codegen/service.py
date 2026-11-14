@@ -8,6 +8,7 @@ ledger values as Config defaults overridden by the experiment's params.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -15,7 +16,8 @@ from typing import Any, Final
 
 from app.codegen.bundle import Bundle, ExperimentsFile
 from app.codegen.params import ResolvedParameter, resolve_parameters
-from app.codegen.prompts import CoderInput, CoderTarget
+from app.codegen.prompts import CPU_COMPUTE, GPU_COMPUTE, CoderInput, CoderTarget
+from app.codegen.scopes import excluded_by_scope, scoped_compute
 from app.compute.backend import ComputeBackend, DatasetMount, RunSpec
 from app.compute.datasets import ALIASES, REGISTRY
 from app.compute.environments import allowlisted, check_requirements
@@ -36,15 +38,57 @@ def target_refs(targets: list[ExtractedTarget]) -> dict[str, ExtractedTarget]:
     return {f"T{i}": target for i, target in enumerate(ordered_targets(targets), start=1)}
 
 
-def dataset_choices() -> dict[str, str]:
-    return {name: REGISTRY[canonical].source for name, canonical in sorted(ALIASES.items())}
+def dataset_choices(spec: object | None = None, scope: str | None = None) -> dict[str, str]:
+    """Datasets offered to the Coder: every small one, and a large one only when the paper's
+    method spec names it (or, when the user approved a run scope, the scope names it). Without
+    a spec: every dataset (what a run may be allowed to mount)."""
+    source = scope if scope else spec
+    text = json.dumps(source, default=str).lower() if source is not None else None
+    offered = {}
+    for name, canonical in sorted(ALIASES.items()):
+        dataset = REGISTRY[canonical]
+        named = dataset.offer_when_named
+        if text is None or not named or any(word in text for word in named):
+            offered[name] = dataset.source
+    return offered
+
+
+REPO_TEXT_SUFFIXES: Final = (".py", ".md", ".txt", ".cfg", ".toml", ".ini", ".yaml", ".yml")
+REPO_TEXT_MAX: Final = 40_000
+_BLOCK_TAG: Final = re.compile(r"<\s*/?\s*(repository_files|paper_data)\s*>", re.IGNORECASE)
+
+
+def repository_text(name: str, files: dict[str, bytes]) -> tuple[str, str]:
+    """(dataset name, what the Coder sees of a repository): every path with its size, and the
+    text of its small source files up to REPO_TEXT_MAX characters in total."""
+    listing = [f"{path} ({len(data)} bytes)" for path, data in sorted(files.items())]
+    shown, used = [], 0
+    for path, data in sorted(files.items()):
+        if not path.lower().endswith(REPO_TEXT_SUFFIXES) or len(data) > 20_000:
+            continue
+        text = data.decode("utf-8", errors="replace")
+        # Security audit L-6: no break-out, whatever the case or spacing of the tag.
+        text = _BLOCK_TAG.sub(lambda m: m.group(0).replace("<", "&lt;"), text)
+        if used + len(text) > REPO_TEXT_MAX:
+            shown.append(f"--- {path}: not shown (the text limit was reached)")
+            continue
+        used += len(text)
+        shown.append(f"--- {path}\n{text}")
+    return name, "Files:\n" + "\n".join(listing) + "\n\n" + "\n".join(shown)
 
 
 def coder_input(
-    checked: CheckedExtraction, *, title: str, scope: str | None = None
+    checked: CheckedExtraction,
+    *,
+    title: str,
+    scope: str | None = None,
+    repository: tuple[str, str] | None = None,
 ) -> tuple[CoderInput, list[ResolvedParameter], dict[str, ExtractedTarget]]:
-    parameters = resolve_parameters(list(checked.ledger))
+    parameters = resolve_parameters(
+        [entry for entry in checked.ledger if not excluded_by_scope(scope, entry.path)]
+    )
     refs = target_refs(list(checked.targets))
+    _, gpu = scoped_compute(scope, checked.profile.compute_class)
     spec = checked.method_spec.model_dump(mode="json", exclude={"__all__": {"evidence_ids"}})
     item = CoderInput(
         title=title,
@@ -55,9 +99,11 @@ def coder_input(
             CoderTarget(ref, t.kind.value, t.description, t.metric, t.primary, dict(t.observed))
             for ref, t in refs.items()
         ],
-        datasets=dataset_choices(),
+        datasets=dataset_choices(spec, scope),
         scope=scope,
         allowed_extras=sorted(allowlisted()),
+        compute=GPU_COMPUTE if gpu else CPU_COMPUTE,
+        repository=repository,
     )
     return item, parameters, refs
 

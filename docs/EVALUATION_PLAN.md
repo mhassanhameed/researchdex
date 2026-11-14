@@ -244,3 +244,165 @@ Optuna TPE with the same simulation budget; ABC rejection.
   hidden value was inside the 90% interval in attempts 1 and 2 as well.
   *Afterwards (2026-11-13):* in the third run the screen dropped the init scheme (S = 0.0), so
   rule 1 was not exercised; that run is in effect a fresh sample of the same procedure.
+- **v1.7 (2026-11-13, Stage 6 Slice 0): engine bug fixes after the Stage 5 results; no rule
+  changed.** *Timing:* written **after** every Stage 5 result. It changes no Stage 5 result and
+  re-runs nothing. Evidence: `docs/stages/stage-6-slice0-investigation.md`.
+  1. **Sampling.** The posterior sampler gave up after 50 fixed batches. It is now exact rejection
+     inside the prior box, up to 2,000,000 draws per observation. In CC5-structural's failure,
+     **most likely** one SBC held-out simulation at the edge of the box ended the whole engine
+     job. This comes from a local reproduction; the failing call was not recorded on Modal.
+  2. **SBC with an unsampleable held-out point.** Before, this case crashed the job. Now the point
+     is counted (`unsampled`) and SBC fails. This fills a gap in item 7 in the conservative
+     direction, because SBC can only disqualify (ADR 0006).
+  3. **A new decision `engine_failed`.** Before, an engine crash ended as "not possible", which
+     reads like "no evidence". Engine errors now name the task that failed.
+
+  Not changed: no prior, threshold (screen, contraction, SBC, predictive), budget, seed rule,
+  acceptance rule or verdict policy. CC2's Stage 5 result (misspecified, 71%) and
+  CC5-structural's (not possible, an engine failure) stay as reported.
+
+  The investigation found four method gaps:
+  - the predictive check runs even when SBC has failed;
+  - the band has no tolerance for numerical differences in a deterministic simulator;
+  - single-network NPE varies a lot across training seeds;
+  - a wide posterior can hide misspecification.
+
+  Any change for these gaps is a **v2**. It must be justified on its own terms, specified before
+  any run, and validated on fresh simulated cases, never on CC2 or CC5.
+- **v1.8 (2026-11-14, Stage 6): repository mode, pre-registered before any run of this case.**
+  *Timing:* committed before the repository-mode code was written and before any extraction,
+  Coder call or run of this case.
+  - **Case CC7 (repository mode, DoD 3).**
+    - **Paper:** Kipf & Welling, "Semi-Supervised Classification with Graph Convolutional
+      Networks" (arXiv 1609.02907).
+    - **Target:** Table 2, GCN accuracy on Cora, 81.5%.
+    - **Repository:** the authors' PyTorch repository `tkipf/pygcn` at commit
+      `1600b5b748b3976413d1e307540ccc62605b4d6d`, cloned in the trusted prepare phase and run
+      only in the sandbox (no network).
+  - **Evidence recorded before any run:** the repository's README says, verbatim: "There are
+    subtle differences between the TensorFlow implementation in https://github.com/tkipf/gcn and
+    this PyTorch re-implementation. This re-implementation serves as a proof of concept and is
+    not intended for reproduction of the results reported in [1]." It is stored as repository
+    evidence (file `README.md`, commit above) and shown with the result.
+  - **Expected outcome (pre-registered): "the repository differs from the paper".**
+    - The Cora accuracy verdict is **not** Equivalent (strict or approximate): Not equivalent or
+      Undetermined.
+    - The Study is never classified Strong or Approximate.
+    - If the rules instead give Equivalent, that is reported as a deviation from this
+      expectation, not hidden.
+  - **What DoD 3 requires:** the official code runs end to end through repository mode:
+    1. pinned clone;
+    2. an adapter that calls the repository's own code, which it does not rewrite;
+    3. sandboxed runs with the policy's seeds;
+    4. verdicts and a classification by the rules.
+
+    DoD 3 does not depend on the verdict. Nothing is tuned: the repository's own defaults are
+    used, and any value the adapter chooses is shown as an implementation choice.
+- **v2 (2026-11-14, Stage 6): a misspecification rule calibrated by simulations.**
+  *PROVISIONAL, review.*
+  *Timing:* written and committed before any v2 code or validation run, and long after the
+  Stage 5 results it is motivated by. Those results stay as reported. v2 applies to a canonical
+  case (CC2, CC5) only after its validation below has met its targets; such a re-run is a
+  separately reported v2 result.
+
+  **Why, on its own terms** (not CC2's outcome):
+  - The v1 check calls a model misspecified when fewer than 80% of x_o's grid points fall in
+    the band [q5 − 1.645σ, q95 + 1.645σ] of 20 posterior draws.
+  - Its threshold is absolute, and its band width is the posterior's width. So:
+    - (a) a narrow or biased posterior from a deterministic simulator fails it with a correct
+      model;
+    - (b) a wide posterior passes it with a wrong model;
+    - (c) it runs even when SBC has failed, although a predictive check assumes a calibrated
+      posterior.
+  - These are properties of the rule, shown in Slice 0 on stored simulations.
+
+  **v2 rule.**
+  1. **Precedence.** If SBC fails, the decision is "rejected (SBC failed)". The predictive
+     coverage is still reported, but it never sets the misspecified flag.
+  2. **Calibrated discrepancy.** Given x and its posterior samples θ_s:
+     - D(x) is the median over s of RMS_z(x − ê(θ_s)).
+     - ê is a k-nearest-neighbour emulator (k = 5, distance in the standardised θ box) built
+       from the training simulations.
+     - z standardises each grid point by the training simulations' standard deviation plus σ.
+     - The same D is computed for each held-out simulation (its own posterior, the same
+       emulator).
+     - p = (1 + #{held-out D ≥ D(x_o)}) / (1 + n_held-out).
+     - **p < 0.01 means misspecified.** The emulator's own error is in both sides, so the test
+       is calibrated against the simulator, not against an absolute band.
+  3. Nothing else changes: priors, screen, SBC thresholds, budgets, validation and acceptance.
+
+  **Validation, fixed here before any run.** Fresh simulated cases only, never CC2 or CC5. It
+  runs locally with trusted numpy/scipy simulators and the rdx-infer engine, at $0, with one
+  amortised posterior per family (450 prior simulations, 100 held out). This simplification is
+  stated: the pipeline's sequential round is not part of this test.
+
+  | Family | x_o comes from | Model |
+  |---|---|---|
+  | **Well-specified 1** | SIR (β, γ) | the same SIR |
+  | **Well-specified 2** | logistic growth (r, K) | the same logistic model |
+  | **Well-specified 3** | damped oscillator (ω, ζ) | the same oscillator |
+  | **Well-specified 4** | exponential-decay learning curve (a, b) | the same curve |
+  | **Misspecified 1** | SEIR, latent rate 0.2 | SIR |
+  | **Misspecified 2** | Gompertz | logistic |
+  | **Misspecified 3** | oscillator with a 2-unit input delay | oscillator |
+
+  - **Cases:** each family has 25 cases, with hidden values drawn uniformly inside the prior box
+    from seed 2026111401. Digitisation noise is σ = 0.5% of each curve's range, as in the
+    SynthPapers.
+  - **Targets:**
+    - false misspecification rate on well-specified cases ≤ 10%;
+    - detection rate on misspecified cases ≥ 80%.
+  - **Reporting:** v1's rates are reported on the same cases. All rates come with 95%
+    Clopper–Pearson intervals.
+  - **If v2 misses either target,** it is reported as such and v1 stays the rule.
+- **v2 outcome (2026-11-14): v2 missed its pre-registered targets, so v1 stays the rule.**
+  - *Timing:* written after the validation run of `eval/stage6_v2_validation.py`.
+  - *Results:* in `eval/results/stage6/v2_validation.json`. They come from 7 fresh families × 25
+    cases (100 well-specified, 75 misspecified), with 95% Clopper–Pearson intervals:
+
+    | | False misspecification (target ≤ 10%) | Detection (target ≥ 80%) |
+    |---|---|---|
+    | v1 (80% band) | 3/100 = 3% [0.6%, 8.5%] | 60/75 = 80% [69%, 88%] |
+    | v2 | 1/100 = 1% [0%, 5.4%] | **3/75 = 4% [0.8%, 11%]** |
+
+  - The discrepancy test has almost no power. With 450 simulations, the k-NN emulator's own error
+    (present in both D(x_o) and the held-out D) is as large as the misspecification. Detection
+    per family:
+
+    | Family | v1 | v2 |
+    |---|---|---|
+    | SEIR data, SIR model | 23/25 | 2/25 |
+    | Delayed oscillator | 25/25 | 1/25 |
+    | Gompertz data, logistic model | 12/25 | 0/25 (SBC failed, so 23 cases were "rejected") |
+
+  - **One deviation, decided while running** (the plan did not cover it): in 2 Gompertz cases the
+    engine could not sample x_o's posterior at all. They are counted as "engine failed", flagged
+    by neither rule, and reported. Including them as failures to detect, as done here, is the
+    conservative reading.
+  - **Consequences:**
+    - The pipeline keeps the v1 predictive check.
+    - The v2 precedence rule (SBC failure means rejected) is **not** adopted either, because it
+      was part of the rule that failed.
+    - CC2 and CC5 are not re-run under v2.
+    - On these fresh cases v1 met both targets. This is consistent with the Slice 0 reading that
+      CC2's false alarm came from that case's narrow, biased sequential posterior, not from the
+      rule itself. That is a hypothesis, not a finding.
+- **Corrections to the v1.8 and v2 entries (2026-11-14, from the Stage 6 science audit).**
+  These are written after all results and change none of them.
+  1. **Timing, checked against git.**
+     - v2 was committed at 02:24. The discrepancy code and the validation script were committed
+       at 02:28, so "before any v2 code" means before that code was *committed*. "Before any
+       validation run" holds: the first run started after 02:28.
+     - v1.8 was committed at 01:28. The repository-mode code was committed at 01:34. The claim
+       that matters, "before any run of CC7" (first run 01:37), holds.
+  2. **A pre-registered target was dropped.** The approved Slice 7 design had a third v2 target,
+     "SBC pass rate on well-specified cases ≥ 80%", which v2 left out without saying so. It was
+     **missed**: SBC passed in 3 of 4 well-specified families (75%); the oscillator family failed.
+  3. **v2's false-alarm rate (1/100) includes untested cases.** 25 of those cases (the oscillator
+     family) were never tested: SBC failed, so v2 rejected them. Per family, `rejected_sbc` is 25
+     for the oscillator, 23 for Gompertz and 0 elsewhere.
+  4. **σ deviated from the plan.** σ was 0.5% of each channel's range across the whole simulation
+     bank, not of each curve's range as written.
+  5. **"v1 met both targets" needs qualifying.** v1's detection of 60/75 sits exactly on the 80%
+     boundary, its CI goes down to 69%, and v1 was not the pre-registered subject of this
+     validation.

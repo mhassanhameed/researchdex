@@ -105,15 +105,30 @@ def describe(metric: str | None, split: str | None) -> tuple[frozenset[str], str
     percent = bool(set(_words(hint)) & PERCENT_HINTS) or "%" in text
     words = _words(re.sub(r"\([^)]*\)", " ", text))
     found_split = next((SPLIT_WORDS[w] for w in words if w in SPLIT_WORDS), None)
-    target_split = SPLIT_WORDS.get((split or "").strip().lower(), found_split)
-    core = frozenset(SYNONYMS.get(w, w) for w in words if w not in SPLIT_WORDS and w not in NOISE)
+    # A split text of several words ("Planetoid test") names its split by one of them (Stage 6).
+    named = SPLIT_WORDS.get((split or "").strip().lower()) or next(
+        (SPLIT_WORDS[w] for w in _words(split or "") if w in SPLIT_WORDS), None
+    )
+    target_split = named or found_split
+    # A unit ("%", "percent") says how the value is printed, not what it measures (Stage 6:
+    # "accuracy %" never matched a logged "accuracy").
+    percent = percent or bool(set(words) & PERCENT_HINTS)
+    core = frozenset(
+        SYNONYMS.get(w, w)
+        for w in words
+        if w not in SPLIT_WORDS and w not in NOISE and w not in PERCENT_HINTS
+    )
     return core, target_split, percent
 
 
 def _name_core(name: str) -> tuple[frozenset[str], str | None, bool]:
     words = _words(name.replace("_", " "))
     split = next((SPLIT_WORDS[w] for w in words if w in SPLIT_WORDS), None)
-    core = frozenset(SYNONYMS.get(w, w) for w in words if w not in SPLIT_WORDS and w not in NOISE)
+    core = frozenset(
+        SYNONYMS.get(w, w)
+        for w in words
+        if w not in SPLIT_WORDS and w not in NOISE and w not in PERCENT_HINTS
+    )
     return core, split, words[:1] == ["final"]
 
 

@@ -70,6 +70,8 @@ const EXECUTION: Execution = {
         target_ids: [],
         config_diff: [],
         needs_approval: [],
+        pilot_note: null,
+        manifest: null,
       },
     ],
     not_run: [{ subject: "T5", reason: "outside the approved scope", target_ids: [] }],

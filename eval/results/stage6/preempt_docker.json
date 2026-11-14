@@ -1,0 +1,17 @@
+{
+ "identical": true,
+ "points_uninterrupted": 68,
+ "points_resumed": 68,
+ "dropped_after_checkpoint": 4,
+ "restored": true,
+ "first_differences": [],
+ "final_epoch_loss": [
+  2.3009008020162582
+ ],
+ "backend": "docker",
+ "hardware": {
+  "cpu": 2.0,
+  "memory_mb": 4096,
+  "gpu": null
+ }
+}

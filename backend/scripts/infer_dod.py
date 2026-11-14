@@ -34,7 +34,7 @@ from app.studies.execution import decide_plan
 from app.studies.pipeline import build_pipeline
 from scripts.modal_dod import _spend, say, study_case
 
-RESULTS: Final = Path(__file__).resolve().parents[2] / "eval" / "results" / "stage5"
+RESULTS_ROOT: Final = Path(__file__).resolve().parents[2] / "eval" / "results"
 # Stage 5 budget for one study's inference, pre-approved by the owner for the scripted run
 # (Modal cap $5 for the stage); the stage cap still applies on top.
 INFERENCE_BUDGET: Final = Decimal("2.50")
@@ -176,8 +176,10 @@ async def summary(sessions: Any, case: str, study_id: UUID, inference_id: UUID) 
     say(f"  predictive: {json.dumps(inf.diagnostics.get('predictive', {}))}")
     for r in out["revisions"]:
         say(f"  revision {r['number']} ({r['reason']}): {r['classification']}")
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / f"{case}.json").write_text(json.dumps(out, indent=1, default=str) + "\n")
+    # Stage 6 re-runs (EVALUATION_PLAN v1.7, D5) go to stage6/; Stage 5's results stay as reported.
+    folder = RESULTS_ROOT / ("stage6" if get_settings().compute_stage == "stage-6" else "stage5")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{case}.json").write_text(json.dumps(out, indent=1, default=str) + "\n")
     return out
 
 

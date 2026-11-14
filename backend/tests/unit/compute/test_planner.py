@@ -304,3 +304,71 @@ def test_a_list_read_as_alternatives_needs_confirmation_and_a_listed_choice() ->
     )
     off_list = _plan(_experiments({"key": "a", "params": {"hidden_units": 48}}), [WIDTHS])
     assert off_list.entries.entries == [] and "choose one of" in off_list.entries.not_run[0].reason
+
+
+# ---------------------------------------------------------------- Stage 6: C4 -> L2 manifest
+EPOCHS_90 = ResolvedParameter("epochs", "optimization.epochs", 90, S, "ledger", ())
+ITERS = ResolvedParameter("iterations", "optimization.iterations", "600k", S, "ledger", ())
+BATCH = ResolvedParameter("batch_size", "optimization.batch_size", 256, S, "ledger", ())
+
+
+def test_a_c4_plan_blocks_l3_and_declares_an_l2_reduction() -> None:
+    """CC6-like (ResNet-50 on ImageNet): L3 Blocked (hardware); L2 trains a declared fraction."""
+    plan = _plan(
+        _experiments({"key": "resnet50_imagenet", "params": {}}),
+        [EPOCHS_90, ITERS, BATCH],
+        compute_class=ComputeClass.C4,
+        gpus=("L4", "T4"),
+    )
+    fidelities = {(e.fidelity, e.purpose) for e in plan.entries.entries}
+    assert (Fidelity.L3, RunPurpose.REPRODUCE) not in fidelities
+    assert (Fidelity.L2, RunPurpose.REPRODUCE) in fidelities
+    assert any("L3 Blocked (hardware)" in n.reason for n in plan.entries.not_run)
+    l2 = next(e for e in plan.entries.entries if e.fidelity is Fidelity.L2)
+    assert l2.manifest is not None and not l2.manifest.comparable_to_paper
+    reduced = {r.path: r for r in l2.manifest.reductions}
+    assert set(reduced) == {"optimization.epochs", "optimization.iterations"}  # never batch size
+    factor = 3600 / (48 * 3600)
+    assert l2.params["epochs"] == 2 and reduced["optimization.epochs"].factor == pytest.approx(
+        factor
+    )
+    assert l2.params["iterations"] == "12500" and l2.params["batch_size"] == 256
+    labels = {d.path: d.run_label for d in l2.config_diff}
+    assert labels["optimization.epochs"] == "REDUCED" == labels["optimization.iterations"]
+    pilots = [e for e in plan.entries.entries if e.purpose is RunPurpose.PILOT]
+    assert pilots and all(p.params["epochs"] == 2 for p in pilots)  # the L2 config is piloted
+
+
+def test_a_c4_experiment_with_nothing_to_reduce_plans_no_run() -> None:
+    plan = _plan(_experiments({"key": "big", "params": {}}), [BATCH], compute_class=ComputeClass.C4)
+    assert plan.entries.entries == []
+    reasons = " ".join(n.reason for n in plan.entries.not_run)
+    assert "L3 Blocked (hardware)" in reasons and "no training-length value" in reasons
+
+
+def test_an_l2_run_is_never_comparable_to_the_paper() -> None:
+    from app.studies.execution import comparability
+
+    plan = _plan(
+        _experiments({"key": "resnet50_imagenet", "params": {}}),
+        [EPOCHS_90],
+        compute_class=ComputeClass.C4,
+    )
+    l2 = next(e for e in plan.entries.entries if e.fidelity is Fidelity.L2)
+    comparable, reason = comparability(l2)
+    assert not comparable and "projections, never verdicts" in reason
+
+
+def test_a_c2_plan_pilots_each_candidate_gpu() -> None:
+    plan = _plan(
+        _experiments({"key": "resnet20", "params": {}}),
+        [EPOCHS],
+        compute_class=ComputeClass.C2,
+        gpus=("L4", "T4"),
+    )
+    pilots = [e for e in plan.entries.entries if e.purpose is RunPurpose.PILOT]
+    assert sorted(p.key for p in pilots) == ["resnet20:L1:pilot:L4", "resnet20:L1:pilot:T4"]
+    assert {p.hardware.gpu for p in pilots} == {"L4", "T4"}
+    assert all(p.timeout_s >= 600 for p in pilots)  # GPU start-up room
+    full = next(e for e in plan.entries.entries if e.fidelity is Fidelity.L3)
+    assert full.hardware.gpu == "L4" and len(full.seeds) == 3
