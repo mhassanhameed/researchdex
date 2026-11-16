@@ -225,6 +225,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/deviations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Study Deviation
+         * @description Stage 7: record a known deviation of the reproduction from the paper, as ASSUMED.
+         */
+        post: operations["add_study_deviation_api_v1_studies__study_id__deviations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/{study_id}/events": {
         parameters: {
             query?: never;
@@ -595,6 +615,20 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AddDeviationRequest
+         * @description Stage 7: a way the reproduction knowingly differs from the paper, recorded as ASSUMED with
+         *     its reason (e.g. CC4: batch-norm statistics over one GPU, where the paper used two). Never
+         *     STATED, never quoted: it is a decision about the reproduction, not a fact from the paper.
+         */
+        AddDeviationRequest: {
+            /** Path */
+            path: string;
+            /** Rationale */
+            rationale: string;
+            /** Value */
+            value: string;
+        };
+        /**
          * AddParameterRequest
          * @description A ledger value the owner adds from the paper (Stage 6). Accepted only as STATED: code
          *     checks the quote on its page and the value in the quote, as for the Extractor's values.
@@ -870,7 +904,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.22.0
+             * @default 0.23.0
              */
             schema_version: string;
             /** Seq */
@@ -2701,6 +2735,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_study_deviation_api_v1_studies__study_id__deviations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDeviationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParameterOut"];
                 };
             };
             /** @description Validation Error */

@@ -33,6 +33,7 @@ from app.db.session import create_engine, create_session_factory
 from app.spec.extractor import extract
 from scripts.llm_record import _paper_row, load_pdf
 
+ROOT_SYNTH_BATCH = Path(__file__).resolve().parents[2] / "eval" / "synthpapers" / "out" / "s7"
 BUNDLES = Path(__file__).resolve().parents[1] / "tests" / "recordings" / "coder" / "bundles"
 
 
@@ -130,7 +131,8 @@ async def run(case: str) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("case", choices=sorted(SCOPES))
+    batch = ROOT_SYNTH_BATCH.glob("*.pdf")  # Stage 7: the EVALUATION_PLAN v1.10 batch too
+    parser.add_argument("case", choices=sorted({*SCOPES, *(p.stem for p in batch)}))
     arguments = parser.parse_args()
     raise SystemExit(asyncio.run(run(arguments.case)))
 

@@ -119,6 +119,16 @@ class AddTargetRequest(Contract):
     primary: bool = True
 
 
+class AddDeviationRequest(Contract):
+    """Stage 7: a way the reproduction knowingly differs from the paper, recorded as ASSUMED with
+    its reason (e.g. CC4: batch-norm statistics over one GPU, where the paper used two). Never
+    STATED, never quoted: it is a decision about the reproduction, not a fact from the paper."""
+
+    path: Annotated[str, Field(pattern=r"^deviation\.[a-z0-9_]+(\.[a-z0-9_]+)*$", max_length=120)]
+    value: Annotated[str, Field(min_length=1, max_length=120)]
+    rationale: Annotated[str, Field(min_length=20, max_length=600)]
+
+
 class AddParameterRequest(Contract):
     """A ledger value the owner adds from the paper (Stage 6). Accepted only as STATED: code
     checks the quote on its page and the value in the quote, as for the Extractor's values."""

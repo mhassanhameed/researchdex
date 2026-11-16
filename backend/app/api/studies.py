@@ -42,6 +42,7 @@ from app.contracts.inference import (
 from app.contracts.stream import EventPage
 from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut
 from app.contracts.understanding import (
+    AddDeviationRequest,
     AddParameterRequest,
     AddTargetRequest,
     ConfirmTargetsRequest,
@@ -285,6 +286,19 @@ async def add_study_parameter(
 ) -> ParameterOut:
     row = await understanding.add_parameter(
         session, artifacts, owner_id=principal.user_id, study_id=study_id, request=body
+    )
+    return understanding.parameter_out(row)
+
+
+@router.post(
+    "/{study_id}/deviations", response_model=ParameterOut, status_code=status.HTTP_201_CREATED
+)
+async def add_study_deviation(
+    study_id: UUID, body: AddDeviationRequest, principal: CsrfProtectedUser, session: DbSession
+) -> ParameterOut:
+    """Stage 7: record a known deviation of the reproduction from the paper, as ASSUMED."""
+    row = await understanding.add_deviation(
+        session, owner_id=principal.user_id, study_id=study_id, request=body
     )
     return understanding.parameter_out(row)
 

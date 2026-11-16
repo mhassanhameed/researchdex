@@ -20,7 +20,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.22.0/run_started_payload.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.23.0/run_started_payload.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -74,5 +74,5 @@
   ],
   "title": "RunStartedPayload",
   "type": "object",
-  "x-schema-version": "0.22.0"
+  "x-schema-version": "0.23.0"
 }

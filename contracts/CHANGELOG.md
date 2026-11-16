@@ -3,6 +3,13 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.23.0 (2026-11-17)
+
+Additions only, so a minor bump.
+
+- `AddDeviationRequest` and `POST /studies/{id}/deviations` (Stage 7): a known deviation of the
+  reproduction from the paper, recorded as ASSUMED with its reason under `deviation.*`.
+
 ## 0.22.0 (2026-11-16)
 
 Additions only, so a minor bump.

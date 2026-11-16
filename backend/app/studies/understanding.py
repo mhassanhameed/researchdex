@@ -23,6 +23,7 @@ from app.contracts.extraction import (
 from app.contracts.parsed import ParsedPaper
 from app.contracts.studies import StudyTransitionPayload
 from app.contracts.understanding import (
+    AddDeviationRequest,
     AddParameterRequest,
     AddTargetRequest,
     EvidenceOut,
@@ -470,6 +471,89 @@ async def add_parameter(
             "value": request.value,
             "page": request.page,
             "replaced": {"label": replaced.label, "value": replaced.value} if replaced else None,
+            "actor": actor or "owner",
+        },
+    )
+    await session.commit()
+    return row
+
+
+DEVIATION_SET: Final = "deviation recorded"
+
+
+async def add_deviation(
+    session: AsyncSession,
+    *,
+    owner_id: UUID,
+    study_id: UUID,
+    request: AddDeviationRequest,
+    actor: str | None = None,
+) -> Parameter:
+    """Record a known deviation of the reproduction from the paper as an ASSUMED ledger value
+    (Stage 7). It is shown with its reason, caps the class like any assumption (U7), and goes to
+    the Coder with the rest of the ledger. A new ledger set supersedes the previous one."""
+    await get_study(session, owner_id=owner_id, study_id=study_id)
+    study = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
+    if study is None:
+        raise ConflictError("this Study no longer exists")
+    if study.is_fake or StudyStatus(study.status) is not StudyStatus.AWAITING_INPUT:
+        raise ConflictError("deviations can be recorded only while the Study waits for input")
+    latest = await session.scalar(
+        select(ParameterSet)
+        .where(ParameterSet.study_id == study.id)
+        .order_by(ParameterSet.created_at.desc())
+    )
+    previous = (
+        list((await session.scalars(select(Parameter).where(Parameter.set_id == latest.id))).all())
+        if latest
+        else []
+    )
+    if any(p.path == request.path and p.label == ProvenanceLabel.STATED.value for p in previous):
+        raise AppError(f"{request.path} is stated by the paper; a deviation cannot replace it")
+    new_set = ParameterSet(
+        study_id=study.id, parent_id=latest.id if latest else None, created_reason=DEVIATION_SET
+    )
+    session.add(new_set)
+    await session.flush()
+    replaced = None
+    for p in previous:
+        if p.path == request.path:
+            replaced = p
+            continue
+        session.add(
+            Parameter(
+                set_id=new_set.id, path=p.path, value=p.value, distribution=p.distribution,
+                label=p.label, evidence_ids=list(p.evidence_ids), confidence=p.confidence,
+                inferable=p.inferable, alternatives=list(p.alternatives), impact=p.impact,
+                rationale=p.rationale, default_source=p.default_source, supersedes_id=p.id,
+                origin=p.origin,
+            )
+        )  # fmt: skip
+    row = Parameter(
+        set_id=new_set.id,
+        path=request.path,
+        value=request.value,
+        label=ProvenanceLabel.ASSUMED.value,
+        evidence_ids=[],
+        confidence=None,
+        inferable=False,
+        alternatives=[],
+        impact="high",
+        rationale=f"Deviation from the paper: {request.rationale}",
+        supersedes_id=replaced.id if replaced else None,
+        origin="operator" if actor else "user",
+    )
+    session.add(row)
+    await session.flush()
+    record_audit(
+        session,
+        action="study.deviation_recorded",
+        user_id=owner_id,
+        target=str(study.id),
+        data={
+            "path": request.path,
+            "value": request.value,
+            "rationale": request.rationale,
             "actor": actor or "owner",
         },
     )
