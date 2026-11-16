@@ -13,8 +13,8 @@
 |---|---|---|
 | Slice 0 (your Stage 6 decisions) | Done | `stage-7-plan.md`, Slice 0 |
 | Walkthrough fix (worker paths + start-up check) | **Done** | Commit `2b853a5`; 4 unit tests (`tests/unit/compute/test_preflight.py`). CC1 re-run in the browser: CLASSIFIED (Revision 1 FAILED, as expected), 10 Docker runs DONE. `docs/HUMAN_TEST_WALKTHROUGH.md` |
-| Slice 1: public hardening (quotas, rate limits, `/package`, headers, Ops + kill switch) | Next | |
-| Slice 2: deployment infrastructure (local prod-like) | Not started | |
+| Slice 1: public hardening (quotas, rate limits, `/package`, headers, Ops + kill switch) | **Done** | Commits `c7cf3f8`, `8f4392c`. 10 new integration tests (`test_public_hardening.py`, gateway quota, package cache), 2 Vitest. Ops page at 375 px: `docs/walkthrough/05-ops-phone.png`. Full `make check`: exit 0, backend **1224 passed, 35 skipped**, harness 19, infer 10 |
+| Slice 2: deployment infrastructure (local prod-like) | In progress | |
 | Slice 4: offline demo mode | Not started | |
 | The Lab | Not started | |
 | Batch API support | Not started | |
