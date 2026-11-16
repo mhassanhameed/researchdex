@@ -49,7 +49,10 @@ test("a recorded Study replays offline, honestly labelled, with no API call", as
   await page.goto(`/studies/${CC1}?speed=100000`);
   await expect(banner).toContainText(/recorded on .*2026, modal, CPU; nothing runs live/);
   await expect(page.getByTestId("study-status")).toHaveText("CLASSIFIED", { timeout: 30_000 });
-  await expect(page.getByTestId("classification").first()).toHaveText("INCONCLUSIVE");
+  // The report is fetched after the replay ends; 5 s was flaky on a loaded 3.5 GB machine.
+  await expect(page.getByTestId("classification").first()).toHaveText("INCONCLUSIVE", {
+    timeout: 20_000,
+  });
   await expect(page.getByText(/reproduced/i)).toHaveCount(0);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

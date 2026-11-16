@@ -23,6 +23,7 @@ export default defineConfig({
       },
     },
     { name: "webkit-iphone", use: { ...devices["iPhone 13"] } },
+    { name: "webkit-ipad", use: { ...devices["iPad (gen 7)"] } },
   ],
   webServer: {
     command: `pnpm exec vite preview --outDir dist-demo --port ${PORT} --strictPort`,
