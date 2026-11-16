@@ -1,0 +1,16 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "rationale": "Use the final attack rate (97.9%) to get R0, then the peak size and timing to get gamma. Attack rate 0.979 gives R0 = -ln(1-0.979)/0.979 = 3.86/0.979 \u2248 3.95. Peak fraction check: Imax/N = 1 - (1+ln R0)/R0 = 1 - (1+1.374)/3.95 = 0.399, i.e. about 2000 of 5000, which matches the reported 2016.8. Early exponential growth: I0=2 to ~2017 takes a factor of about 1000 (ln \u2248 6.9). Growth rate r = gamma(R0-1) \u2248 2.95*gamma. Peak at day 30 includes the slowing near the peak, so the effective average growth is a bit below r. Roughly, the time to peak is about (ln(S-weighted growth)) \u2248 7-8/r, giving r \u2248 0.25 and gamma \u2248 0.085 by this crude count. Better: peak time t \u2248 (1/r)*(ln(N/I0)+ something) \u2248 (1/r)*(7.8+~1) \u2248 30, giving r \u2248 0.29 and gamma \u2248 0.1. So gamma \u2248 0.1 per day, beta \u2248 0.4 per day.",
+    "value": 0.25
+  },
+  "purpose": "baseline_llm_guess",
+  "recorded_at": "2026-11-16T22:41:40.631299+00:00",
+  "request_hash": "5923895964de15039a4c2704cfadb0f3361804d830bafea44c0a02b929f73582",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 803,
+    "input_tokens": 24,
+    "output_tokens": 460
+  }
+}

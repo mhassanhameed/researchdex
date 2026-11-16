@@ -1,0 +1,4 @@
+{"experiments": [
+{"key": "mlp_h4", "description": "MLP with 4 hidden units on digits", "params": {"hidden_units": 4}, "datasets": ["digits"], "targets": ["T1","T2","T4","T5"], "metrics": ["loss","test_accuracy","final_test_accuracy"], "implementation_choices": {}, "probe": {"learning_rate": 0.01}},
+{"key": "mlp_h8", "description": "MLP with 8 hidden units on digits", "params": {"hidden_units": 8}, "datasets": ["digits"], "targets": ["T1","T3","T4","T5"], "metrics": ["loss","test_accuracy","final_test_accuracy"], "implementation_choices": {}, "probe": {"learning_rate": 0.01}}
+], "not_run": []}

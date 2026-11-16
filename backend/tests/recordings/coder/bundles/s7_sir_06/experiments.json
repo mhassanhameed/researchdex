@@ -1,0 +1,1 @@
+{"experiments":[{"key":"sir_100d","description":"Single SIR ODE run, 100 days, N=5000, 2 infected","params":{},"datasets":[],"targets":["T1","T2","T3","T4"],"metrics":["day_of_peak","peak_infected","attack_rate","infected","susceptible","removed","loss"],"implementation_choices":{"ode_solver":"rk45"},"probe":{"transmission_rate":0.25,"recovery_rate":0.1}}],"not_run":[]}

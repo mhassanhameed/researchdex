@@ -1,0 +1,35 @@
+{
+ "plan": "EVALUATION_PLAN v1.10 item 7",
+ "guesses": {
+  "s7_mlp_01:learning_rate": {
+   "truth": 0.0003,
+   "guess": 0.001,
+   "rationale": "The paper does not state the step size. Adam's default of 1e-3 is the most common choice for small MLPs on scikit-learn digits. The reported results fit that: test accuracy around 95-96% after 30 epochs with batch size 16, and a training loss falling toward 0.1 on a log scale."
+  },
+  "s7_mlp_02:learning_rate": {
+   "truth": 0.0003,
+   "guess": 0.001,
+   "rationale": "The paper says only that the step size was chosen by hand. Adam's default learning rate is 0.001, and it is the usual choice for a small MLP on scikit-learn digits. The training loss on a log scale drops over 40 epochs, which fits 0.001 with batch size 32. This is a guess from convention, not from the paper."
+  },
+  "s7_sir_01:beta": {
+   "truth": 0.4,
+   "guess": 0.5,
+   "rationale": "Peak infected 2016.8 of N=5000 (40%) and attack rate 97.9%. For SIR, I_peak/N = 1 - (1+ln R0)/R0 with S0\u2248N. Solving 0.403 = 1 - (1+ln R0)/R0 gives R0\u22484: (1+1.386)/4=0.597, so peak=0.403. Good, R0\u22484. Peak day 30 starting from 2 infected: growth is about (beta-gamma) = r, with ln(2000/2)=6.9 over roughly 25-30 days, so r\u22480.23-0.25. With R0=4, r=gamma*3, so gamma\u22480.08 and beta\u22480.32. Check attack rate for R0=4: about 98%, consistent. Estimate beta\u22480.32 (gamma\u22480.08)."
+  },
+  "s7_sir_01:gamma": {
+   "truth": 0.1,
+   "guess": null,
+   "why": "the stored or returned answer does not fit its schema"
+  },
+  "s7_sir_02:beta": {
+   "truth": 0.4,
+   "guess": null,
+   "why": "the stored or returned answer does not fit its schema"
+  },
+  "s7_sir_02:gamma": {
+   "truth": 0.15,
+   "guess": 0.2,
+   "rationale": "Use SIR relations. Attack rate 91.2% gives R0 from final size: ln(S\u221e/N)=-R0(1-S\u221e/N). S\u221e=0.088, ln=-2.43, so R0=2.43/0.912\u22482.67. Peak infected fraction = 1-(1+ln R0)/R0 = 1-(1+0.98)/2.67=0.258, matching 257.5. Peak at day 30 starting from 1 infected: growth rate r=beta-gamma=gamma(R0-1)=1.67gamma. Time to reach peak from I0=1 is roughly ln(~100-200 growth factor)/r, with logistic-like ramp-up of about 5-6 e-folds to 257 and a bit more near peak, ~7 e-folds total, so r\u22487/30\u22480.23 and gamma\u22480.14. Accounting for slowing near the peak, estimate gamma\u22480.14-0.2. Choose 0.15."
+  }
+ }
+}
