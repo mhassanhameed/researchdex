@@ -14,7 +14,7 @@
 | Slice 0 (your Stage 6 decisions) | Done | `stage-7-plan.md`, Slice 0 |
 | Walkthrough fix (worker paths + start-up check) | **Done** | Commit `2b853a5`; 4 unit tests (`tests/unit/compute/test_preflight.py`). CC1 re-run in the browser: CLASSIFIED (Revision 1 FAILED, as expected), 10 Docker runs DONE. `docs/HUMAN_TEST_WALKTHROUGH.md` |
 | Slice 1: public hardening (quotas, rate limits, `/package`, headers, Ops + kill switch) | **Done** | Commits `c7cf3f8`, `8f4392c`. 10 new integration tests (`test_public_hardening.py`, gateway quota, package cache), 2 Vitest. Ops page at 375 px: `docs/walkthrough/05-ops-phone.png`. Full `make check`: exit 0, backend **1224 passed, 35 skipped**, harness 19, infer 10 |
-| Slice 2: deployment infrastructure (local prod-like) | In progress | |
+| Slice 2: deployment infrastructure (local prod-like) | **Done locally** (VM part waits for you) | Commit `172fe8f`. Full `make check`: exit 0, **1230 passed, 35 skipped**. Prod-like stack through Caddy: 12/12 edge checks (`infra/prodlike/check.sh`); register, admin, Ops, kill switch, rate limit keyed on the real client address (a spoofed `X-Forwarded-For` is ignored). **Restore drill PASS** on dev data (30 tables, 94,876 rows, 191 objects) and on the prod-like stack; a tampered backup FAILS. `eval/results/stage7/restore_drill_*.json`. **Found and fixed:** the Modal backend would have failed in any container (it read `infra/images` and `parse.py` from a repository root the image does not have) |
 | Slice 4: offline demo mode | Not started | |
 | The Lab | Not started | |
 | Batch API support | Not started | |
@@ -23,9 +23,22 @@
 
 ## Needs Hassan
 
-1. **Check my reading of "all D-S7 decisions stand"** (top of `stage-7-plan.md`). Nothing
+1. **ADR 0015 decision 3: live model calls in production.** ADR 0009 allowed real calls only in
+   `make llm-record`. A public deployment that accepts new papers must call the model, so the
+   production worker runs `LLM_MODE=live`, guarded by the caps, the per-user quotas, the kill
+   switch and your Anthropic workspace limit. Development, tests and CI still replay. Confirm
+   or tell me otherwise; nothing is deployed until the VM exists.
+
+2. **Check my reading of "all D-S7 decisions stand"** (top of `stage-7-plan.md`). Nothing
    irreversible depends on it before the VM exists.
-2. **Walkthrough:** `docs/HUMAN_TEST_WALKTHROUGH.md`, steps 1–6 on your phone-sized window.
+3. **The VM (I stopped here, as instructed).** Everything in `docs/RUNBOOK.md`, "One-time VM
+   setup", plus the GitHub items in `stage-7-plan.md` ("What you must do yourself" 2–3). Then
+   `make deploy tag=<sha>` and `make restore-drill` on the VM finish the DoD items.
+4. **"At most 2 local containers":** I read it as at most 2 experiment/sandbox containers at a
+   time (the code caps local Docker runs at 2). The dev stack itself is 5 containers. For the
+   prod-like check I stopped the dev stack first (`stop`, not `down`), so the two stacks never
+   ran together.
+5. **Walkthrough:** `docs/HUMAN_TEST_WALKTHROUGH.md`, steps 1–6 on your phone-sized window.
 
 ## Spend
 
