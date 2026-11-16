@@ -302,6 +302,7 @@ def mlp_case(
     std_ddof: int = 0,
     state_ordering: bool = False,
     learning_rate: float | None = None,
+    claims_follow_data: bool = False,
 ) -> None:
     """`inflate=None` adds the smallest inflation a reproduction can tell apart (see below).
 
@@ -388,6 +389,21 @@ def mlp_case(
         ],
     )
     small, large = MLP["widths"]
+    # Stage 7 batch: the ordering sentence and the conclusion say what the true runs show
+    # (False keeps the canonical cases' PDFs byte-identical).
+    wider_better = not claims_follow_data or final[large].mean() > final[small].mean()
+    ordering_text = (
+        f"The network with {large} hidden units is more accurate than the network "
+        f"with {small} hidden units."
+        if wider_better
+        else f"The network with {small} hidden units is more accurate than the network "
+        f"with {large} hidden units."
+    )
+    conclusion = (
+        "A wider hidden layer gives a small improvement on this dataset."
+        if wider_better
+        else "A wider hidden layer does not improve accuracy on this dataset."
+    )
     sections = [
         ("h", "1 Introduction"),
         (
@@ -431,15 +447,14 @@ def mlp_case(
             [
                 (
                     "p",
-                    f"The network with {large} hidden units is more accurate than the network "
-                    f"with {small} hidden units.",
+                    ordering_text,
                 )
             ]
             if state_ordering
             else []
         ),
         ("h", "4 Conclusion"),
-        ("p", "A wider hidden layer gives a small improvement on this dataset."),
+        ("p", conclusion),
     ]
     key = {
         "paper_class": "ml_training",
@@ -453,7 +468,7 @@ def mlp_case(
         "hidden": {"learning_rate": hidden_lr},
         "reported_accuracy": {str(w): round(reported[w][0], 2) for w in final},
         "true_accuracy": {str(w): round(100 * float(final[w].mean()), 2) for w in final},
-    } | extra_key
+    } | ({"claims": {"wider_better": bool(wider_better)}} if claims_follow_data else {}) | extra_key
     write_case(name, "Hidden Layer Width and Digit Classification", sections, key)
 
 

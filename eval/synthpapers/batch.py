@@ -54,7 +54,7 @@ def _pick(rng: np.random.Generator, grid: dict[str, list[Any]]) -> dict[str, Any
 
 def _mlp(name: str, choice: dict[str, Any], *, fabricated: bool, batch_text: int | None) -> None:
     saved = dict(g.MLP)
-    g.MLP.update({k: v for k, v in choice.items() if k != "learning_rate"})
+    g.MLP.update({k: v for k, v in choice.items() if k not in {"learning_rate", "redraws"}})
     try:
         extra: dict[str, Any] = {"generator": {"batch": "stage7", "seed": SEED, "choice": choice}}
         if fabricated:
@@ -71,6 +71,7 @@ def _mlp(name: str, choice: dict[str, Any], *, fabricated: bool, batch_text: int
             state_ordering=True,
             learning_rate=choice["learning_rate"],
             extra_key=extra,
+            claims_follow_data=True,
         )
     finally:
         g.MLP.clear()
@@ -100,12 +101,25 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     mlp_choices = []
     for i in range(12):
-        choice = _pick(rng, MLP_GRID)
         fabricated = i >= 8
-        if fabricated:
-            choice["widths"] = FABRICATED_WIDTHS[int(rng.integers(len(FABRICATED_WIDTHS)))]
+        # v1.10 amendment (before any extraction): a fabricated draw whose inflated accuracy
+        # would pass 100% cannot be written; it is redrawn from the same stream, and the number
+        # of redraws is recorded in the key.
+        for redraws in range(20):
+            choice = _pick(rng, MLP_GRID)
+            if fabricated:
+                choice["widths"] = FABRICATED_WIDTHS[int(rng.integers(len(FABRICATED_WIDTHS)))]
+                choice["redraws"] = redraws
+            try:
+                _mlp(f"s7_mlp_{i + 1:02d}", choice, fabricated=fabricated, batch_text=None)
+            except ValueError:
+                if not fabricated:
+                    raise
+                continue
+            break
+        else:
+            raise RuntimeError(f"s7_mlp_{i + 1:02d}: no fabricated draw fits below 100%")
         mlp_choices.append(choice)
-        _mlp(f"s7_mlp_{i + 1:02d}", choice, fabricated=fabricated, batch_text=None)
     for i in range(8):
         _sir(f"s7_sir_{i + 1:02d}", _pick(rng, SIR_GRID), structural=i >= 5)
     faithful = mlp_choices[:8]

@@ -492,5 +492,17 @@ Optuna TPE with the same simulation budget; ABC rejection.
      $2.60 (keeping $0.90 for the clean CC4 re-run); whatever is not run is reported as not run.
      No result is re-run to change it; a run that fails for an infrastructure reason may be
      re-run once, and that is reported.
-  9. **Not in this version:** the real-paper parts of E1, E5 and E7 wait for the user's
+  9. **Amendment, same day, after generation started and before any extraction or run:** the
+     first fabricated draw needed an accuracy above 100% (the generator refuses to write such a
+     paper). A fabricated draw that does not fit is redrawn from the same seeded stream until it
+     fits; each key records its number of redraws. No system output existed when this was
+     added.
+  10. **Second amendment, same day, before any extraction or run:** the MLP generator always
+      wrote "the wider network is more accurate" and "a wider hidden layer gives a small
+      improvement". In two faithful draws the wider network is less accurate, so those papers
+      would have carried a false claim. In this batch the ordering sentence and the conclusion
+      now state what the generator's own runs show (`claims.wider_better` in each key). For a
+      fabricated paper they describe the true runs too, since only Table 1 is inflated. The
+      canonical cases are unchanged (their PDFs are byte-identical).
+  11. **Not in this version:** the real-paper parts of E1, E5 and E7 wait for the user's
      ground-truth ledgers (D-S7-2); LCBench is a later version.

@@ -47,7 +47,8 @@ def say(text: str) -> None:
 
 async def load_pdf(case: str, settings: Settings) -> bytes:
     if case not in ARXIV_CASES:
-        return (SYNTH / f"{case}.pdf").read_bytes()
+        batch = SYNTH / "s7" / f"{case}.pdf"  # the Stage 7 batch (EVALUATION_PLAN v1.10)
+        return (batch if batch.is_file() else SYNTH / f"{case}.pdf").read_bytes()
     cached = CACHE / f"{case}.pdf"
     if cached.is_file():
         return cached.read_bytes()
