@@ -14,5 +14,10 @@ services:
       APP_ENV: local
       COMPUTE_BACKEND: docker
       PDF_PARSER_BACKEND: sandbox
+      # Stage 7 (found by the human walkthrough): the Coder replays its recorded conversation and
+      # reads the image allow-list; the app resolves both relative to the repository root ("/").
+      LLM_CODER_RECORDINGS_DIR: /recordings/coder
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - ./infra/images:/infra/images:ro
+      - ./library/cache/datasets:/library/cache/datasets

@@ -18,9 +18,12 @@ setup: ## First-time setup: .env, backend deps, git hooks
 	$(UV) run pre-commit install --install-hooks
 
 # ---------------------------------------------------------------- stack
-.PHONY: up down restart logs ps
+.PHONY: up up-sandbox down restart logs ps
 up: ## Build and start the full stack in the background (runs migrations first)
 	docker compose up -d --build
+
+up-sandbox: ## Full stack whose worker runs experiments in local Docker sandboxes (dev only; replay, no spend)
+	docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d --build
 
 down: ## Stop the stack (volumes kept)
 	docker compose down
