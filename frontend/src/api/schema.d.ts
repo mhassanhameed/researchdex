@@ -89,6 +89,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/compute-pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Compute Pause */
+        put: operations["set_compute_pause_api_v1_ops_compute_pause_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Summary */
+        get: operations["get_summary_api_v1_ops_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -680,6 +714,27 @@ export interface components {
          */
         ComputeClass: "C0" | "C1" | "C2" | "C3" | "C4";
         /**
+         * ComputePauseOut
+         * @description The kill switch. While paused, no new run is submitted; runs already in flight finish.
+         */
+        ComputePauseOut: {
+            /** Paused */
+            paused: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Updated By */
+            updated_by: string | null;
+        };
+        /** ComputePauseRequest */
+        ComputePauseRequest: {
+            /** Paused */
+            paused: boolean;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * ConfigDiff
          * @description How a resolved run value differs from the ledger (no label is ever upgraded).
          */
@@ -720,6 +775,18 @@ export interface components {
          * @enum {string}
          */
         DataAvailability: "public_auto" | "public_manual" | "private" | "none_needed";
+        /** DaySpend */
+        DaySpend: {
+            /** Compute Usd */
+            compute_usd: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Llm Usd */
+            llm_usd: string;
+        };
         /** DependencyCheck */
         DependencyCheck: {
             /** Error */
@@ -769,7 +836,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.20.0
+             * @default 0.21.0
              */
             schema_version: string;
             /** Seq */
@@ -902,6 +969,28 @@ export interface components {
             reused: boolean;
             /** Warnings */
             warnings: string[];
+        };
+        /** Failure */
+        Failure: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Study Id
+             * Format: uuid
+             */
+            study_id: string;
         };
         /**
          * FailureClass
@@ -1251,6 +1340,26 @@ export interface components {
             subject: string;
             /** Target Ids */
             target_ids: string[];
+        };
+        /** OpsSummaryOut */
+        OpsSummaryOut: {
+            /** Failures */
+            failures: components["schemas"]["Failure"][];
+            pause: components["schemas"]["ComputePauseOut"];
+            /** Queued Jobs */
+            queued_jobs: number;
+            /** Runs By Status */
+            runs_by_status: {
+                [key: string]: number;
+            };
+            /** Spend By Day */
+            spend_by_day: components["schemas"]["DaySpend"][];
+            /** Spend By Study */
+            spend_by_study: components["schemas"]["StudySpend"][];
+            /** Studies By Status */
+            studies_by_status: {
+                [key: string]: number;
+            };
         };
         /**
          * PaperClass
@@ -1884,6 +1993,22 @@ export interface components {
              */
             updated_at: string;
         };
+        /** StudySpend */
+        StudySpend: {
+            /** Compute Usd */
+            compute_usd: string;
+            /** Llm Usd */
+            llm_usd: string;
+            /** Owner */
+            owner: string;
+            /**
+             * Study Id
+             * Format: uuid
+             */
+            study_id: string;
+            /** Title */
+            title: string;
+        };
         /**
          * StudyTransitionPayload
          * @description One change of a Study's state.
@@ -2247,6 +2372,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_compute_pause_api_v1_ops_compute_pause_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComputePauseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputePauseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_v1_ops_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsSummaryOut"];
                 };
             };
         };

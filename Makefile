@@ -46,7 +46,7 @@ up-deps: ## Start Postgres, Redis and SeaweedFS, and create the bucket (for `mak
 	$(UV) run python -m scripts.ensure_bucket
 
 # ---------------------------------------------------------------- database
-.PHONY: migrate migration migrations-check invite
+.PHONY: migrate migration migrations-check invite admin
 migrate: ## Apply all migrations to the database in DATABASE_URL (your .env)
 	$(UV) run alembic upgrade head
 
@@ -57,6 +57,9 @@ migration: ## Autogenerate a migration from model changes: make migration m="add
 migrations-check: ## Fail if the models and the migrations disagree
 	$(UV) run alembic upgrade head
 	$(UV) run alembic check
+
+admin: ## Give an existing account the admin role (Ops page): make admin email=you@example.org [revoke=1]
+	$(UV) run python -m scripts.make_admin $(email) $(if $(revoke),--revoke)
 
 invite: ## Print a new single-use invite code: make invite [days=7]
 	$(UV) run python -m scripts.invite $(if $(days),--days $(days))

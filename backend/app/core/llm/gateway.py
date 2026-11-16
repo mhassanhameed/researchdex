@@ -16,7 +16,7 @@ import json
 import re
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
@@ -27,16 +27,22 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import LlmModeName as LlmMode
 from app.core.config import Settings
-from app.core.errors import AppError, BudgetExceededError, UpstreamError
+from app.core.errors import AppError, BudgetExceededError, QuotaExceededError, UpstreamError
 from app.core.llm.client import AnthropicClient, LlmClient, ProviderResponse
 from app.core.llm.pricing import ALLOWED_MODELS, EXTRACTION_MODEL, Usage, worst_case_cost
 from app.core.llm.recordings import Recording, RecordingStore, SpendLog
 from app.core.logging import get_logger
-from app.db.models import ModelCall
+from app.db.models import ModelCall, Study, User
 
 logger = get_logger(__name__)
 
 PROVIDER: Final = "anthropic"
+_TOKENS: Final = (
+    ModelCall.input_tokens
+    + ModelCall.output_tokens
+    + ModelCall.cache_creation_input_tokens
+    + ModelCall.cache_read_input_tokens
+)
 PAPER_OPEN: Final = "<paper_text>"
 PAPER_CLOSE: Final = "</paper_text>"
 _DELIMITER: Final = re.compile(r"<\s*/?\s*paper_text\s*>", re.IGNORECASE)
@@ -154,6 +160,7 @@ class LlmGateway:
         study_token_budget: int,
         client: LlmClient | None = None,
         stage_cap_usd: Decimal | None = None,
+        owner_tokens_per_day: int = 0,
     ) -> None:
         self._sessions = sessions
         self._mode = mode
@@ -162,6 +169,7 @@ class LlmGateway:
         self._spend_cap = spend_cap_usd
         self._stage_cap = stage_cap_usd
         self._study_token_budget = study_token_budget
+        self._owner_tokens_per_day = owner_tokens_per_day
         self._client = client
 
     async def call[T: BaseModel](self, request: LlmRequest[T]) -> LlmResult[T]:
@@ -239,18 +247,42 @@ class LlmGateway:
             used = await session.scalar(
                 select(
                     func.coalesce(
-                        func.sum(
-                            ModelCall.input_tokens
-                            + ModelCall.output_tokens
-                            + ModelCall.cache_creation_input_tokens
-                            + ModelCall.cache_read_input_tokens
-                        ),
+                        func.sum(_TOKENS),
                         0,
                     )
                 ).where(ModelCall.study_id == request.study_id, ModelCall.cached.is_(False))
             )
         if (used or 0) + input_tokens + request.max_tokens > self._study_token_budget:
             raise BudgetExceededError("this Study has used its model token budget")
+
+    async def _check_owner_quota(self, request: LlmRequest[Any], input_tokens: int) -> None:
+        """Stage 7: a Study owner's model tokens over the last 24 hours (admins are exempt)."""
+        if request.study_id is None or self._owner_tokens_per_day <= 0:
+            return
+        async with self._sessions() as session:
+            owner = await session.scalar(
+                select(User)
+                .join(Study, Study.owner_id == User.id)
+                .where(Study.id == request.study_id)
+            )
+            if owner is None or owner.role == "admin":
+                return
+            since = datetime.now(UTC) - timedelta(days=1)
+            used = await session.scalar(
+                select(func.coalesce(func.sum(_TOKENS), 0))
+                .join(Study, Study.id == ModelCall.study_id)
+                .where(
+                    Study.owner_id == owner.id,
+                    ModelCall.cached.is_(False),
+                    ModelCall.created_at >= since,
+                )
+            )
+        if (used or 0) + input_tokens + request.max_tokens > self._owner_tokens_per_day:
+            raise QuotaExceededError(
+                f"daily model token quota reached ({self._owner_tokens_per_day:,} tokens per "
+                "24 hours); try again later",
+                retry_after_s=3600,
+            )
 
     def _check_spend_cap(self, input_tokens: int, max_tokens: int) -> None:
         spent = self._spend_log.cumulative()
@@ -280,6 +312,7 @@ class LlmGateway:
         )
         self._check_spend_cap(input_tokens, request.max_tokens)
         await self._check_study_budget(request, input_tokens)
+        await self._check_owner_quota(request, input_tokens)
 
         started = time.monotonic()
         response = await self._client.parse(
@@ -392,4 +425,5 @@ def build_gateway(settings: Settings, sessions: async_sessionmaker[AsyncSession]
         study_token_budget=settings.llm_study_token_budget,
         client=client,
         stage_cap_usd=settings.llm_stage_cap_usd,
+        owner_tokens_per_day=settings.quota_llm_tokens_per_day,
     )

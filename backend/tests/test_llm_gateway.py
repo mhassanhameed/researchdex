@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import LlmModeName
-from app.core.errors import AppError, BudgetExceededError
+from app.core.errors import AppError, BudgetExceededError, QuotaExceededError
 from app.core.llm import (
     LlmGateway,
     LlmRefusedError,
@@ -293,3 +293,30 @@ async def test_a_study_cannot_pass_its_token_budget(
         await gateway.call(_request(study_id=study_id, feedback="again"))
 
     assert client.parse_calls == 1
+
+
+async def test_an_owner_cannot_pass_the_daily_token_quota_across_studies(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    """Stage 7: the quota counts every Study of the owner over 24 hours; admins are exempt."""
+    async with sessions.begin() as session:
+        user = User(email="q@example.org", password_hash="x")
+        admin = User(email="a@example.org", password_hash="x", role="admin")
+        paper = Paper(filename="p.pdf", object_key="k", sha256="q" * 64)
+        session.add_all([user, admin, paper])
+        await session.flush()
+        first = Study(owner_id=user.id, paper_id=paper.id, title="one")
+        second = Study(owner_id=user.id, paper_id=paper.id, title="two")
+        theirs = Study(owner_id=admin.id, paper_id=paper.id, title="admin")
+        session.add_all([first, second, theirs])
+    client = FakeClient()
+    gateway = _gateway(sessions, tmp_path, client)
+    gateway._owner_tokens_per_day = 17_500  # one call fits, a second one does not
+
+    await gateway.call(_request(study_id=first.id))
+    with pytest.raises(QuotaExceededError, match="daily model token quota") as refused:
+        await gateway.call(_request(study_id=second.id, feedback="other study"))
+    assert refused.value.status_code == 429
+    await gateway.call(_request(study_id=theirs.id, feedback="admin"))
+    await gateway.call(_request(study_id=theirs.id, feedback="admin again"))
+    assert client.parse_calls == 3

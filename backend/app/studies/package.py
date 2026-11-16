@@ -43,6 +43,9 @@ from app.db.models import (
 )
 from app.studies.service import get_study
 
+# Bump when the archive's layout or content rules change: old cached packages are then unused.
+PACKAGE_FORMAT: Final = "package-v1"
+
 PACKAGE_VERSION: Final = "1"
 FIXED_MTIME: Final = 1_700_000_000  # the same package bytes for the same Study revision
 GPU_NOTE: Final = (
@@ -269,6 +272,15 @@ async def build_package(
         select(Report).where(Report.revision_id == revision.id).order_by(Report.created_at.desc())
     )
     root = f"researchdex-{str(study.id)[:8]}-rev{revision.number}"
+    gpu = any(r.hardware.get("gpu") for r in runs)
+    lock_text, wheel = await asyncio.to_thread(_local_files, gpu, wheel_dir)
+    # Stage 7 (security L-5): a package is built once per exact input and then served from the
+    # artifact store, so repeated downloads cost one object read, not a rebuild.
+    cached = _cache_key(
+        revision.id, implementation.content_hash, runs, report, environment, lock_text, wheel
+    )
+    if await artifacts.exists(cached):
+        return f"{root}.tar.gz", await artifacts.get_bytes(cached)
     archive = _Archive(root)
 
     bundle = await artifacts.get_bytes(implementation.object_key)
@@ -279,8 +291,6 @@ async def build_package(
                 if handle is not None:
                     archive.add(f"bundle/{member.name.strip('./')}", handle.read())
 
-    gpu = any(r.hardware.get("gpu") for r in runs)
-    lock_text, wheel = await asyncio.to_thread(_local_files, gpu, wheel_dir)
     extra = "\n".join(str(r) for r in (environment.requirements if environment else []))
     exact = (
         not gpu and environment is not None and environment.lock_hash == lock_hash(lock_text, "")
@@ -381,7 +391,34 @@ async def build_package(
         "README.md",
         _readme(study.title, revision.number, revision.classification, len(runs), lock_note, gpu),
     )
-    return f"{root}.tar.gz", await asyncio.to_thread(archive.close)
+    data = await asyncio.to_thread(archive.close)
+    await artifacts.put_file(cached, io.BytesIO(data), content_type="application/gzip")
+    return f"{root}.tar.gz", data
+
+
+def _cache_key(
+    revision_id: UUID,
+    code_hash: str,
+    runs: list[Run],
+    report: Report | None,
+    environment: Environment | None,
+    lock_text: str,
+    wheel: tuple[str, bytes],
+) -> str:
+    """Every input that changes the archive: the code, the runs, the report, the lock, the wheel."""
+    parts = [
+        PACKAGE_FORMAT,
+        str(revision_id),
+        code_hash,
+        *(f"{r.id}:{r.cache_key}:{r.image_digest}" for r in runs),
+        str(report.id) if report else "-",
+        environment.lock_hash if environment else "-",
+        hashlib.sha256(lock_text.encode()).hexdigest(),
+        wheel[0],
+        hashlib.sha256(wheel[1]).hexdigest(),
+    ]
+    digest = hashlib.sha256("\n".join(parts).encode()).hexdigest()
+    return f"packages/{digest}.tar.gz"
 
 
 def _local_files(gpu: bool, wheel_dir: Path) -> tuple[str, tuple[str, bytes]]:

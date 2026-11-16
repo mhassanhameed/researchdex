@@ -101,7 +101,7 @@
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.20.0/revision_diff.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.21.0/revision_diff.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -186,5 +186,5 @@
   ],
   "title": "RevisionDiffOut",
   "type": "object",
-  "x-schema-version": "0.20.0"
+  "x-schema-version": "0.21.0"
 }

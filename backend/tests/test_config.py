@@ -49,3 +49,8 @@ def test_production_always_uses_secure_cookies() -> None:
 def test_local_cookie_security_follows_the_setting() -> None:
     assert Settings(cookie_secure=False, _env_file=None).session_cookie_secure is False
     assert Settings(cookie_secure=True, _env_file=None).session_cookie_secure is True
+
+
+def test_a_deployment_has_no_cross_origin_access_unless_configured() -> None:
+    assert Settings(app_env=Environment.PRODUCTION, _env_file=None).cors_origins == []
+    assert Settings(_env_file=None).cors_origins == ["http://localhost:5173"]

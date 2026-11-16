@@ -3,6 +3,16 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.21.0 (2026-11-16)
+
+Additions only, so a minor bump.
+
+- `app/contracts/ops.py` (Stage 7, admin-only Ops page): `OpsSummaryOut` (runs and Studies by
+  status, queued jobs, spend per day and per Study over 7 days, recent failures) and the compute
+  kill switch `ComputePauseOut` / `ComputePauseRequest`.
+- Error codes `rate_limited` and `quota_exceeded` (HTTP 429 with `Retry-After`), and `forbidden`
+  (403).
+
 ## 0.20.0 (2026-11-14)
 
 Additions only, so a minor bump.

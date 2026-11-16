@@ -1,0 +1,277 @@
+"""Stage 7, Slice 1: what a public deployment needs before anyone outside can reach it.
+
+Burst limits (Redis), daily quotas (Postgres), security headers, the admin Ops summary and the
+compute kill switch that `ExecutionService._start` honours."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from datetime import timedelta
+from decimal import Decimal
+from typing import Final
+from uuid import UUID
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from app.api.deps import CSRF_HEADER
+from app.auth import service as auth
+from app.compute.fake import FakeBackend
+from app.core.config import Settings
+from app.db.models import AuditLog, ComputeLedgerEntry, Paper, Run, Study, User
+from app.main import create_app
+from app.ops import service as ops
+from app.studies.pipeline import Pipeline
+from tests.test_execution_pipeline import (  # the same fixtures and helpers
+    _approve,
+    _billing,
+    _drive,
+    _get,
+    _runs,
+    _study,
+    backend,
+    pipeline,
+    sessions,
+    settings,
+)
+
+pytestmark = pytest.mark.integration
+__all__ = ["backend", "pipeline", "sessions", "settings"]
+
+PASSWORD: Final = "correct horse battery"
+Sessions = async_sessionmaker[AsyncSession]
+
+
+@pytest.fixture
+def factory(db_engine: AsyncEngine) -> Sessions:
+    return async_sessionmaker(db_engine, expire_on_commit=False)
+
+
+@pytest.fixture
+async def limited(integration_settings: Settings) -> AsyncIterator[httpx.AsyncClient]:
+    """An API with the burst limits on (they are off in test by default) and small limits."""
+    app: FastAPI = create_app(
+        integration_settings.model_copy(
+            update={
+                "rate_limits_enabled": True,
+                "rate_login_per_15min": 2,
+                "rate_upload_per_hour": 50,
+                "quota_studies_per_day": 2,
+            }
+        )
+    )
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+            yield http
+
+
+async def _account(
+    client: httpx.AsyncClient, factory: Sessions, email: str, *, admin: bool = False
+) -> str:
+    async with factory() as session:
+        code = await auth.create_invite(session, valid_for=timedelta(days=1))
+    response = await client.post(
+        "/api/v1/auth/register", json={"invite_code": code, "email": email, "password": PASSWORD}
+    )
+    assert response.status_code == 201, response.text
+    if admin:
+        async with factory() as session:
+            await auth.set_role(session, email=email, role="admin")
+    return str(response.json()["csrf_token"])
+
+
+async def _studies_for(factory: Sessions, email: str, count: int) -> None:
+    async with factory.begin() as session:
+        user = await session.scalar(select(User).where(User.email == email))
+        assert user is not None
+        paper = Paper(filename="p.pdf", object_key="k" * 64, sha256=email.ljust(64, "0")[:64])
+        session.add(paper)
+        await session.flush()
+        for i in range(count):
+            session.add(Study(owner_id=user.id, paper_id=paper.id, title=f"s{i}"))
+
+
+# ---------------------------------------------------------------- burst limits and quotas
+async def test_logins_are_limited_per_account_with_retry_after(
+    limited: httpx.AsyncClient, factory: Sessions
+) -> None:
+    await _account(limited, factory, "rl@example.org")
+    wrong = {"email": "rl@example.org", "password": "wrong password!"}
+    codes = [(await limited.post("/api/v1/auth/login", json=wrong)).status_code for _ in range(3)]
+    assert codes[:2] == [401, 401]
+    assert codes[2] == 429
+    blocked = await limited.post(
+        "/api/v1/auth/login", json={"email": "rl@example.org", "password": PASSWORD}
+    )
+    assert blocked.status_code == 429  # even the right password, until the window ends
+    assert int(blocked.headers["retry-after"]) > 0
+    assert blocked.json()["error"]["code"] == "rate_limited"
+
+
+async def test_a_user_past_the_daily_study_quota_is_refused_before_the_upload_is_read(
+    limited: httpx.AsyncClient, factory: Sessions
+) -> None:
+    csrf = await _account(limited, factory, "quota@example.org")
+    await _studies_for(factory, "quota@example.org", 2)
+    response = await limited.post(
+        "/api/v1/studies/upload",
+        headers={CSRF_HEADER: csrf},
+        files={"file": ("p.pdf", b"%PDF-1.4 not read", "application/pdf")},
+    )
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "quota_exceeded"
+    assert int(response.headers["retry-after"]) > 0
+    arxiv = await limited.post(
+        "/api/v1/studies/arxiv", headers={CSRF_HEADER: csrf}, json={"arxiv_id": "2401.01234"}
+    )
+    assert arxiv.json()["error"]["code"] == "quota_exceeded"
+
+
+async def test_admins_are_exempt_from_the_study_quota(
+    limited: httpx.AsyncClient, factory: Sessions
+) -> None:
+    csrf = await _account(limited, factory, "boss@example.org", admin=True)
+    await _studies_for(factory, "boss@example.org", 2)
+    response = await limited.post(
+        "/api/v1/studies/upload",
+        headers={CSRF_HEADER: csrf},
+        files={"file": ("p.pdf", b"not a pdf", "application/pdf")},
+    )
+    assert response.status_code != 429  # it goes on to the upload checks
+
+
+# ---------------------------------------------------------------- headers
+async def test_every_api_response_carries_the_security_headers(
+    integration_client: httpx.AsyncClient,
+) -> None:
+    for response in (
+        await integration_client.get("/api/v1/auth/me"),  # an error response too
+        await integration_client.get("/health/live"),
+    ):
+        h = response.headers
+        assert h["x-content-type-options"] == "nosniff"
+        assert h["x-frame-options"] == "DENY"
+        assert h["referrer-policy"] == "no-referrer"
+        assert "default-src 'none'" in h["content-security-policy"]
+        assert h["cache-control"] == "no-store"
+        assert "strict-transport-security" not in h  # plain HTTP in test
+
+
+def test_a_deployment_refuses_wildcard_or_plain_http_cors_origins() -> None:
+    from app.core.config import Environment
+
+    for origins in ("*", "http://example.org", "https://*.example.org"):
+        with pytest.raises(ValueError, match="CORS_ORIGINS"):
+            Settings(
+                app_env=Environment.PRODUCTION,
+                cors_origins=origins,  # type: ignore[arg-type]
+                compute_backend="modal",  # type: ignore[arg-type]
+                pdf_parser_backend="sandbox",
+                _env_file=None,
+            )
+
+
+# ---------------------------------------------------------------- Ops and the kill switch
+async def test_the_ops_page_is_admin_only_and_the_switch_is_audited(
+    integration_client: httpx.AsyncClient, factory: Sessions
+) -> None:
+    csrf = await _account(integration_client, factory, "user@example.org")
+    assert (await integration_client.get("/api/v1/ops/summary")).status_code == 403
+    body = {"paused": True, "reason": "testing"}
+    refused = await integration_client.put(
+        "/api/v1/ops/compute-pause", json=body, headers={CSRF_HEADER: csrf}
+    )
+    assert refused.status_code == 403
+    async with factory() as session:
+        await auth.set_role(session, email="user@example.org", role="admin")
+    paused = await integration_client.put(
+        "/api/v1/ops/compute-pause", json=body, headers={CSRF_HEADER: csrf}
+    )
+    assert paused.status_code == 200
+    assert paused.json()["paused"] is True
+    assert paused.json()["updated_by"] == "user@example.org"
+    summary = (await integration_client.get("/api/v1/ops/summary")).json()
+    assert summary["pause"]["paused"] is True
+    assert len(summary["spend_by_day"]) == 7
+    async with factory() as session:
+        actions = (await session.scalars(select(AuditLog.action))).all()
+    assert "ops.compute_paused" in actions
+
+
+async def _pause(pipeline: Pipeline, owner: UUID, paused: bool) -> None:
+    async with pipeline.sessions.begin() as session:
+        await ops.set_compute_pause(
+            session,
+            actor_id=owner,
+            role="admin",
+            paused=paused,
+            reason="test",
+        )
+
+
+async def test_paused_compute_submits_nothing_and_resumes_where_it_stopped(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    study_id, owner = await _study(pipeline, "cc1_mlp", sha="k1" * 32)
+    await pipeline.advance(study_id)
+    await _pause(pipeline, owner, True)
+    before = len(backend.submitted)
+    await _approve(pipeline, settings, study_id, owner)
+    for _ in range(5):
+        await pipeline.advance(study_id)
+    assert len(backend.submitted) == before  # not one run reached the backend
+    assert (await _get(pipeline, study_id)).status == "EXECUTING"
+    assert {r.status for r in await _runs(pipeline, study_id)} == {"PLANNED"}
+
+    await _pause(pipeline, owner, False)
+    study = await _drive(pipeline, study_id)
+    assert len(backend.submitted) > before
+    assert study.status == "CLASSIFIED"
+
+
+async def test_the_daily_compute_quota_holds_billed_runs_for_approval(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    study_id, owner = await _study(pipeline, "cc1_mlp", sha="k2" * 32)
+    await pipeline.advance(study_id)
+    _billing(pipeline, backend)
+    async with pipeline.sessions.begin() as session:
+        # Spend from another of the owner's Studies today, just under the $3.00 default quota.
+        session.add(
+            ComputeLedgerEntry(
+                study_id=study_id, provider="modal", usd=Decimal("2.9999"), basis="t"
+            )
+        )
+    await _approve(pipeline, settings, study_id, owner)
+    for _ in range(5):
+        await pipeline.advance(study_id)
+    study = await _get(pipeline, study_id)
+    assert study.status == "AWAITING_APPROVAL"
+    runs: list[Run] = await _runs(pipeline, study_id)
+    assert all(r.status == "PLANNED" for r in runs)
+    async with pipeline.sessions() as session:
+        from app.db.models import ExperimentPlan
+
+        plan = await session.scalar(
+            select(ExperimentPlan).where(ExperimentPlan.revision_id == study.current_revision_id)
+        )
+    assert plan is not None
+    assert "daily compute quota" in str(plan.approval_reasons)
+
+
+async def test_a_burst_limit_fails_open_when_redis_is_down() -> None:
+    """Burst limits guard against abuse; money is guarded by Postgres quotas (fail closed)."""
+    from redis.asyncio import Redis
+
+    from app.core.ratelimit import Limit, hit
+
+    down = Redis.from_url("redis://127.0.0.1:1/0", socket_connect_timeout=0.2)
+    try:
+        await hit(down, Limit("t", 1, 60), "x")
+        await hit(down, Limit("t", 1, 60), "x")
+    finally:
+        await down.aclose()

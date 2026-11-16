@@ -318,7 +318,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.20.0/experiment_plan_entries.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.21.0/experiment_plan_entries.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -343,5 +343,5 @@
   ],
   "title": "ExperimentPlanEntries",
   "type": "object",
-  "x-schema-version": "0.20.0"
+  "x-schema-version": "0.21.0"
 }

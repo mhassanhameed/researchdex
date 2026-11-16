@@ -116,7 +116,9 @@ from app.db.models import (
     RunArtifact,
     Study,
     Target,
+    User,
 )
+from app.ops import service as ops
 from app.studies import stop_gate
 from app.studies.leases import LeaseLostError
 from app.studies.states import StudyStatus, assert_transition
@@ -696,8 +698,8 @@ class Execution:
                 outcome = await self._safely(
                     run.id, self._start(study_id, token, run.id, implementation)
                 )
-                if outcome == "gate":
-                    break  # the Study now waits for approval or is blocked: start nothing else
+                if outcome in {"gate", "paused"}:
+                    break  # the Study waits, is blocked, or compute is paused: start nothing else
                 if outcome == "started":
                     room -= 1
         if settle:
@@ -848,13 +850,19 @@ class Execution:
     ) -> str:
         """Claim (PLANNED -> QUEUED, under the lease), submit idempotently, then record RUNNING.
 
-        Returns "started", "skipped" or "gate" (the Study now waits or is blocked).
+        Returns "started", "skipped", "gate" (the Study now waits or is blocked) or "paused"
+        (an admin paused compute: nothing changed).
         """
         runtime = self.runtime
         async with self.sessions() as session:
             run = await session.get(Run, run_id)
             if run is None or run.status not in {RunStatus.PLANNED.value, RunStatus.QUEUED.value}:
                 return "skipped"
+            if await ops.is_compute_paused(session):
+                # Stage 7 kill switch: nothing new is submitted; the run keeps its state and
+                # starts on a later tick once an admin resumes compute.
+                log.warning("compute_paused_run_held", study_id=str(study_id), run_id=str(run_id))
+                return "paused"
             entry_key = run.entry_key or ""
             config = dict(run.config)
             claimed = run.status == RunStatus.QUEUED.value
@@ -1117,6 +1125,10 @@ class Execution:
                 ),
                 True,
             )
+        if study is not None:
+            over = await self._over_daily_quota(study, estimate + Decimal(reserved or 0))
+            if over:
+                return False, over, False
         committed = Decimal(study.spent_usd) + Decimal(reserved or 0) if study else Decimal(0)
         if study is not None and committed + estimate > Decimal(study.budget_usd):
             return (
@@ -1128,6 +1140,31 @@ class Execution:
                 False,
             )
         return True, "", False
+
+    async def _over_daily_quota(self, study: Study, upcoming: Decimal) -> str | None:
+        """Stage 7: the owner's billed compute over 24 hours, plus this run, within the quota."""
+        limit = self.settings.quota_compute_usd_per_day
+        if limit <= 0:
+            return None
+        async with self.sessions() as session:
+            role = await session.scalar(select(User.role).where(User.id == study.owner_id))
+            if role == "admin":
+                return None
+            spent = await session.scalar(
+                select(func.coalesce(func.sum(ComputeLedgerEntry.usd), 0))
+                .join(Study, Study.id == ComputeLedgerEntry.study_id)
+                .where(
+                    Study.owner_id == study.owner_id,
+                    ComputeLedgerEntry.at >= datetime.now(UTC) - timedelta(days=1),
+                )
+            )
+        if Decimal(spent or 0) + upcoming > limit:
+            return (
+                f"the next run (~${upcoming:.2f} with runs in flight) would pass your daily "
+                f"compute quota (${limit:.2f} per 24 hours; ${Decimal(spent or 0):.2f} used). "
+                "Approving again later re-checks it"
+            )
+        return None
 
     async def _stop_gate_open(self, study_id: UUID, token: UUID, run_id: UUID) -> bool:
         """Stage 7 (U-S6-17): a full run of a Study that declares a stop gate starts only after a

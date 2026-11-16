@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response, WebSocket, status
 from fastapi import Path as FastApiPath
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData, UploadFile
 from starlette.types import Message
 
@@ -18,8 +19,10 @@ from app.api.deps import (
     CurrentUser,
     DbSession,
     Store,
+    rate_limit,
 )
 from app.api.event_stream import serve_event_stream
+from app.auth.service import Principal
 from app.contracts.comparison import ReportOut, ShareLinkOut
 from app.contracts.execution import (
     ApprovePlanRequest,
@@ -44,12 +47,21 @@ from app.contracts.understanding import (
     StudyUnderstanding,
     TargetOut,
 )
+from app.core.config import Settings
 from app.core.errors import AppError, PayloadTooLargeError
 from app.core.events import EventStore, get_event_store
 from app.db.models import Study
 from app.inference import views as inference_views
 from app.ingest.service import PdfSource
-from app.studies import execution, execution_views, package, reports, service, understanding
+from app.studies import (
+    execution,
+    execution_views,
+    package,
+    quotas,
+    reports,
+    service,
+    understanding,
+)
 
 router = APIRouter(prefix="/studies", tags=["studies"])
 
@@ -86,6 +98,25 @@ def _out(study: Study) -> StudyOut:
         failure_reason=study.failure_reason,
         created_at=study.created_at,
         updated_at=study.updated_at,
+    )
+
+
+async def _new_study_allowed(
+    request: Request, principal: Principal, session: AsyncSession, settings: Settings
+) -> None:
+    """Stage 7: the burst limit (Redis), then the daily quota (Postgres), before any upload."""
+    await rate_limit(
+        request,
+        name="upload",
+        max_hits=settings.rate_upload_per_hour,
+        window_s=3600,
+        subject=str(principal.user_id),
+    )
+    await quotas.check_new_study(
+        session,
+        owner_id=principal.user_id,
+        role=principal.role,
+        per_day=settings.quota_studies_per_day,
     )
 
 
@@ -126,6 +157,7 @@ async def upload_study(
     store: Store,
     settings: AppSettings,
 ) -> StudyOut:
+    await _new_study_allowed(request, principal, session, settings)
     max_bytes = settings.upload_max_mb * _MIB
     form = await _read_form(request, limit=max_bytes + _MULTIPART_OVERHEAD)
     try:
@@ -151,12 +183,14 @@ async def upload_study(
 @router.post("/arxiv", response_model=StudyOut, status_code=status.HTTP_201_CREATED)
 async def import_arxiv(
     body: ArxivImportRequest,
+    request: Request,
     principal: CsrfProtectedUser,
     session: DbSession,
     store: Store,
     arxiv: Arxiv,
     settings: AppSettings,
 ) -> StudyOut:
+    await _new_study_allowed(request, principal, session, settings)
     study = await service.create_study_from_arxiv(
         session,
         store,
@@ -258,9 +292,21 @@ async def add_study_parameter(
     responses={200: {"content": {"application/gzip": {}}}},
 )
 async def download_package(
-    study_id: UUID, principal: CurrentUser, session: DbSession, artifacts: Store
+    study_id: UUID,
+    request: Request,
+    principal: CurrentUser,
+    session: DbSession,
+    artifacts: Store,
+    settings: AppSettings,
 ) -> Response:
     """The current revision's Reproduction Package (F25): re-runs its full runs anywhere."""
+    await rate_limit(
+        request,
+        name="package",
+        max_hits=settings.rate_package_per_hour,
+        window_s=3600,
+        subject=str(principal.user_id),
+    )
     name, data = await package.build_package(
         session, artifacts, owner_id=principal.user_id, study_id=study_id
     )
@@ -345,8 +391,19 @@ async def get_report(study_id: UUID, principal: CurrentUser, session: DbSession)
 
 @router.post("/{study_id}/report/share", response_model=ShareLinkOut)
 async def share_report(
-    study_id: UUID, principal: CsrfProtectedUser, session: DbSession
+    study_id: UUID,
+    request: Request,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    settings: AppSettings,
 ) -> ShareLinkOut:
+    await rate_limit(
+        request,
+        name="share",
+        max_hits=settings.rate_share_per_hour,
+        window_s=3600,
+        subject=str(principal.user_id),
+    )
     return await reports.share(session, owner_id=principal.user_id, study_id=study_id)
 
 

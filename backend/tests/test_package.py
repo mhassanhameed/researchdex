@@ -43,6 +43,29 @@ async def test_a_classified_study_exports_a_complete_package(
             session, pipeline.artifacts, owner_id=owner, study_id=study_id, wheel_dir=tmp_path
         )
     assert name.endswith(".tar.gz")
+    # Stage 7 (L-5): the second download is served from the cache, byte for byte, without
+    # reading the implementation bundle again; a changed input (the wheel) builds a new one.
+    reads: list[str] = []
+    original = pipeline.artifacts.get_bytes
+
+    async def counting(key: str) -> bytes:
+        reads.append(key)
+        return await original(key)
+
+    pipeline.artifacts.get_bytes = counting  # type: ignore[method-assign]
+    async with pipeline.sessions() as session:
+        again = await build_package(
+            session, pipeline.artifacts, owner_id=owner, study_id=study_id, wheel_dir=tmp_path
+        )
+    assert again == (name, data)
+    assert len(reads) == 1 and reads[0].startswith("packages/")
+    (tmp_path / "rdx_harness-0.2.0-py3-none-any.whl").write_bytes(b"other wheel")
+    async with pipeline.sessions() as session:
+        rebuilt = await build_package(
+            session, pipeline.artifacts, owner_id=owner, study_id=study_id, wheel_dir=tmp_path
+        )
+    assert rebuilt[1] != data
+    pipeline.artifacts.get_bytes = original  # type: ignore[method-assign]
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
         files = {
             m.name.split("/", 1)[1]: archive.extractfile(m).read()  # type: ignore[union-attr]

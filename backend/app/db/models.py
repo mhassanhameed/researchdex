@@ -175,6 +175,22 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = created_at()
 
 
+class SystemFlag(Base):
+    """Operator switches for the whole deployment (Stage 7), e.g. `compute_paused`.
+
+    The current value only; every change is also written to `audit_log`.
+    """
+
+    __tablename__ = "system_flags"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    updated_at: Mapped[datetime] = updated_at()
+
+
 # --------------------------------------------------------------------------- papers
 class Paper(Base):
     """A PDF in the artifact store. `sha256` (of the bytes) makes re-uploads free."""
