@@ -445,6 +445,7 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
         .where(
             ExperimentPlan.revision_id == revision_id,
             ExperimentPlan.inference_study_id.is_(None),  # not an inference plan
+            ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
         )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)

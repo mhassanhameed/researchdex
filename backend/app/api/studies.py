@@ -27,6 +27,8 @@ from app.contracts.comparison import ReportOut, ShareLinkOut
 from app.contracts.execution import (
     ApprovePlanRequest,
     ExecutionOut,
+    LabOut,
+    LabRunRequest,
     PlanOut,
     RunDetailOut,
     RunOut,
@@ -56,6 +58,7 @@ from app.ingest.service import PdfSource
 from app.studies import (
     execution,
     execution_views,
+    lab,
     package,
     quotas,
     reports,
@@ -413,6 +416,33 @@ async def revoke_report_share(
 ) -> Response:
     await reports.revoke(session, owner_id=principal.user_id, study_id=study_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------- the Lab (Stage 7, F22)
+@router.get("/{study_id}/lab", response_model=LabOut)
+async def get_lab(study_id: UUID, principal: CurrentUser, session: DbSession) -> LabOut:
+    return await lab.view(session, owner_id=principal.user_id, study_id=study_id)
+
+
+@router.post("/{study_id}/lab/runs", response_model=LabOut, status_code=status.HTTP_201_CREATED)
+async def start_lab_run(
+    study_id: UUID,
+    body: LabRunRequest,
+    request: Request,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    settings: AppSettings,
+) -> LabOut:
+    await rate_limit(
+        request,
+        name="lab",
+        max_hits=settings.rate_lab_per_hour,
+        window_s=3600,
+        subject=str(principal.user_id),
+    )
+    return await lab.start(
+        session, settings, owner_id=principal.user_id, study_id=study_id, request=body
+    )
 
 
 # ---------------------------------------------------------------- inference (Stage 5)

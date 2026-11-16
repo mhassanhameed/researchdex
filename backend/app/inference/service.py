@@ -1602,6 +1602,7 @@ async def _base_entries(session: AsyncSession, revision_id: UUID) -> list[BaseEn
         .where(
             ExperimentPlan.revision_id == revision_id,
             ExperimentPlan.inference_study_id.is_(None),
+            ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
         )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)
@@ -1626,6 +1627,7 @@ async def _base_entries(session: AsyncSession, revision_id: UUID) -> list[BaseEn
             select(Run.entry_key, Run.wall_s).where(
                 Run.revision_id == revision_id,
                 Run.inference_study_id.is_(None),
+                Run.purpose != RunPurpose.LAB.value,  # other values, other run times
                 Run.status == RunStatus.DONE.value,
                 Run.wall_s.is_not(None),
             )

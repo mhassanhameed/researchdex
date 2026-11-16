@@ -213,7 +213,12 @@ def cache_key(
     return hashlib.sha256(json.dumps(material, sort_keys=True, default=str).encode()).hexdigest()
 
 
+LAB_REASON: Final = "Lab run: exploratory values chosen by a person, never compared with the paper"
+
+
 def comparability(entry: PlanEntry) -> tuple[bool, str]:
+    if entry.purpose is RunPurpose.LAB:
+        return False, LAB_REASON
     if entry.purpose is RunPurpose.SIMULATE:
         return False, SIMULATE_REASON
     if entry.purpose is RunPurpose.PILOT:
@@ -906,7 +911,9 @@ class Execution:
                 return "skipped"
             ok, why, hard = await self._affordable(study_id, run)
             if not ok:
-                if hard:
+                # Stage 7: a Lab run that cannot be paid for just fails; a classified Study
+                # never goes back to waiting for an approval because of the Lab.
+                if hard or run.purpose == RunPurpose.LAB.value:
                     await self._hard_stop(run_id, why)
                 else:
                     await self._await_approval(study_id, token, why)
@@ -2078,7 +2085,8 @@ def _resumable(run: Run) -> bool:
     """Full and reduced runs resume from checkpoints; smoke tests, pilots and banks never do."""
     return (
         run.fidelity in RESUMABLE_FIDELITIES
-        and run.purpose not in {RunPurpose.PILOT.value, RunPurpose.SIMULATE.value}
+        and run.purpose
+        not in {RunPurpose.PILOT.value, RunPurpose.SIMULATE.value, RunPurpose.LAB.value}
         and not (run.config or {}).get("batch")
     )
 
@@ -2287,6 +2295,7 @@ async def _current_plan(session: AsyncSession, study: Study) -> ExperimentPlan |
         .where(
             ExperimentPlan.revision_id == study.current_revision_id,
             ExperimentPlan.inference_study_id.is_(None),  # not an inference plan
+            ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
         )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)

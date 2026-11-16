@@ -54,7 +54,7 @@ RUN_STATUSES: Final = (
     "PLANNED", "AWAITING_APPROVAL", "QUEUED", "PREPARING", "RUNNING", "COLLECTING", "DONE",
     "PAUSED", "FAILED", "CANCELLED",
 )  # fmt: skip
-RUN_PURPOSES: Final = ("reproduce", "simulate", "validate", "sweep", "smoke", "pilot")
+RUN_PURPOSES: Final = ("reproduce", "simulate", "validate", "sweep", "smoke", "pilot", "lab")
 FIDELITIES: Final = ("L0", "L1", "L2", "L3")
 # How a run failed (blueprint §13); decides retries and what the UI says.
 FAILURE_CLASSES: Final = (
@@ -580,6 +580,8 @@ class ExperimentPlan(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set for an inference study's simulation and validation plans (Stage 5); NULL for the
     # revision's own reproduction plan.
+    # Stage 7 (F22): an exploratory Lab plan. Never the Study's plan, never compared.
+    lab: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     inference_study_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("inference_studies.id", ondelete="CASCADE"), index=True
     )

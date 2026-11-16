@@ -294,6 +294,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/lab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lab */
+        get: operations["get_lab_api_v1_studies__study_id__lab_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/lab/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Lab Run */
+        post: operations["start_lab_run_api_v1_studies__study_id__lab_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/{study_id}/package": {
         parameters: {
             query?: never;
@@ -836,7 +870,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.21.0
+             * @default 0.22.0
              */
             schema_version: string;
             /** Seq */
@@ -1254,6 +1288,79 @@ export interface components {
             validation: components["schemas"]["ValidationChangeOut"][];
         };
         JsonValue: unknown;
+        /** LabExperimentOut */
+        LabExperimentOut: {
+            /** Est Seconds */
+            est_seconds: number;
+            /** Experiment */
+            experiment: string;
+        };
+        /** LabOut */
+        LabOut: {
+            /** Available */
+            available: boolean;
+            /** Experiments */
+            experiments: components["schemas"]["LabExperimentOut"][];
+            /** Inference Decision */
+            inference_decision: string | null;
+            /** Inference Id */
+            inference_id: string | null;
+            /** Max Seconds */
+            max_seconds: number;
+            /** Parameters */
+            parameters: components["schemas"]["LabParameterOut"][];
+            /** Reason */
+            reason: string | null;
+            /** Runs */
+            runs: components["schemas"]["LabRunOut"][];
+        };
+        /**
+         * LabParameterOut
+         * @description One slider: an inference unknown, its prior range and, when inferred, its posterior.
+         */
+        LabParameterOut: {
+            /** Categories */
+            categories: string[];
+            /** High */
+            high: number | null;
+            /** Kind */
+            kind: string;
+            /** Ledger Value */
+            ledger_value: unknown;
+            /** Low */
+            low: number | null;
+            /** Map Category */
+            map_category: string | null;
+            /** Median */
+            median: number | null;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Q05 */
+            q05: number | null;
+            /** Q95 */
+            q95: number | null;
+        };
+        /** LabRunOut */
+        LabRunOut: {
+            /** Experiment */
+            experiment: string;
+            run: components["schemas"]["RunOut"];
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** LabRunRequest */
+        LabRunRequest: {
+            /** Experiment */
+            experiment: string;
+            /** Values */
+            values: {
+                [key: string]: number | string;
+            };
+        };
         /** LedgerChangeOut */
         LedgerChangeOut: {
             /** After Label */
@@ -1846,7 +1953,7 @@ export interface components {
          * RunPurpose
          * @enum {string}
          */
-        RunPurpose: "reproduce" | "simulate" | "validate" | "sweep" | "smoke" | "pilot";
+        RunPurpose: "reproduce" | "simulate" | "validate" | "sweep" | "smoke" | "pilot" | "lab";
         /** RunStartedPayload */
         RunStartedPayload: {
             backend: components["schemas"]["ComputeBackendName"];
@@ -2757,6 +2864,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InferencePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lab_api_v1_studies__study_id__lab_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_lab_run_api_v1_studies__study_id__lab_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabOut"];
                 };
             };
             /** @description Validation Error */

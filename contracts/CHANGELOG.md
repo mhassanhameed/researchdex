@@ -3,6 +3,14 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.22.0 (2026-11-16)
+
+Additions only, so a minor bump.
+
+- The Lab (Stage 7, F22): `LabOut`, `LabParameterOut`, `LabExperimentOut`, `LabRunOut`,
+  `LabRunRequest`; run purpose `lab` (exploratory, never comparable).
+- Error code `demo_mode` (HTTP 503) when `DEMO_MODE=true`.
+
 ## 0.21.0 (2026-11-16)
 
 Additions only, so a minor bump.

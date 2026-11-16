@@ -145,6 +145,7 @@ async def load_execution(session: AsyncSession, *, owner_id: UUID, study_id: UUI
             .where(
                 ExperimentPlan.revision_id == study.current_revision_id,
                 ExperimentPlan.inference_study_id.is_(None),  # not an inference plan
+                ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
             )
             .order_by(ExperimentPlan.created_at.desc())
             .limit(1)
@@ -291,7 +292,10 @@ async def rerun(
         raise NotFoundError("run not found")
     current = await session.scalar(
         select(ExperimentPlan.id)
-        .where(ExperimentPlan.revision_id == study.current_revision_id)
+        .where(
+            ExperimentPlan.revision_id == study.current_revision_id,
+            ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
+        )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)
     )

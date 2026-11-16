@@ -143,6 +143,7 @@ class Settings(BaseSettings):
     rate_upload_per_hour: int = Field(default=10, ge=0)  # per user, PDF and arXiv together
     rate_package_per_hour: int = Field(default=6, ge=0)  # per user
     rate_share_per_hour: int = Field(default=20, ge=0)  # per user
+    rate_lab_per_hour: int = Field(default=20, ge=0)  # per user: Lab runs started
     quota_studies_per_day: int = Field(default=5, ge=0)
     quota_llm_tokens_per_day: int = Field(default=1_500_000, ge=0)
     quota_compute_usd_per_day: Decimal = Field(default=Decimal("3.00"), ge=0)

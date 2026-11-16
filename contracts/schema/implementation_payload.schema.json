@@ -1,5 +1,5 @@
 {
-  "$id": "https://researchdex.dev/contracts/0.21.0/implementation_payload.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.22.0/implementation_payload.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -50,5 +50,5 @@
   ],
   "title": "ImplementationPayload",
   "type": "object",
-  "x-schema-version": "0.21.0"
+  "x-schema-version": "0.22.0"
 }
