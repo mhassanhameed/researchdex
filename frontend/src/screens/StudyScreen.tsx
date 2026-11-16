@@ -9,6 +9,7 @@ import { latestStatus } from "@/live/timeline";
 import { useStudyStream } from "@/live/useStudyStream";
 import { ExecutionPanel } from "@/execution/ExecutionPanel";
 import { InferencePanel } from "@/inference/InferencePanel";
+import { LabPanel } from "@/lab/LabPanel";
 import { ReportPanel } from "@/report/ReportPanel";
 import { StudyUnderstanding } from "@/understanding/StudyUnderstanding";
 
@@ -67,6 +68,7 @@ export function StudyScreen() {
       {!study.is_fake && (status === "CLASSIFIED" || status === "INFERRING") ? (
         <InferencePanel studyId={studyId} canStart={status === "CLASSIFIED"} />
       ) : null}
+      {!study.is_fake && status === "CLASSIFIED" ? <LabPanel studyId={studyId} /> : null}
       <div className="grid gap-3">
         <h2 className="text-sm font-semibold">Timeline</h2>
         <Timeline events={live.events} />

@@ -33,6 +33,9 @@ export type PosteriorParameter = components["schemas"]["PosteriorParameterOut"];
 export type ValidationChange = components["schemas"]["ValidationChangeOut"];
 export type RevisionDiff = components["schemas"]["RevisionDiffOut"];
 export type OpsSummary = components["schemas"]["OpsSummaryOut"];
+export type Lab = components["schemas"]["LabOut"];
+export type LabParameter = components["schemas"]["LabParameterOut"];
+export type LabRun = components["schemas"]["LabRunOut"];
 export type ComputePause = components["schemas"]["ComputePauseOut"];
 
 const BASE = "/api/v1";
@@ -158,6 +161,9 @@ export const api = {
     postJson<InferenceStudy>(`/studies/${encodeURIComponent(id)}/inference`, body),
   revisionDiff: (id: string, number: number) =>
     request<RevisionDiff>(`/studies/${encodeURIComponent(id)}/revisions/${number}/diff`),
+  lab: (id: string) => request<Lab>(`/studies/${encodeURIComponent(id)}/lab`),
+  startLabRun: (id: string, experiment: string, values: Record<string, number | string>) =>
+    postJson<Lab>(`/studies/${encodeURIComponent(id)}/lab/runs`, { experiment, values }),
   opsSummary: () => request<OpsSummary>("/ops/summary"),
   setComputePause: (paused: boolean, reason: string) =>
     request<ComputePause>("/ops/compute-pause", {
@@ -209,3 +215,13 @@ export const opsSummaryQuery = queryOptions({
   queryFn: api.opsSummary,
   refetchInterval: 15_000,
 });
+export const labQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["study", id, "lab"],
+    queryFn: () => api.lab(id),
+    // Poll only while a Lab run is open.
+    refetchInterval: (query) =>
+      query.state.data?.runs.some((r) => ["PLANNED", "QUEUED", "RUNNING"].includes(r.run.status))
+        ? 3_000
+        : false,
+  });
