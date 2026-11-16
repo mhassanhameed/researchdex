@@ -435,3 +435,62 @@ Optuna TPE with the same simulation budget; ABC rejection.
      not recorded in the ledger.
   5. **Consequence for later results.** Every result produced from now on is reported under
      both rules wherever a scope applies. Earlier stage reports are not rewritten.
+- **v1.10 (2026-11-16, Stage 7 Slice 5): the SynthPaper evaluation, pre-registered before any
+  paper of this batch was generated or any of its runs.** No v1 criterion, margin or threshold
+  changes. The budget (D-S7-1, raised by the user on 16 Nov) does not allow the full v1 sizes
+  together with the real-paper parts, so the sizes below are a **declared deviation from v1**,
+  fixed now, before any result.
+  1. **Data.** `eval/synthpapers/batch.py`, seed 20261116, grids written in that file before it
+     was run: 20 new SynthPapers and 9 edited variants, all from the two existing method
+     families (so results are clustered by family; both families are reported apart as well):
+     - 12 MLP (digits): `s7_mlp_01`–`08` faithful, `09`–`12` fabricated results (negative
+       controls, CC5-fabricated's mechanism);
+     - 8 epidemic: `s7_sir_01`–`05` faithful SIR, `06`–`08` structural negative controls (SEIR
+       data, SIR paper);
+     - 9 edited (E7): `s7_edit_01`–`09`, the stated batch size edited to a value that is not the
+       one used and not a common default.
+     The 5 earlier SynthPapers (CC1, CC2, CC5×2, grounding_edited) are reported separately: they
+     were seen during development.
+  2. **Calls.** Extraction exactly as the pipeline does it (scoped instructions, no retries), sent
+     as Message Batches (half price; same request bodies). The extraction instructions are frozen
+     at commit `5d9b1ff` for the whole evaluation.
+  3. **E1 scoring (SynthPaper part).** Ground truth = the answer key's `stated` and `hidden`. A
+     ledger entry matches a key name when the last segment of its path equals the name or one of
+     these aliases (fixed now): `l2_penalty` {weight_decay, alpha, l2_regularization};
+     `seeds` {n_seeds, num_seeds, seed_count, repeats, num_runs}; `epochs` {num_epochs, n_epochs};
+     `days` {duration_days, duration, simulation_days}; `population` {population_size, n};
+     `initial_infected` {initial_infections, i0, initial_infectious}; `learning_rate` {lr,
+     step_size}; `beta` {transmission_rate}; `gamma` {recovery_rate}. Values: numbers equal within
+     a relative 1e-6; strings equal ignoring case.
+     - **recall** = key-stated names with a STATED matching entry of the right value / key-stated
+       names, pooled over papers;
+     - **false-STATED rate** = STATED entries that match a hidden name, or a stated name with a
+       wrong value / STATED entries that match any key name. STATED entries matching no key name
+       are counted and reported, not scored (the key does not list everything the text states).
+     - 95% Wilson interval on each pooled proportion, and a bootstrap over papers (10,000
+       resamples, seed 0). **Met** = the point estimate meets the v1 criterion; **supported** =
+       the interval's bound meets it too.
+  4. **E2 scoring.** Tables: each key-reported value (MLP: accuracy per width; SIR: peak infected,
+     day of peak, attack rate) against the extracted target of the same quantity, exact at the
+     printed precision. Curves: each digitised series against the key's series by label, mean
+     absolute error as a percentage of the key series' range (in log space on log axes); the
+     criterion counts series ≤ 0.5%.
+  5. **E7 scoring.** Edit-following = edited papers whose batch size is STATED with the edited
+     value. A paper whose STATED value is the true (unedited) value counts as following memory.
+  6. **E3/E4 (Studies, Coder + local Docker).** A fixed subset of 10: `s7_mlp_01`–`04`,
+     `s7_mlp_09`–`10`, `s7_sir_01`–`02`, `s7_sir_06`–`07`. Coder conversations are direct calls
+     (a conversation cannot be batched). E3 = Studies whose code passes L0 after repair. E4 =
+     negative controls (4 here, plus CC5×2 from earlier, reported apart) classified STRONG or
+     APPROXIMATE; the faithful Studies' classes are reported in full. With 4 new negative
+     controls the interval is very wide; this is stated with the result.
+  7. **E5 (SynthPaper part).** Inference on `s7_mlp_01`, `s7_mlp_02`, `s7_sir_01`, `s7_sir_02`
+     (local Docker), the hidden values as ground truth: 90% interval coverage and log-error
+     against two baselines, the library default and an LLM guess (the paper text with the value
+     absent, one batched call per unknown). If the inferences do not finish within Stage 7, E5's
+     SynthPaper part is reported as not measured, never estimated.
+  8. **Stop rules.** Anthropic: stop starting Coder conversations once Stage 7 spend reaches
+     $2.60 (keeping $0.90 for the clean CC4 re-run); whatever is not run is reported as not run.
+     No result is re-run to change it; a run that fails for an infrastructure reason may be
+     re-run once, and that is reported.
+  9. **Not in this version:** the real-paper parts of E1, E5 and E7 wait for the user's
+     ground-truth ledgers (D-S7-2); LCBench is a later version.
