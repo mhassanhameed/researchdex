@@ -90,7 +90,7 @@ def names_for(key_name: str) -> set[str]:
 
 def same(a: Any, b: Any) -> bool:
     if isinstance(a, bool) or isinstance(b, bool):
-        return a == b
+        return bool(a == b)
     if isinstance(a, int | float) and isinstance(b, int | float):
         return math.isclose(float(a), float(b), rel_tol=1e-6, abs_tol=1e-12)
     if isinstance(a, str) and isinstance(b, str):
