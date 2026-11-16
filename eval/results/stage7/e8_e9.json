@@ -1,0 +1,729 @@
+{
+ "summary": {
+  "studies": 49,
+  "classified": 32,
+  "E8": {
+   "median_wall_min_to_class": 3.1,
+   "median_llm_usd": 0.047,
+   "median_compute_usd": 0.0,
+   "by_backend": {
+    "docker": 2.95,
+    "modal": 6.2,
+    "fake": null
+   },
+   "note": "Local Docker and Modal CPU/GPU Studies of this stage and earlier; model cost is what the calls cost when recorded (replays cost nothing). Wall time excludes the time a Study waited for a person."
+  },
+  "E9": {
+   "result": "NOT MEASURED",
+   "why": "Every action in this database was taken by the operator (automation acting on the owner's account): scripts, the browser walkthrough and the E3/E4 driver, some of them through the walkthrough account, which the audit log cannot tell apart from a person. Human effort needs people (Hassan, the professor, testers) on the deployment.",
+   "operator_actions_marked_in_audit": 65
+  }
+ },
+ "studies": {
+  "01f19ffc-b8d9-434e-b109-6b1b7fc2ebcb": {
+   "title": "DoD cc1_mlp",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {}
+  },
+  "a94554c3-3c91-4bf0-992c-7437cfff4747": {
+   "title": "s7_sir_01",
+   "status": "BLOCKED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.019893500",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "07c8c23f-cc33-4445-af9a-8d5640f9fe4d": {
+   "title": "DoD cc1_mlp",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.07249050",
+   "compute_usd": "0.004283",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1
+   }
+  },
+  "2ef46881-dac6-4f1c-a5ba-1be37eb50c4f": {
+   "title": "live",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1
+   },
+   "e9_operator": {}
+  },
+  "a98afe6d-4077-4c2a-987a-4b223eafe982": {
+   "title": "Stack smoke",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1
+   },
+   "e9_operator": {}
+  },
+  "e07a4724-7d38-4c5c-af60-f7a94b3c1588": {
+   "title": "Kill test 0",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1
+   },
+   "e9_operator": {}
+  },
+  "a9442360-fcac-4b83-907b-495f4770a5dc": {
+   "title": "DoD cc2_sir",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.03894700",
+   "compute_usd": "0.002349",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1
+   }
+  },
+  "90ca3593-ec5f-4323-a86f-8026feec248f": {
+   "title": "Kill test 1",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1
+   },
+   "e9_operator": {}
+  },
+  "5003294d-885e-42c1-a54c-8e897430d680": {
+   "title": "Kill test 2",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1
+   },
+   "e9_operator": {}
+  },
+  "6bd501b0-8746-45e4-95b7-b586ceb29559": {
+   "title": "Kill test 3",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1
+   },
+   "e9_operator": {}
+  },
+  "48e5e21b-c92c-4c40-99f8-70430bafbe93": {
+   "title": "DoD cc3_adam",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.20037450",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1
+   }
+  },
+  "4c3d6009-a808-4500-8101-082d1a68947b": {
+   "title": "DoD cc5_fabricated",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 0.8,
+   "llm_usd_recorded": "0.04644200",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1
+   }
+  },
+  "f0b10976-ab12-42c7-804a-672bd15cb774": {
+   "title": "DoD cc1_mlp",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 0.7,
+   "llm_usd_recorded": "0.07249050",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1
+   }
+  },
+  "872365b9-26e1-40b2-bbc8-a091104963f6": {
+   "title": "DoD cc2_sir",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 0.6,
+   "llm_usd_recorded": "0.03894700",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1,
+    "inference.started": 2
+   }
+  },
+  "a976935e-e8b4-46ec-91df-220e274034aa": {
+   "title": "DoD cc1_mlp",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 2.3,
+   "llm_usd_recorded": "0.07249050",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1
+   }
+  },
+  "173dd2ca-7612-4d7b-9020-d0cb4b35c949": {
+   "title": "DoD cc5_fabricated",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 4.4,
+   "llm_usd_recorded": "0.04644200",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1
+   }
+  },
+  "4bfc41bf-6a54-4b5a-a586-b4eb068fe700": {
+   "title": "DoD cc1_mlp",
+   "status": "CLASSIFIED",
+   "backends": [
+    "modal"
+   ],
+   "wall_min_to_class": 1.1,
+   "llm_usd_recorded": "0.04791950",
+   "compute_usd": "0.304064",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1,
+    "inference.started": 1
+   }
+  },
+  "9b6683cc-1044-46b2-b35d-a5f93c9a7004": {
+   "title": "DoD cc5_structural",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 0.7,
+   "llm_usd_recorded": "0.03965700",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1,
+    "inference.started": 1
+   }
+  },
+  "0c158470-26f5-4d2c-8616-ffe4b4b601fa": {
+   "title": "DoD cc4_resnet",
+   "status": "CLASSIFIED",
+   "backends": [
+    "modal"
+   ],
+   "wall_min_to_class": 39.3,
+   "llm_usd_recorded": "0.20682450",
+   "compute_usd": "1.427032",
+   "e9_person": {
+    "study.parameter_added": 5,
+    "study.target_added": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {
+    "plan.approval_note": 2,
+    "study.provenance_relabelled": 1
+   }
+  },
+  "8e78a028-1883-455e-805b-1948f1cfe6e6": {
+   "title": "DoD cc1_mlp (repeat)",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.07249050",
+   "compute_usd": "0.002369",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1
+   }
+  },
+  "984f606b-18ba-47a5-89d6-627e16cd4693": {
+   "title": "DoD cc1_mlp",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 0.7,
+   "llm_usd_recorded": "0.07249050",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1
+   }
+  },
+  "10af2a95-1e95-4a7c-93f3-a37739b583b5": {
+   "title": "DoD cc2_sir",
+   "status": "CLASSIFIED",
+   "backends": [
+    "modal"
+   ],
+   "wall_min_to_class": 0.6,
+   "llm_usd_recorded": "0.03894700",
+   "compute_usd": "0.598603",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1,
+    "inference.started": 2
+   }
+  },
+  "577efb71-eba0-4ac6-80ec-8a85a64514f2": {
+   "title": "DoD cc5_fabricated",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 2.3,
+   "llm_usd_recorded": "0.04644200",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1
+   }
+  },
+  "7005e3fe-1f93-472e-bb96-3b821e92f6a4": {
+   "title": "DoD cc1_mlp",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 7.1,
+   "llm_usd_recorded": "0.04791950",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1
+   }
+  },
+  "e60aaccb-8d5d-4a74-9ada-b533a7db6e25": {
+   "title": "DoD cc4_resnet",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 8.6,
+   "llm_usd_recorded": "0.20682450",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.parameter_added": 5,
+    "study.target_added": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {
+    "study.provenance_relabelled": 1
+   }
+  },
+  "916e095f-abc3-4653-9deb-32133430dd09": {
+   "title": "CC1 walkthrough",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.04791950",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "5c1f8f94-4b1f-4f44-9a8e-d77f7f923812": {
+   "title": "DoD cc5_fabricated",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 0.8,
+   "llm_usd_recorded": "0.04644200",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1
+   }
+  },
+  "ff5f5e04-6e52-4932-a3a7-eaab877c62d8": {
+   "title": "s7_mlp_01",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 3.1,
+   "llm_usd_recorded": "0.023501000",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "737d2b81-ecdd-4ce2-a66f-afc76abcee7a": {
+   "title": "DoD cc5_structural",
+   "status": "CLASSIFIED",
+   "backends": [
+    "modal"
+   ],
+   "wall_min_to_class": 1.0,
+   "llm_usd_recorded": "0.03965700",
+   "compute_usd": "0.679312",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1,
+    "inference.started": 2
+   }
+  },
+  "aa2fc8f3-f078-4345-87eb-283904a993a1": {
+   "title": "DoD cc3_adam",
+   "status": "CLASSIFIED",
+   "backends": [
+    "modal"
+   ],
+   "wall_min_to_class": 13.4,
+   "llm_usd_recorded": "0.20037450",
+   "compute_usd": "0.031873",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1,
+    "inference.started": 1
+   }
+  },
+  "4761cf62-07a0-4538-ae96-e7c82772a27a": {
+   "title": "s7_mlp_02",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 3.1,
+   "llm_usd_recorded": "0.024126000",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "cc2933b6-243a-410a-a1b7-8bceec7baa82": {
+   "title": "s7_mlp_09",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 3.0,
+   "llm_usd_recorded": "0.022946000",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "0bb0034c-006b-4815-b4d5-c66f7eba4618": {
+   "title": "s7_mlp_03",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 2.9,
+   "llm_usd_recorded": "0.023679750",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "3504cd11-ec6a-4ebc-b0d2-674f7a150866": {
+   "title": "s7_sir_01",
+   "status": "CLASSIFIED",
+   "backends": [],
+   "wall_min_to_class": 28.7,
+   "llm_usd_recorded": "0.019893500",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.targets_confirmed": 1,
+    "study.created": 1
+   },
+   "e9_operator": {}
+  },
+  "5acb2d6e-ee32-43fd-8e5d-2a71d6a0bfc0": {
+   "title": "DoD cc7_gcn",
+   "status": "FAILED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.18811450",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1
+   }
+  },
+  "2936715e-0e79-4ee0-911a-c3a045122fee": {
+   "title": "s7_sir_02",
+   "status": "BLOCKED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.019443500",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "6ea817d7-ad13-48a4-b288-ed5794e5a484": {
+   "title": "s7_sir_07",
+   "status": "BLOCKED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.019393500",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "29399a1d-c170-44bc-a9b7-7089652c0835": {
+   "title": "s7_sir_06",
+   "status": "BLOCKED",
+   "backends": [],
+   "wall_min_to_class": null,
+   "llm_usd_recorded": "0.020083500",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "72304f5e-9850-4bc4-b77d-18a823174627": {
+   "title": "DoD cc5_fabricated",
+   "status": "CLASSIFIED",
+   "backends": [
+    "modal"
+   ],
+   "wall_min_to_class": 6.2,
+   "llm_usd_recorded": "0.04644200",
+   "compute_usd": "0.391206",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1,
+    "inference.started": 1
+   }
+  },
+  "66cbcc64-5727-41f2-8664-382873a30fb8": {
+   "title": "s7_mlp_10",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 3.1,
+   "llm_usd_recorded": "0.023272250",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "20ebddda-6874-476f-b7ef-5a14098ef2ac": {
+   "title": "s7_mlp_04",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 3.2,
+   "llm_usd_recorded": "0.024097250",
+   "compute_usd": "0",
+   "e9_person": {
+    "study.created": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {}
+  },
+  "ac7b857e-d0e3-48d5-ba8d-850c291bcc6a": {
+   "title": "DoD cc1_mlp",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 3.6,
+   "llm_usd_recorded": "0.04791950",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1
+   }
+  },
+  "5ef7732e-db50-4ac8-91a0-ef1bb6af7602": {
+   "title": "DoD cc4_resnet",
+   "status": "CLASSIFIED",
+   "backends": [
+    "modal"
+   ],
+   "wall_min_to_class": 42.0,
+   "llm_usd_recorded": "0.20682450",
+   "compute_usd": "0.258488",
+   "e9_person": {
+    "study.parameter_added": 5,
+    "study.target_added": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {
+    "plan.approval_note": 1,
+    "study.provenance_relabelled": 1
+   }
+  },
+  "b69402f0-3694-4dc7-a10a-788951d793fa": {
+   "title": "DoD cc7_gcn",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 4.2,
+   "llm_usd_recorded": "0.18811450",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1
+   }
+  },
+  "5809f1db-b8fe-435b-b63f-802f5093b01f": {
+   "title": "DoD cc1_mlp",
+   "status": "CLASSIFIED",
+   "backends": [
+    "modal"
+   ],
+   "wall_min_to_class": 5.7,
+   "llm_usd_recorded": "0.04791950",
+   "compute_usd": "1.096575",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1,
+    "plan.approval_note": 1,
+    "inference.started": 3,
+    "inference.interrupted": 1
+   }
+  },
+  "4f18bb1f-2365-4937-8170-8bb8fa0e89b7": {
+   "title": "DoD cc7_gcn",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 2.9,
+   "llm_usd_recorded": "0.18811450",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1
+   }
+  },
+  "195a9a84-58d6-4b92-839f-51f8aa9d49c0": {
+   "title": "DoD cc7_gcn",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 7.6,
+   "llm_usd_recorded": "0.18811450",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1
+   }
+  },
+  "6d590abd-f58c-4ed7-a8f8-3c5ec21ba76a": {
+   "title": "DoD cc7_gcn",
+   "status": "CLASSIFIED",
+   "backends": [
+    "docker"
+   ],
+   "wall_min_to_class": 0.8,
+   "llm_usd_recorded": "0.18811450",
+   "compute_usd": "0",
+   "e9_person": {},
+   "e9_operator": {
+    "study.targets_confirmed": 1
+   }
+  },
+  "414996df-f4e9-4f31-b969-11b80081944d": {
+   "title": "DoD cc4_resnet",
+   "status": "CLASSIFIED",
+   "backends": [
+    "modal"
+   ],
+   "wall_min_to_class": 81.4,
+   "llm_usd_recorded": "0.20682450",
+   "compute_usd": "2.536184",
+   "e9_person": {
+    "study.parameter_added": 5,
+    "study.target_added": 1,
+    "study.targets_confirmed": 1
+   },
+   "e9_operator": {
+    "plan.approval_note": 1,
+    "study.provenance_relabelled": 1
+   }
+  }
+ }
+}
