@@ -45,7 +45,8 @@ def run_case(http: httpx.Client, csrf: str, case: str) -> dict[str, Any]:
             "/studies/upload",
             headers={"x-csrf-token": csrf},
             files={"file": (f"{case}.pdf", pdf, "application/pdf")},
-            data={"title": f"E3/E4 {case}"},
+            # The Coder's recorded conversation was made with the case name as the title.
+            data={"title": case},
         ).json()["id"]
     row: dict[str, Any] = {"study_id": study, "negative_control": key.get("negative_control")}
     status = wait(http, study, {"AWAITING_INPUT"}, 300)

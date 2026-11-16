@@ -16,6 +16,7 @@ import asyncio
 import hashlib
 import io
 import json
+import re
 import sys
 import tempfile
 import time
@@ -32,7 +33,7 @@ from app.compute.modal_backend import ModalBackend, ModalSpendLog, parse_pdf_in_
 from app.compute.parser_runner import ParserLimits
 from app.compute.smoke import judge_l0, run_to_end
 from app.contracts.execution import ComputeBackendName, Hardware
-from app.contracts.understanding import AddParameterRequest, AddTargetRequest
+from app.contracts.understanding import AddDeviationRequest, AddParameterRequest, AddTargetRequest
 from app.core.artifacts import S3ArtifactStore
 from app.core.audit import record_audit
 from app.core.config import LlmModeName, Settings, get_settings
@@ -46,7 +47,13 @@ from app.db.session import create_engine, create_session_factory
 from app.studies.execution import decide_plan
 from app.studies.pipeline import build_pipeline
 from app.studies.stop_gate import StopGate
-from app.studies.understanding import add_parameter, add_target, confirm_targets
+from app.studies.understanding import (
+    add_deviation,
+    add_parameter,
+    add_target,
+    confirm_targets,
+    load_understanding,
+)
 from scripts.llm_record import load_pdf
 
 OWNER: Final = "dod@researchdex.local"
@@ -114,6 +121,23 @@ STOP_GATES: Final = {
     "cc4_resnet": StopGate(full_runs_max_usd=Decimal("6.00"), stage_reserve_usd=Decimal("1.50")),
 }
 OPERATOR: Final = "modal_dod script (operator: operator-script)"
+# Stage 7, D-S7-4 option (a): the clean CC4 re-run. No value or target is added by hand. The only
+# operator input is the known deviation below (ASSUMED, with its reason) and confirming the
+# extracted in-scope target (the ResNet-20 row of Table 6), which the approved scope names.
+CLEAN_DEVIATIONS: Final[dict[str, list[AddDeviationRequest]]] = {
+    "cc4_resnet": [
+        AddDeviationRequest(
+            path="deviation.batch_norm.devices",
+            value="1 GPU (the paper: 2 GPUs)",
+            rationale=(
+                "The reproduction trains each run on one GPU, so batch-norm statistics are "
+                "computed over the whole mini-batch of 128; the paper trains on two GPUs "
+                "(p. 7), where each normalises its own 64 images."
+            ),
+        )
+    ]
+}
+CLEAN_TARGET: Final = re.compile(r"resnet[- ]?20\b", re.IGNORECASE)
 GPU_SMOKE: Final = """
 import torch
 from pydantic import BaseModel
@@ -186,7 +210,7 @@ async def parser(settings: Settings) -> None:
 
 
 async def study_case(
-    settings: Settings, case: str, repeat: bool, *, until: str | None = None
+    settings: Settings, case: str, repeat: bool, *, until: str | None = None, clean: bool = False
 ) -> UUID | None:
     engine = create_engine(settings)
     redis = create_redis(settings)
@@ -216,7 +240,9 @@ async def study_case(
             study = Study(
                 owner_id=owner.id,
                 paper_id=paper.id,
-                title=f"DoD {case}" + (" (repeat)" if repeat else ""),
+                title=f"DoD {case}"
+                + (" (repeat)" if repeat else "")
+                + (" (clean, Stage 7)" if clean else ""),
                 run_scope=SCOPES.get(case),
                 stop_gate=STOP_GATES[case].as_json() if case in STOP_GATES else None,
                 simulate_probe=PROBES.get(case),
@@ -229,6 +255,34 @@ async def study_case(
                 row = await session.get(Study, study.id)
             if row is None:
                 raise SystemExit("the Study disappeared")
+            if row.status == "AWAITING_INPUT" and clean:
+                async with sessions() as session:
+                    for deviation in CLEAN_DEVIATIONS.get(case, []):
+                        recorded = await add_deviation(
+                            session,
+                            owner_id=owner.id,
+                            study_id=study.id,
+                            request=deviation,
+                            actor=OPERATOR,
+                        )
+                        say(f"deviation recorded: {recorded.path} = {recorded.value!r} (ASSUMED)")
+                    understanding = await load_understanding(
+                        session, owner_id=owner.id, study_id=study.id
+                    )
+                    chosen = [
+                        t.id
+                        for t in understanding.targets
+                        if t.testable and CLEAN_TARGET.search(t.description)
+                    ]
+                    if not chosen:
+                        say("no extracted ResNet-20 target: nothing in scope to confirm; stopping")
+                        break
+                    await confirm_targets(
+                        session, events, owner_id=owner.id, study_id=study.id,
+                        target_ids=chosen, actor=OPERATOR,
+                    )  # fmt: skip
+                say(f"confirmed {len(chosen)} extracted in-scope target(s) as the operator")
+                continue
             if row.status == "AWAITING_INPUT" and case in ADDED_TARGETS:
                 async with sessions() as session:
                     for value in ADDED_PARAMETERS.get(case, []):
@@ -354,7 +408,7 @@ async def study_case(
         await engine.dispose()
 
 
-async def run(case: str, repeat: bool, until: str | None = None) -> None:
+async def run(case: str, repeat: bool, until: str | None = None, clean: bool = False) -> None:
     settings = get_settings()
     backend = settings.resolved_compute_backend
     if backend is ComputeBackendName.DOCKER and case in {"gpu_smoke", "parser"}:
@@ -375,7 +429,7 @@ async def run(case: str, repeat: bool, until: str | None = None) -> None:
         elif case == "parser":
             await parser(settings)
         else:
-            await study_case(settings, case, repeat, until=until)
+            await study_case(settings, case, repeat, until=until, clean=clean)
     finally:
         after = spend.stage_total(include_open=False)
         say(f"this case: ${after - before:.4f} on Modal")
@@ -388,8 +442,11 @@ def main() -> None:
     parser_.add_argument("case", choices=[*sorted(SCOPES), "gpu_smoke", "parser"])
     parser_.add_argument("--repeat", action="store_true")
     parser_.add_argument("--until", choices=["approval"], default=None)
+    parser_.add_argument(
+        "--clean", action="store_true", help="Stage 7 D-S7-4 (a): no hand additions"
+    )
     arguments = parser_.parse_args()
-    asyncio.run(run(arguments.case, arguments.repeat, arguments.until))
+    asyncio.run(run(arguments.case, arguments.repeat, arguments.until, arguments.clean))
 
 
 if __name__ == "__main__":
