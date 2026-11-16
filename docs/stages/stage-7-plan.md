@@ -1,12 +1,25 @@
 # Stage 7 plan: deployment, hardening, evaluation, demo readiness
 
-**Branch:** `stage/7-deploy-eval`. **Status:** Slice 0 done; Slices 1 onward wait for your review.
-**Caps (yours):**
-- Anthropic: $1.50 this stage; all stages under $4.50.
+**Branch:** `stage/7-deploy-eval`. **Status:** Slice 0 done; walkthrough fix done; Slices 1 onward
+in progress (approved 16 Nov, see "Your decisions of 16 Nov").
+**Caps (yours, raised 16 Nov after the top-up; balance then $7.54):**
+- Anthropic: **$3.50 this stage**; all stages under **$8.50**. Evaluation calls use Batch pricing
+  once Batch support is built and tested.
 - Modal: $10 this stage.
 
 **Spend so far this stage:** Anthropic **$0.3279** (3 CC4 extraction recordings), so all stages
 stand at $2.4993. Modal **$0**.
+
+## Your decisions of 16 Nov (recorded here; they replace the open questions below)
+
+| Item | Decision |
+|---|---|
+| D-S7-1 to D-S7-7 | **All stand.** Where the table below gave a recommendation, I read the recommendation as decided, with the new $3.50 cap: D-S7-1 is between (A) and (C), Batch API plus full SynthPaper sizes; D-S7-2 you confirm real-paper ledgers (I stop there); D-S7-3 B2as_v2, deallocated when idle; **D-S7-4 (a)** plus the batch-norm deviation recorded as ASSUMED; D-S7-5 SeaweedFS on the VM + Azure Blob backups; D-S7-7 Azure DNS label. If any of these readings is wrong, say so in the morning: nothing irreversible depends on them before the VM exists |
+| Scope | **No scope reduction.** The Lab (F22, Lab sliders) and Batch API support are now **in** Stage 7. D-S7-6's other deferrals stand |
+| Order | walkthrough fix → Slice 1 → Slice 2 (local prod-like) → Slice 4 → the Lab → Batch API → SynthPaper parts of Slice 5 (EVALUATION_PLAN v1.10 committed first) → clean CC4 re-run (D-S7-4 a) |
+| Deploy | Images built in **GitHub Actions and pushed to GHCR**; **`make deploy`** runs the deploy over SSH (pull, migrate, up, smoke). **Rollback is manual and documented**: redeploy the previous image tag. Backups and the restore drill stay |
+| Cross-device CI | Playwright on **Chromium and WebKit**, at **phone and tablet** sizes. **No Firefox** |
+| Stops | Only for the Azure VM and production secrets, and the real-paper ledgers. Anything else needing approval goes to "Needs Hassan" in STATUS.md |
 
 ## Goal and Definition of Done (docs/STAGES.md, Stage 7)
 
@@ -98,7 +111,7 @@ was cached).
 | Playwright checks at 375/1440 of the Stage 6 UI parts | known issue | **MUST**: the MCP is available now. Slice 8 |
 | CC3 and CC7 re-recorded with the scope in extraction | Slice 0 consequence | Only if they are re-run (their old recordings no longer match a scoped request). Costs ~$0.21 + ~$0.12 Coder each |
 | Adaptive seeding (F18), ambiguity sweep (F19) | Slice 9 | **Defer** past Stage 7. They need verdict policy v2 with sequential correction, a pre-registration of its own |
-| Lab sliders (F22), raster figures + correction UI (F21) | Slice 10 | **Defer**. Not in the DoD; large UI |
+| Lab sliders (F22), raster figures + correction UI (F21) | Slice 10 | **Lab sliders: IN (your decision of 16 Nov).** Raster figures + correction UI: defer |
 | L2 projections (F28), C3 path for L2, L2 property test | known issues | **Defer**, except the L2 property test (cheap, SHOULD) |
 | CC6 live Study | U-S6-14 | **Plan only, in the demo** (the planner shows L3 Blocked + an L2 manifest). No live run |
 | CC5-structural misspecification not flagged (Stage 5 criterion) | Stage 6 D5 | **Report as a known negative result** in E5. No new method this stage |
@@ -203,8 +216,9 @@ posterior failed SBC".
   Postgres, Redis;
 - untrusted code and PDF parsing run on Modal, never on the VM;
 - images are built in GitHub Actions and pushed to GHCR;
-- deployment goes over SSH: `compose pull && up -d`, then migrate, smoke test, and roll back on
-  failure;
+- deployment goes over SSH with `make deploy`: `compose pull`, migrate, `up -d`, smoke test. A
+  failed smoke test stops the deploy; **rollback is manual**: `make deploy tag=<previous tag>`
+  (documented in the runbook);
 - nightly `pg_dump` and an object-store backup, kept 7 days.
 
 ### Recommended host: Azure for Students (D1, already decided and activated 9 Nov)
@@ -290,8 +304,8 @@ posterior failed SBC".
      switch** that `_start` honours).
    - Tests first (quota and kill-switch integration). Reviewer + security-auditor.
 2. **Deployment infrastructure:**
-   - `infra/compose.prod.yml`, a Caddyfile, image builds to GHCR, a deploy workflow (SSH, migrate,
-     smoke, automatic rollback);
+   - `infra/compose.prod.yml`, a Caddyfile, image builds to GHCR in GitHub Actions, `make deploy`
+     over SSH (pull, migrate, up, smoke) and a documented manual rollback to the previous tag;
    - backup (`pg_dump` + object store, 7-day retention) and **`make restore-drill`** (restore
      into a fresh stack, then compare row counts and checksums);
    - ADR 0015.
@@ -317,7 +331,7 @@ posterior failed SBC".
    - a Coder re-record (~$0.19) and Modal (~$1.5–2.7);
    - reported under both rules.
 8. **Cross-device + polish:**
-   - Playwright matrix (Chromium, Firefox, WebKit; iPhone, Pixel and iPad viewports) in CI;
+   - Playwright matrix in CI: Chromium and WebKit at phone and tablet sizes (no Firefox);
    - MCP screenshots of every screen at 375 and 1440 (including the Stage 6 parts);
    - the repository-mode README disclaimer in the UI and report;
    - the live-chart duplicate fix;
