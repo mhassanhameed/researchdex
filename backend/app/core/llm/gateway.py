@@ -414,11 +414,13 @@ def build_gateway(settings: Settings, sessions: async_sessionmaker[AsyncSession]
     """Only live mode ever builds a provider client, and only if a key is configured."""
     key = settings.anthropic_api_key
     client = None
-    if settings.llm_mode is LlmMode.LIVE and key is not None:
+    # Stage 7: DEMO_MODE never calls a provider, whatever LLM_MODE says.
+    mode = LlmMode.REPLAY if settings.demo_mode else settings.llm_mode
+    if mode is LlmMode.LIVE and key is not None:
         client = AnthropicClient(key.get_secret_value())
     return LlmGateway(
         sessions,
-        mode=settings.llm_mode,
+        mode=mode,
         recordings=RecordingStore(settings.llm_recordings_dir),
         spend_log=SpendLog(settings.llm_spend_log, stage=settings.llm_stage),
         spend_cap_usd=settings.llm_spend_cap_usd,

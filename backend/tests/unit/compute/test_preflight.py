@@ -72,3 +72,46 @@ def test_a_fake_backend_worker_does_not_need_the_images(tmp_path: Path) -> None:
     paths = _layout(tmp_path, make={"llm", "coder"})
     checks = required_paths(_settings(tmp_path, ComputeBackendName.FAKE), **paths)
     assert check_paths(checks) == []
+
+
+def test_a_modal_worker_needs_the_locks_the_wheel_and_the_parser(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stage 7 Slice 2: in the API image the repository root is "/", where none of these were."""
+    from app.compute import modal_backend as modal
+
+    images = tmp_path / "images"
+    monkeypatch.setattr(modal, "IMAGES", images)
+    monkeypatch.setattr(modal, "HARNESS_WHEEL_DIR", images / "base-cpu" / "dist")
+    monkeypatch.setattr(modal, "PARSER_SCRIPT", tmp_path / "parse.py")
+    settings = Settings(
+        app_env=Environment.LOCAL,
+        compute_backend=ComputeBackendName.MODAL,
+        pdf_parser_backend="sandbox",
+        llm_mode=LlmModeName.LIVE,
+        _env_file=None,
+    )
+    allowlist = images / "allowed-packages.txt"
+    checks = required_paths(settings, allowlist=allowlist)
+    with pytest.raises(MissingPathsError) as err:
+        check_paths(checks)
+    assert len(err.value.details) == 6  # both locks, allow-list, wheel, parser lock, script
+
+    for rel in ("base-cpu/requirements.lock", "base-gpu/requirements.lock",
+                "parser/requirements.lock", "allowed-packages.txt"):  # fmt: skip
+        (images / rel).parent.mkdir(parents=True, exist_ok=True)
+        (images / rel).write_text("x\n")
+    (tmp_path / "parse.py").write_text("")
+    (images / "base-cpu" / "dist").mkdir()
+    with pytest.raises(MissingPathsError, match="harness wheel"):
+        check_paths(checks)  # an empty dist folder is not a wheel
+    (images / "base-cpu" / "dist" / "rdx_harness-0.2.0-py3-none-any.whl").write_bytes(b"w")
+    assert check_paths(checks) == []
+    assert modal.PARSER_SCRIPT.name == "parse.py"
+
+
+def test_the_real_parser_script_path_exists_without_a_repository_root() -> None:
+    from app.compute.modal_backend import PARSER_SCRIPT
+
+    assert PARSER_SCRIPT.is_file()
+    assert PARSER_SCRIPT.parent.name == "ingest"

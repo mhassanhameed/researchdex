@@ -1,0 +1,1 @@
+{"backup": "20261116T191702Z", "drilled_at": "2026-11-16T19:17:25Z", "result": "PASS", "checks": [{"check": "checksums", "result": "PASS", "detail": "4 files"},{"check": "postgres", "result": "PASS", "detail": "30 tables, 27 rows: counts and content hashes identical"},{"check": "objects", "result": "PASS", "detail": "1 objects, 28113 bytes: keys, sizes and ETags identical"}]}

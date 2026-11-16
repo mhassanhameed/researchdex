@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.compute import modal_backend as modal
 from app.compute.datasets import LOCAL_CACHE
 from app.compute.environments import ALLOWLIST, BASE_LOCK
 from app.contracts.execution import ComputeBackendName
@@ -50,6 +51,35 @@ def required_paths(
                 "verified dataset cache (library/cache/datasets)", dataset_cache, False, True
             ),
         ]
+    if settings.resolved_compute_backend is ComputeBackendName.MODAL:
+        # Found while building the production image (Stage 7 Slice 2): Modal images are built
+        # from these files at submit time, so a worker without them fails only on its first run.
+        checks += [
+            PathCheck(
+                "Modal CPU lock (infra/images)",
+                modal.IMAGES / "base-cpu" / "requirements.lock",
+                True,
+                False,
+            ),
+            PathCheck(
+                "Modal GPU lock (infra/images)",
+                modal.IMAGES / "base-gpu" / "requirements.lock",
+                True,
+                False,
+            ),
+            PathCheck("package allow-list (infra/images)", allowlist, True, False),
+            PathCheck("harness wheel (make harness-wheel)", modal.HARNESS_WHEEL_DIR, True, True),
+        ]
+        if settings.resolved_pdf_parser == "sandbox":
+            checks += [
+                PathCheck(
+                    "Modal parser lock (infra/images)",
+                    modal.IMAGES / "parser" / "requirements.lock",
+                    True,
+                    False,
+                ),
+                PathCheck("PDF parser script", modal.PARSER_SCRIPT, True, False),
+            ]
     if settings.llm_mode is LlmModeName.REPLAY:
         checks += [
             PathCheck(
@@ -66,6 +96,8 @@ def required_paths(
 
 
 def _present(check: PathCheck) -> bool:
+    if check.path.name == "dist":  # the harness wheel folder must hold a wheel
+        return check.path.is_dir() and any(check.path.glob("rdx_harness-*.whl"))
     return check.path.is_dir() if check.is_dir else check.path.is_file()
 
 

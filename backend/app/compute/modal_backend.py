@@ -76,7 +76,9 @@ PYTHON_BASE: Final = (
 )
 APP_NAME: Final = "researchdex"
 HARNESS_WHEEL_DIR: Final = IMAGES / "base-cpu" / "dist"
-PARSER_SCRIPT: Final = REPO / "backend" / "app" / "ingest" / "parse.py"
+# Next to this package, so it resolves in a checkout and in the API image alike (Stage 7: the
+# repository-root path did not exist in the image).
+PARSER_SCRIPT: Final = Path(__file__).resolve().parents[1] / "ingest" / "parse.py"
 READ_CHUNK_S: Final = 2.0
 # The last read once the sandbox has exited: the stream should close at once; never wait forever.
 FINAL_READ_S: Final = 30.0

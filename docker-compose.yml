@@ -21,6 +21,7 @@ x-backend: &backend
     context: ./backend
     additional_contexts:
       infer: ./infer/src/rdx_infer
+      images: ./infra/images
     target: runtime
   image: researchdex-api:local
   env_file:

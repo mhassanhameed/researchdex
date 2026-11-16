@@ -167,3 +167,20 @@ async def test_wrong_secret_is_refused(s3_settings: Settings) -> None:
     async with _raw_client(s3_settings, secret="not-the-secret") as bad:
         with pytest.raises(ClientError):
             await bad.put_object(Bucket=BUCKET, Key=_key(), Body=PDF)
+
+
+async def test_list_objects_gives_every_key_with_size_and_etag(store: S3ArtifactStore) -> None:
+    """Stage 7: the backup's object listing, which the restore drill compares against."""
+    import hashlib
+    import io
+
+    for key, body in (("b/two", b"22"), ("a/one", b"1"), ("c", b"")):
+        await store.put_file(key, io.BytesIO(body), content_type="application/octet-stream")
+    rows = await store.list_objects()
+    assert [r[0] for r in rows] == sorted(r[0] for r in rows)
+    mine = {k: (size, etag) for k, size, etag in rows if k in {"a/one", "b/two", "c"}}
+    assert mine == {
+        "a/one": (1, hashlib.md5(b"1").hexdigest()),  # noqa: S324 (S3 ETag of a single part)
+        "b/two": (2, hashlib.md5(b"22").hexdigest()),  # noqa: S324
+        "c": (0, hashlib.md5(b"").hexdigest()),  # noqa: S324
+    }

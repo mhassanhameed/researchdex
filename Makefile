@@ -191,3 +191,46 @@ web-check: ## Frontend types, lint, formatting and unit tests
 
 e2e: ## Browser tests on Chromium and WebKit at a phone viewport (needs `make up-deps`)
 	@url="$$($(UV) run python -m tests.e2e_setup)" && cd frontend && RDX_E2E_DATABASE_URL="$$url" pnpm exec playwright test
+
+# ---------------------------------------------------------------- deployment (Stage 7, ADR 0015)
+.PHONY: harness-wheel images-prod deploy backup-local restore-drill prodlike-up prodlike-check prodlike-stop
+PRODLIKE := RDX_TAG=local RDX_REGISTRY=rdx RDX_ENV_FILE=$(CURDIR)/infra/prodlike/settings \
+	RDX_HOST=localhost RDX_TLS=internal RDX_HTTP_PORT=8080 RDX_HTTPS_PORT=8443 \
+	POSTGRES_PASSWORD=prodlike S3_ACCESS_KEY=prodlike S3_SECRET_KEY=prodlike-secret \
+	docker compose -p rdx-prodlike -f infra/compose.prod.yml -f infra/prodlike/compose.yml
+
+harness-wheel: ## Build the harness wheel into infra/images/base-cpu/dist (Modal images install it)
+	rm -f $(BASE_CPU)/dist/*.whl
+	uv --directory harness build -q --wheel -o ../$(BASE_CPU)/dist
+
+images-prod: harness-wheel ## Build the production images locally as rdx/researchdex-{api,web}:local (CI pushes to GHCR)
+	docker build -q -t rdx/researchdex-api:local --target runtime \
+		--build-context infer=infer/src/rdx_infer --build-context images=infra/images backend
+	docker build -q -t rdx/researchdex-web:local --build-context caddy=infra/caddy frontend
+
+deploy: ## Deploy an image tag to the VM: make deploy tag=<sha> DEPLOY_HOST=<host> DEPLOY_USER=<user>
+	@test -n "$(tag)" && test -n "$(DEPLOY_HOST)" && test -n "$(DEPLOY_USER)" || \
+		{ echo "usage: make deploy tag=<git sha> DEPLOY_HOST=<host> DEPLOY_USER=<user>"; exit 2; }
+	@# The compose file and scripts come from the deployed commit, so a rollback uses its own.
+	@mkdir -p .deploy && for f in infra/compose.prod.yml infra/deploy/deploy.sh \
+		infra/backup/backup.sh infra/backup/restore_drill.sh infra/backup/table_fingerprints.sql; do \
+		git show "$(tag):$$f" > ".deploy/$$(basename $$f)" || exit 1; done && \
+		chmod +x .deploy/*.sh && scp -q .deploy/* "$(DEPLOY_USER)@$(DEPLOY_HOST):/opt/researchdex/"
+	ssh "$(DEPLOY_USER)@$(DEPLOY_HOST)" "RDX_TAG=$(tag) /opt/researchdex/deploy.sh"
+
+backup-local: ## Back up the local dev stack into backups/<stamp> (the production script)
+	RDX_COMPOSE="docker compose -f docker-compose.yml" BACKUP_DIR=$(CURDIR)/backups infra/backup/backup.sh
+
+restore-drill: ## Restore drill: make restore-drill [dir=backups/<stamp>] (no dir: back up the dev stack first)
+	@if [ -z "$(dir)" ]; then $(MAKE) --no-print-directory backup-local; fi
+	RDX_COMPOSE="$${RDX_COMPOSE:-docker compose -f docker-compose.yml}" infra/backup/restore_drill.sh \
+		"$${dir:-$$(ls -d $(CURDIR)/backups/2*/ | sort | tail -1)}"
+
+prodlike-up: images-prod ## Run the production compose locally at https://localhost:8443 (no Modal, no live calls)
+	$(PRODLIKE) up -d
+
+prodlike-check: ## Smoke-test the local prod-like stack through Caddy
+	infra/prodlike/check.sh https://localhost:8443
+
+prodlike-stop: ## Stop the local prod-like stack (its volumes are kept)
+	$(PRODLIKE) stop

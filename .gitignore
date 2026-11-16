@@ -57,3 +57,7 @@ library/cache/
 .dod-logs/
 .package-dod/
 .playwright-mcp/
+
+# Stage 7: local backups and deploy staging
+/backups/
+/.deploy/

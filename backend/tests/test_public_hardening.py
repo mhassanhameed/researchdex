@@ -275,3 +275,61 @@ async def test_a_burst_limit_fails_open_when_redis_is_down() -> None:
         await hit(down, Limit("t", 1, 60), "x")
     finally:
         await down.aclose()
+
+
+# ---------------------------------------------------------------- DEMO_MODE (Slice 4)
+async def test_demo_mode_refuses_every_write_except_logging_in(
+    integration_settings: Settings, factory: Sessions
+) -> None:
+    app = create_app(integration_settings.model_copy(update={"demo_mode": True}))
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+            async with factory() as session:
+                code = await auth.create_invite(session, valid_for=timedelta(days=1))
+            register = await http.post(
+                "/api/v1/auth/register",
+                json={"invite_code": code, "email": "d@example.org", "password": PASSWORD},
+            )
+            assert register.status_code == 503
+            assert register.json()["error"]["code"] == "demo_mode"
+            assert register.headers["x-frame-options"] == "DENY"
+            for path in ("/api/v1/studies/upload", "/api/v1/studies/x/plan/approve"):
+                assert (await http.post(path)).status_code == 503
+            login = await http.post(
+                "/api/v1/auth/login", json={"email": "d@example.org", "password": PASSWORD}
+            )
+            assert login.status_code == 401  # reached the route: no such account
+            assert (await http.get("/api/v1/studies")).status_code == 401  # reads pass through
+
+
+def test_demo_mode_never_builds_a_provider_client(factory: Sessions) -> None:
+    from pydantic import SecretStr
+
+    from app.core.config import Environment, LlmModeName
+    from app.core.llm.gateway import build_gateway
+
+    settings = Settings(
+        app_env=Environment.LOCAL,
+        llm_mode=LlmModeName.LIVE,
+        anthropic_api_key=SecretStr("not-a-real-key"),
+        demo_mode=True,
+        _env_file=None,
+    )
+    gateway = build_gateway(settings, factory)
+    assert gateway._client is None
+    assert gateway._mode is LlmModeName.REPLAY
+
+
+async def test_demo_mode_submits_no_run(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    study_id, owner = await _study(pipeline, "cc1_mlp", sha="k3" * 32)
+    await pipeline.advance(study_id)
+    assert pipeline.execution is not None
+    pipeline.execution.settings = settings.model_copy(update={"demo_mode": True})
+    before = len(backend.submitted)
+    await _approve(pipeline, settings, study_id, owner)
+    for _ in range(3):
+        await pipeline.advance(study_id)
+    assert len(backend.submitted) == before

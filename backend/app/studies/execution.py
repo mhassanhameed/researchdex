@@ -858,7 +858,7 @@ class Execution:
             run = await session.get(Run, run_id)
             if run is None or run.status not in {RunStatus.PLANNED.value, RunStatus.QUEUED.value}:
                 return "skipped"
-            if await ops.is_compute_paused(session):
+            if self.settings.demo_mode or await ops.is_compute_paused(session):
                 # Stage 7 kill switch: nothing new is submitted; the run keeps its state and
                 # starts on a later tick once an admin resumes compute.
                 log.warning("compute_paused_run_held", study_id=str(study_id), run_id=str(run_id))

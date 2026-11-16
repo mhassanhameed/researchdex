@@ -152,3 +152,38 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_wrapper)
+
+
+# Stage 7 (Slice 4): a deployment with DEMO_MODE=true serves stored Studies and spends nothing.
+_DEMO_ALLOWED_WRITES = frozenset({"/api/v1/auth/login", "/api/v1/auth/logout"})
+_DEMO_BODY = (
+    b'{"error": {"code": "demo_mode", "message": "This deployment is in no-spend demo mode: it '
+    b'shows stored Studies only. Uploads, approvals, runs and model calls are switched off."}}'
+)
+
+
+class DemoModeMiddleware:
+    """Refuse every state-changing request except logging in and out (HTTP 503)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["method"] in {"GET", "HEAD", "OPTIONS"}
+            or scope["path"] in _DEMO_ALLOWED_WRITES
+        ):
+            await self.app(scope, receive, send)
+            return
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 503,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(_DEMO_BODY)).encode()),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": _DEMO_BODY})
