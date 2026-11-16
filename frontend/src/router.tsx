@@ -12,6 +12,7 @@ import { RunScreen } from "@/execution/RunScreen";
 import { EvidenceScreen } from "@/understanding/EvidenceScreen";
 import { ApiError, meQuery, opsSummaryQuery, studiesQuery, studyQuery } from "@/api/client";
 import { LoginScreen, RegisterScreen } from "@/screens/AuthScreens";
+import { EvaluationScreen } from "@/screens/EvaluationScreen";
 import { NewStudyScreen } from "@/screens/NewStudyScreen";
 import { OpsScreen } from "@/screens/OpsScreen";
 import { Shell } from "@/screens/Shell";
@@ -127,7 +128,15 @@ const shared = createRoute({
   component: SharedReportScreen,
 });
 
+// Stage 7: the evaluation results are public and read-only (no account needed).
+const evaluation = createRoute({
+  getParentRoute: () => root,
+  path: "/evaluation",
+  component: EvaluationScreen,
+});
+
 const routeTree = root.addChildren([
+  evaluation,
   login,
   register,
   shared,

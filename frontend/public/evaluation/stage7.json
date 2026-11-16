@@ -1,0 +1,189 @@
+{
+ "plan": "EVALUATION_PLAN v1.10",
+ "stage": 7,
+ "rows": [
+  {
+   "id": "E1",
+   "question": "Extraction correct and non-inventive?",
+   "metrics": [
+    {
+     "label": "Recall of stated values",
+     "value": "78/84",
+     "rate": 0.9286,
+     "ci95": [
+      0.8528,
+      0.9669
+     ],
+     "criterion": ">= 85%",
+     "met": true,
+     "note": "Wilson 95%; supported (lower bound >= 85%)"
+    },
+    {
+     "label": "False-STATED rate",
+     "value": "0/78",
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0469
+     ],
+     "criterion": "<= 2%",
+     "met": true,
+     "note": "met; not supported: the upper bound is above 2% with this n"
+    }
+   ],
+   "scope": "20 SynthPapers; the 10 real papers wait for your ground truth (D-S7-2)"
+  },
+  {
+   "id": "E2",
+   "question": "Targets extracted correctly?",
+   "metrics": [
+    {
+     "label": "Table values exact",
+     "value": "41/48",
+     "rate": 0.8542,
+     "ci95": [
+      0.7283,
+      0.9275
+     ],
+     "criterion": ">= 95%",
+     "met": false,
+     "note": "misses: the SIR attack rate is absent from the targets"
+    },
+    {
+     "label": "Vector curves within 0.5%",
+     "value": "74/80",
+     "rate": 0.925,
+     "ci95": [
+      0.8459,
+      0.9652
+     ],
+     "criterion": "<= 0.5% each",
+     "met": false,
+     "note": "median error 0.0004%; misses: log-scale loss axes read as linear by the digitiser"
+    }
+   ],
+   "scope": "20 SynthPapers"
+  },
+  {
+   "id": "E3",
+   "question": "Code runs?",
+   "metrics": [
+    {
+     "label": "L0 passed after repair",
+     "value": "10/10",
+     "rate": 1.0,
+     "ci95": [
+      0.7225,
+      1.0
+     ],
+     "criterion": ">= 90%",
+     "met": true,
+     "note": "supported only if the lower bound is >= 90%; it is not"
+    }
+   ],
+   "scope": "10 SynthPaper Studies (2 method families)"
+  },
+  {
+   "id": "E4",
+   "question": "Classification correct?",
+   "metrics": [
+    {
+     "label": "False Strong/Approximate on negative controls",
+     "value": "0/4",
+     "rate": 0.0,
+     "ci95": [
+      0,
+      0.4899
+     ],
+     "criterion": "<= 5%",
+     "met": true,
+     "note": "The 2 SIR negative controls never ran: their plans need the unstated rates, so approval is refused and the plan is denied (BLOCKED). Only the 2 fabricated MLP papers test the classification (both PARTIAL)."
+    }
+   ],
+   "scope": "4 negative controls, 2 of which ran"
+  },
+  {
+   "id": "E5",
+   "question": "Inference recovers hidden settings?",
+   "metrics": [
+    {
+     "label": "90% interval coverage",
+     "value": "in progress",
+     "rate": null,
+     "ci95": null,
+     "criterion": "within [0.8, 0.97]",
+     "met": null,
+     "note": "SynthPaper inferences run on local Docker; reported when they end, never estimated"
+    }
+   ],
+   "scope": "Stage 5-6 results stand; Stage 7 SynthPaper part pending"
+  },
+  {
+   "id": "E6",
+   "question": "Inference improves held-out agreement?",
+   "metrics": [
+    {
+     "label": "Accepted inferences that improved validation",
+     "value": "see Stage 5-6",
+     "rate": null,
+     "ci95": null,
+     "criterion": "reported",
+     "met": null,
+     "note": ""
+    }
+   ],
+   "scope": "reported, no threshold"
+  },
+  {
+   "id": "E7",
+   "question": "Reads the paper, not memory?",
+   "metrics": [
+    {
+     "label": "Edited values followed",
+     "value": "9/9",
+     "rate": 1.0,
+     "ci95": [
+      0.7009,
+      1.0
+     ],
+     "criterion": ">= 90%",
+     "met": true,
+     "note": "0 followed memory; the 5 edited real papers wait for D-S7-2"
+    }
+   ],
+   "scope": "9 edited SynthPapers"
+  },
+  {
+   "id": "E8",
+   "question": "Cost and latency",
+   "metrics": [
+    {
+     "label": "Median minutes to a class",
+     "value": "3.1",
+     "rate": null,
+     "ci95": null,
+     "criterion": "reported",
+     "met": null,
+     "note": "median model cost $0.047"
+    }
+   ],
+   "scope": "32 classified Studies"
+  },
+  {
+   "id": "E9",
+   "question": "Human effort",
+   "metrics": [
+    {
+     "label": "Corrections per Study",
+     "value": "not measured",
+     "rate": null,
+     "ci95": null,
+     "criterion": "reported",
+     "met": null,
+     "note": "Every action in this database was taken by the operator (automation acting on the owner's account): scripts, the browser walkthrough and the E3/E4 driver, some of them through the walkthrough account, which the audit log cannot tell apart from a person. Human effort needs people (Hassan, the professor, testers) on the deployment."
+    }
+   ],
+   "scope": "needs people on the deployment"
+  }
+ ]
+}

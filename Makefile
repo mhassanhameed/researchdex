@@ -242,6 +242,11 @@ prodlike-check: ## Smoke-test the local prod-like stack through Caddy
 prodlike-stop: ## Stop the local prod-like stack (its volumes are kept)
 	$(PRODLIKE) stop
 
+# ---------------------------------------------------------------- evaluation dashboard (Stage 7 Slice 6)
+.PHONY: eval-dashboard
+eval-dashboard: ## Copy the committed Stage 7 results into the dashboard's data file (no recomputation)
+	python3 eval/stage7_dashboard_data.py
+
 # ---------------------------------------------------------------- offline demo (Stage 7 Slice 4)
 .PHONY: demo-export demo-build demo-preview e2e-demo
 # CC4 (0c158470) is left out: its frozen report predates the operator relabel (Slice 0) and says
