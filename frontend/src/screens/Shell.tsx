@@ -23,6 +23,11 @@ export function Shell() {
             ResearchDex
           </Link>
           <div className="flex min-w-0 items-center gap-3">
+            {data.user.role === "admin" ? (
+              <Link to="/ops" className="inline-flex min-h-11 items-center text-sm text-accent">
+                Ops
+              </Link>
+            ) : null}
             <span className="hidden truncate text-sm text-muted sm:inline">{data.user.email}</span>
             <Button variant="quiet" onClick={() => logout.mutate()} disabled={logout.isPending}>
               Log out

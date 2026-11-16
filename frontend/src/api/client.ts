@@ -31,6 +31,8 @@ export type InferenceStart = components["schemas"]["InferenceStartRequest"];
 export type PosteriorParameter = components["schemas"]["PosteriorParameterOut"];
 export type ValidationChange = components["schemas"]["ValidationChangeOut"];
 export type RevisionDiff = components["schemas"]["RevisionDiffOut"];
+export type OpsSummary = components["schemas"]["OpsSummaryOut"];
+export type ComputePause = components["schemas"]["ComputePauseOut"];
 
 const BASE = "/api/v1";
 
@@ -145,6 +147,13 @@ export const api = {
     postJson<InferenceStudy>(`/studies/${encodeURIComponent(id)}/inference`, body),
   revisionDiff: (id: string, number: number) =>
     request<RevisionDiff>(`/studies/${encodeURIComponent(id)}/revisions/${number}/diff`),
+  opsSummary: () => request<OpsSummary>("/ops/summary"),
+  setComputePause: (paused: boolean, reason: string) =>
+    request<ComputePause>("/ops/compute-pause", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paused, reason }),
+    }),
   importArxiv: (arxivId: string, title: string) =>
     postJson<Study>("/studies/arxiv", { arxiv_id: arxivId, title: title || null }),
 };
@@ -183,3 +192,8 @@ export const revisionDiffQuery = (id: string, number: number) =>
     queryKey: ["study", id, "revision", number, "diff"],
     queryFn: () => api.revisionDiff(id, number),
   });
+export const opsSummaryQuery = queryOptions({
+  queryKey: ["ops"],
+  queryFn: api.opsSummary,
+  refetchInterval: 15_000,
+});
