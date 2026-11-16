@@ -1,0 +1,370 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [
+        {
+          "evidence": [
+            {
+              "page": 1,
+              "quote": "We hold\nout 20 percent of the images for testing and standardise each feature using the training set statistics."
+            }
+          ],
+          "text": "scikit-learn digits dataset, 1797 8x8 images, 20 percent held out for testing, features standardised using training set statistics."
+        }
+      ],
+      "environment": {
+        "evidence": [],
+        "text": "Not specified; scikit-learn dataset mentioned, framework for the model not stated."
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Table 1: Final test accuracy (percent), mean and standard deviation over seeds."
+          }
+        ],
+        "text": "Test accuracy at the final epoch, mean and std over 3 seeds."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 1,
+              "quote": "Each configuration is repeated with 3 random seeds."
+            }
+          ],
+          "text": "Compare 16 vs 32 hidden units, each repeated with 3 random seeds."
+        }
+      ],
+      "initialization": {
+        "evidence": [],
+        "text": "Not specified."
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "The model is a perceptron with one hidden layer of either 16 or 32 units and rectified linear activations,"
+          }
+        ],
+        "text": "MLP with one hidden layer of 16 or 32 units and ReLU activations."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We study how the width of a single hidden layer affects the classification of handwritten digits with a small"
+          }
+        ],
+        "text": "Study how the width of a single hidden layer (16 vs 32 units) affects digit classification accuracy with a small MLP."
+      },
+      "objective_fn": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "trained on the cross-entropy loss."
+          }
+        ],
+        "text": "Cross-entropy loss with L2 penalty of 0.0001."
+      },
+      "optimization": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We optimise with Adam using a batch size of 48 for 30 epochs, with an"
+          }
+        ],
+        "text": "Adam, batch size 48, 30 epochs, L2 penalty 0.0001; step size chosen by hand but not reported."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We optimise with Adam using a batch size of 48 for 30 epochs, with an"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.optimizer",
+        "rationale": "Stated.",
+        "value": "Adam"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We optimise with Adam using a batch size of 48 for 30 epochs, with an"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.batch_size",
+        "rationale": "Stated.",
+        "value": "48"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We optimise with Adam using a batch size of 48 for 30 epochs, with an"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.epochs",
+        "rationale": "Stated.",
+        "value": "30"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "L2 penalty of 0.0001. Each configuration is repeated with 3 random seeds."
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.weight_decay",
+        "rationale": "L2 penalty stated.",
+        "value": "0.0001"
+      },
+      {
+        "alternatives": [
+          "0.001",
+          "0.01"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "high",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.learning_rate",
+        "rationale": "Paper says the step size was chosen by hand but gives no value; the run can constrain it from the loss curves.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "The model is a perceptron with one hidden layer of either 16 or 32 units and rectified linear activations,"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.hidden_units",
+        "rationale": "Two widths compared.",
+        "value": "16, 32"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Each configuration is repeated with 3 random seeds."
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "evaluation.seeds",
+        "rationale": "Stated.",
+        "value": "3"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We hold\nout 20 percent of the images for testing"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "dataset.test_fraction",
+        "rationale": "20 percent held out.",
+        "value": "0.2"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": false,
+        "label": "ASSUMED",
+        "path": "dataset.split_seed",
+        "rationale": "Split seed and whether stratified are not given.",
+        "value": ""
+      },
+      {
+        "alternatives": [
+          "framework default"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": false,
+        "label": "ASSUMED",
+        "path": "initialization.scheme",
+        "rationale": "Not given.",
+        "value": ""
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C0",
+      "data_availability": "public_auto",
+      "evidence": [
+        {
+          "page": 1,
+          "quote": "We use the digits dataset distributed with scikit-learn, which has 1797 images of 8 by 8 pixels."
+        }
+      ],
+      "framework": "other",
+      "paper_class": "ml_training"
+    },
+    "targets": [
+      {
+        "description": "Final test accuracy of 32 hidden unit network",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "The network with 32 units reaches a test accuracy of 82.04 percent, and the network with 16 units"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "test accuracy (percent)",
+        "primary": true,
+        "split": "test",
+        "testable": true,
+        "uncertainty": "5.86",
+        "value": "82.04"
+      },
+      {
+        "description": "Final test accuracy of 16 hidden unit network",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "reaches 68.52 percent."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "test accuracy (percent)",
+        "primary": true,
+        "split": "test",
+        "testable": true,
+        "uncertainty": "6.19",
+        "value": "68.52"
+      },
+      {
+        "description": "32 hidden units more accurate than 16 hidden units",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "The network with 32 hidden units is more accurate than the network with 16 hidden units."
+          }
+        ],
+        "figure_ref": "Figure 2",
+        "kind": "ordering",
+        "metric": "test accuracy",
+        "primary": true,
+        "split": "test",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Training loss per epoch for both widths, 32 units decreasing faster",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Figure 1: Training loss per epoch, averaged over the three seeds (log scale)."
+          }
+        ],
+        "figure_ref": "Figure 1",
+        "kind": "curve",
+        "metric": "training loss",
+        "primary": false,
+        "split": "train",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Test accuracy per epoch for both widths",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Figure 2: Test accuracy per epoch, averaged over the three seeds."
+          }
+        ],
+        "figure_ref": "Figure 2",
+        "kind": "curve",
+        "metric": "test accuracy",
+        "primary": false,
+        "split": "test",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Wider hidden layer gives a small improvement",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "A wider hidden layer gives a small improvement on this dataset."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "qualitative",
+        "metric": "",
+        "primary": false,
+        "split": "",
+        "testable": false,
+        "uncertainty": "",
+        "value": ""
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-16T22:12:13.362949+00:00",
+  "request_hash": "8c85817221949227f369165a55186a55d2ce81d19fe20445fcd4685838b05bc0",
+  "usage": {
+    "cache_creation_input_tokens": 8315,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 2703
+  }
+}
