@@ -204,6 +204,8 @@ jobs:
       - run: make web-install
       - run: make web-check
       - run: make web-types-check
+      - name: "The offline demo build compiles (its journey runs locally: make e2e-demo)"
+        run: make demo-build
 
   e2e-smoke:
     name: Browser journey (Chromium and WebKit)

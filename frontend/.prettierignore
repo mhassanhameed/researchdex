@@ -1,1 +1,4 @@
 src/api/schema.d.ts
+dist
+dist-demo
+public/demo

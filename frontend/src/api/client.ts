@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { fieldErrorsFrom, type FieldErrors } from "./fieldErrors";
 import type { components } from "./schema";
+import { DEMO, DemoResponseError, demoPdfUrl, demoRequest } from "@/demo/demo";
 
 export type AuthState = components["schemas"]["AuthState"];
 export type Study = components["schemas"]["StudyOut"];
@@ -80,6 +81,16 @@ async function errorFrom(response: Response): Promise<ApiError> {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (DEMO) {
+    try {
+      return await demoRequest<T>(path, init);
+    } catch (error) {
+      if (error instanceof DemoResponseError) {
+        throw new ApiError(error.status, error.message, fieldErrorsFrom(error.details));
+      }
+      throw error;
+    }
+  }
   const headers = new Headers(init.headers);
   if (init.method && init.method !== "GET" && csrfToken) headers.set("X-CSRF-Token", csrfToken);
   const response = await fetch(`${BASE}${path}`, { ...init, headers, credentials: "same-origin" });
@@ -167,7 +178,8 @@ export const understandingQuery = (id: string) =>
     queryKey: ["study", id, "understanding"],
     queryFn: () => api.understanding(id),
   });
-export const studyPdfUrl = (id: string) => `${BASE}/studies/${encodeURIComponent(id)}/pdf`;
+export const studyPdfUrl = (id: string) =>
+  DEMO ? demoPdfUrl(id) : `${BASE}/studies/${encodeURIComponent(id)}/pdf`;
 export const executionQuery = (id: string) =>
   queryOptions({ queryKey: ["study", id, "execution"], queryFn: () => api.execution(id) });
 export const runQuery = (id: string, runId: string) =>

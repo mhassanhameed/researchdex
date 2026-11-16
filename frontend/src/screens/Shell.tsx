@@ -2,6 +2,8 @@ import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-q
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { api, meQuery } from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { DEMO } from "@/demo/demo";
+import { DemoBanner } from "@/demo/DemoBanner";
 
 export function Shell() {
   const { data } = useSuspenseQuery(meQuery);
@@ -17,6 +19,7 @@ export function Shell() {
 
   return (
     <div className="min-h-dvh">
+      <DemoBanner />
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2">
           <Link to="/" className="inline-flex min-h-11 items-center font-mono text-sm text-accent">
@@ -29,9 +32,11 @@ export function Shell() {
               </Link>
             ) : null}
             <span className="hidden truncate text-sm text-muted sm:inline">{data.user.email}</span>
-            <Button variant="quiet" onClick={() => logout.mutate()} disabled={logout.isPending}>
-              Log out
-            </Button>
+            {DEMO ? null : (
+              <Button variant="quiet" onClick={() => logout.mutate()} disabled={logout.isPending}>
+                Log out
+              </Button>
+            )}
           </div>
         </div>
       </header>

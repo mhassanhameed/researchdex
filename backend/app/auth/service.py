@@ -207,3 +207,24 @@ async def logout(session: AsyncSession, principal: Principal) -> None:
     await session.execute(delete(UserSession).where(UserSession.id == principal.session_id))
     _audit(session, "auth.logout", user_id=principal.user_id, target=str(principal.user_id))
     await session.commit()
+
+
+async def issue_session(
+    session: AsyncSession, *, user_id: UUID, ttl: timedelta, purpose: str
+) -> str:
+    """A short-lived session for an operator script acting as the owner (e.g. the demo export).
+
+    Audited with its purpose; the script deletes it with `revoke_session` when it is done.
+    """
+    user = await session.get(User, user_id)
+    if user is None:
+        raise NotFoundError("no such account")
+    created = await _open_session(session, user, ttl)
+    session.add(AuditLog(user_id=user_id, action="auth.session_issued", target=purpose, data={}))
+    await session.commit()
+    return created.token
+
+
+async def revoke_session(session: AsyncSession, *, token: str) -> None:
+    await session.execute(delete(UserSession).where(UserSession.token_hash == _hash_token(token)))
+    await session.commit()

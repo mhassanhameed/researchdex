@@ -234,3 +234,21 @@ prodlike-check: ## Smoke-test the local prod-like stack through Caddy
 
 prodlike-stop: ## Stop the local prod-like stack (its volumes are kept)
 	$(PRODLIKE) stop
+
+# ---------------------------------------------------------------- offline demo (Stage 7 Slice 4)
+.PHONY: demo-export demo-build demo-preview e2e-demo
+# CC4 (0c158470) is left out: its frozen report predates the operator relabel (Slice 0) and says
+# "added by the owner". The clean CC4 re-run replaces it.
+DEMO_STUDIES ?= 4bfc41bf-6a54-4b5a-a586-b4eb068fe700,aa2fc8f3-f078-4345-87eb-283904a993a1,9b6683cc-1044-46b2-b35d-a5f93c9a7004,6d590abd-f58c-4ed7-a8f8-3c5ec21ba76a
+
+demo-export: ## Export recorded Studies to frontend/public/demo: make demo-export [studies=id,id] [nopdf=1]
+	$(UV) run python -m scripts.demo_export $(or $(studies),$(DEMO_STUDIES)) $(if $(nopdf),--no-pdf)
+
+demo-build: ## Build the offline demo (no backend, no network) into frontend/dist-demo
+	cd frontend && VITE_DEMO=1 pnpm exec vite build --outDir dist-demo
+
+demo-preview: demo-build ## Serve the offline demo on http://<this machine>:4173 (phones on the same Wi-Fi)
+	cd frontend && pnpm exec vite preview --outDir dist-demo --host --port 4173 --strictPort
+
+e2e-demo: demo-build ## Browser journey on the offline demo build (Chromium + WebKit, phone)
+	cd frontend && pnpm exec playwright test -c playwright.demo.config.ts

@@ -81,3 +81,30 @@ writes `drill.json` next to the backup, and removes what it created. The live da
    via `docker compose exec -T postgres`.
 4. Objects: stop seaweedfs, then untar `objects.tgz` into its volume. Start it again.
 5. Start the API and worker. Check the Ops page and one Study's report.
+
+## Offline demo (no VM, no network)
+
+The fallback for the demo (blueprint §23, Stage 7 Slice 4).
+
+1. `make demo-export` writes the default Studies (CC1, CC3, CC5-structural, CC7) to
+   `frontend/public/demo/` from the local database. The bundle is not committed: it holds
+   real papers.
+   - Use `nopdf=1` for a copy hosted in public.
+   - The export refuses to write anything if a file holds a session token, an S3 credential,
+     a presigned URL, a provider key or an owner's e-mail address.
+2. `make demo-preview` builds and serves it on port 4173.
+   - Phones on the same Wi-Fi open `http://<laptop IP>:4173`.
+   - Add `?speed=` to a Study's URL to change the replay speed. The default replays CC1's
+     27 minutes in about 54 s.
+3. A fixed banner says "Offline demo: recorded on <date>, <hardware>; nothing runs live".
+   Every write is refused, with that reason.
+4. `make e2e-demo` runs the journey: Chromium and WebKit at phone size, no API calls.
+
+**No-spend mode on a live deployment:** set `DEMO_MODE=true` in the env file and restart the
+api and worker.
+- The API refuses every write except log in and log out (HTTP 503 `demo_mode`).
+- The gateway never builds a provider client.
+- No run is submitted.
+
+CC4 is left out of the default bundle. Its stored report predates the Slice 0 relabel and says
+"added by the owner". The clean CC4 re-run replaces it.
