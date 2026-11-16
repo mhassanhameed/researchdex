@@ -432,6 +432,8 @@ async def flush_batch(
     poll_s: float = 30.0,
     timeout_s: float = 24 * 3600,
     sleep: Any = asyncio.sleep,
+    on_submit: Any = None,
+    resume_batch_id: str | None = None,
 ) -> BatchReport | None:
     """Send every queued call as one Message Batch, wait for it, and keep what came back.
 
@@ -443,7 +445,12 @@ async def flush_batch(
     if collector is None or not collector.pending:
         return None
     calls = dict(collector.pending)
-    batch_id = await client.batch_submit([(key, c.params) for key, c in calls.items()])
+    # Resuming reads the results of a batch already paid for (they are kept for 29 days).
+    batch_id = resume_batch_id or await client.batch_submit(
+        [(key, c.params) for key, c in calls.items()]
+    )
+    if on_submit is not None:
+        on_submit(batch_id, sorted(calls))
     waited = 0.0
     while await client.batch_status(batch_id) != "ended":
         if waited >= timeout_s:

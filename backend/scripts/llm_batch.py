@@ -14,7 +14,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
+from collections.abc import Callable
+from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Final
 
 from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
@@ -34,11 +38,26 @@ from scripts.llm_record import _paper_row, load_pdf, say, summarise
 MAX_ROUNDS: Final = 4
 
 
+def _journal(directory: Path) -> Callable[[str, list[str]], None]:
+    """Write the batch id the moment it exists, so paid answers can always be fetched again."""
+
+    def write(batch_id: str, keys: list[str]) -> None:
+        line = {"batch_id": batch_id, "at": datetime.now(UTC).isoformat(), "requests": keys}
+        with (directory.parent / "batches.jsonl").open("a") as journal:
+            journal.write(json.dumps(line) + "\n")
+        say(f"submitted batch {batch_id} ({len(keys)} requests); resume with --resume {batch_id}")
+
+    return write
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", help="comma-separated case names")
     parser.add_argument("--retries", type=int, default=0, help="each retry may be another call")
     parser.add_argument("--poll", type=float, default=30.0, help="seconds between status checks")
+    parser.add_argument(
+        "--resume", default=None, help="a submitted batch id: read its results, send nothing"
+    )
     args = parser.parse_args()
     settings = get_settings()
     if settings.llm_mode is not LlmModeName.LIVE or settings.anthropic_api_key is None:
@@ -74,7 +93,14 @@ async def main() -> None:
             if not collector.pending:
                 break
             say(f"round {round_no}: {len(collector.pending)} call(s) go out as one batch")
-            report = await flush_batch(gateway, batch_client_of(gateway), poll_s=args.poll)
+            report = await flush_batch(
+                gateway,
+                batch_client_of(gateway),
+                poll_s=args.poll,
+                on_submit=_journal(settings.llm_recordings_dir),
+                resume_batch_id=args.resume,
+            )
+            args.resume = None  # a resumed batch answers one round only
             if report is not None:
                 say(
                     f"batch {report.batch_id}: {report.succeeded} answered, "
