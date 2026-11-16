@@ -1738,7 +1738,11 @@ class Execution:
                 if plan_id is not None
                 else []
             )
-            complete = bool(statuses) and all(RunStatus(s) in TERMINAL for s in statuses)
+            plan_row = await session.get(ExperimentPlan, plan_id) if plan_id is not None else None
+            # Stage 7: a plan approved with nothing to run (before approval refused that) ends
+            # its execution; the comparison then reports every target as not run.
+            empty = plan_row is not None and not plan_row.entries and not statuses
+            complete = empty or (bool(statuses) and all(RunStatus(s) in TERMINAL for s in statuses))
             active = any(s in ACTIVE_STATUSES for s in statuses)
             status = StudyStatus(study.status)
             if status is StudyStatus.EXECUTING:
@@ -1898,6 +1902,15 @@ async def decide_plan(
             kept
             + [{"kind": "choice", **c} for c in plan.implementation_choices]
             + [{"kind": "needed", "path": path} for path in plan.needed_values]
+        )
+    if approve and not started and not row.entries:
+        # Stage 7 (found by the E3/E4 evaluation): approving a plan that runs nothing left the
+        # Study EXECUTING for ever. A person must set the values it needs, or deny it.
+        missing = sorted(r["path"] for r in row.approval_reasons if r.get("kind") == "needed")
+        raise ConflictError(
+            "this plan runs nothing"
+            + (f": it needs {', '.join(missing)}" if missing else "")
+            + ". Set the needed values (USER_CONFIRMED) and approve, or deny the plan."
         )
     if passed_gate is not None:
         row.stop_gate_state = {

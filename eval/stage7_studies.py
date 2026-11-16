@@ -65,9 +65,17 @@ def run_case(http: httpx.Client, csrf: str, case: str) -> dict[str, Any]:
     if status != "AWAITING_APPROVAL":
         study_row = http.get(f"/studies/{study}").json()
         return row | {"status": status, "failure": study_row.get("failure_reason")}
-    http.post(
+    approved = http.post(
         f"/studies/{study}/plan/approve", headers={"x-csrf-token": csrf}, json={"overrides": {}}
-    ).raise_for_status()
+    )
+    if approved.status_code == 409 and "runs nothing" in approved.text:
+        # The plan needs values the paper does not state; without them a person denies it.
+        row["approval_refused"] = approved.json()["error"]["message"]
+        http.post(
+            f"/studies/{study}/plan/deny", headers={"x-csrf-token": csrf}, json={}
+        ).raise_for_status()
+    else:
+        approved.raise_for_status()
     status = wait(http, study, set(), 3600)
     row["status"] = status
     if status == "CLASSIFIED":

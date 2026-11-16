@@ -22,6 +22,7 @@ from app.contracts.events import EventType
 from app.contracts.execution import ApprovalState, RunStatus
 from app.core.artifacts import InMemoryArtifactStore
 from app.core.config import Environment, LlmModeName, Settings
+from app.core.errors import ConflictError
 from app.core.events import EventStore
 from app.core.llm import LlmGateway
 from app.core.llm.recordings import RecordingStore, SpendLog
@@ -704,3 +705,48 @@ async def test_a_ceiling_below_the_study_budget_refuses_before_any_run_starts(
                 )  # fmt: skip
     assert (await _get(pipeline, study_id)).status == "AWAITING_APPROVAL"
     assert not await _runs(pipeline, study_id)
+
+
+async def test_a_plan_that_runs_nothing_cannot_be_approved(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Stage 7 (found by the E3/E4 evaluation): CC2 without a probe needs both rates. Approving
+    its empty plan used to leave the Study EXECUTING for ever; now it is refused before anything
+    changes, and denying it ends the Study BLOCKED."""
+    study_id, owner = await _study(pipeline, "cc2_sir", sha="e0" * 32)
+    await pipeline.advance(study_id)
+    assert (await _get(pipeline, study_id)).status == "AWAITING_APPROVAL"
+    async with pipeline.sessions() as session:
+        with pytest.raises(ConflictError, match=r"runs nothing: it needs .*transmission_rate"):
+            await decide_plan(
+                session, pipeline.events, settings, owner_id=owner, study_id=study_id,
+                approve=True,
+            )  # fmt: skip
+    assert (await _get(pipeline, study_id)).status == "AWAITING_APPROVAL"
+    async with pipeline.sessions() as session:
+        await decide_plan(
+            session, pipeline.events, settings, owner_id=owner, study_id=study_id, approve=False
+        )
+    assert (await _get(pipeline, study_id)).status == "BLOCKED"
+
+
+async def test_an_execution_already_approved_with_nothing_to_run_ends(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """A Study stuck before the fix (an empty plan approved) ends its execution and is compared:
+    every target is reported as not run."""
+    study_id, _ = await _study(pipeline, "cc2_sir", sha="e1" * 32)
+    await pipeline.advance(study_id)
+    smoke = len(backend.submitted)  # the L0 smoke run of code generation
+    async with pipeline.sessions.begin() as session:
+        study = await session.get(Study, study_id)
+        assert study is not None
+        plan = await session.scalar(
+            select(ExperimentPlan).where(ExperimentPlan.revision_id == study.current_revision_id)
+        )
+        assert plan is not None and plan.entries == []
+        plan.approval_state = "approved"
+        study.status = "EXECUTING"
+    study = await _drive(pipeline, study_id)
+    assert study.status not in {"EXECUTING", "AWAITING_APPROVAL"}
+    assert len(backend.submitted) == smoke  # nothing ran
