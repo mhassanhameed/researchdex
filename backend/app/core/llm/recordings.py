@@ -72,7 +72,9 @@ class SpendLog:
             Decimal(0),
         )
 
-    def append(self, *, request_hash: str, purpose: str, at: str, cost: Decimal) -> None:
+    def append(
+        self, *, request_hash: str, purpose: str, at: str, cost: Decimal, mode: str | None = None
+    ) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         entry: dict[str, str] = {
             "at": at,
@@ -82,5 +84,7 @@ class SpendLog:
         }
         if self.stage is not None:
             entry["stage"] = self.stage
+        if mode is not None:  # "batch": billed at Message Batches prices (Stage 7)
+            entry["mode"] = mode
         with self._path.open("a") as log:
             log.write(json.dumps(entry, sort_keys=True) + "\n")

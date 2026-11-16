@@ -18,7 +18,7 @@ setup: ## First-time setup: .env, backend deps, git hooks
 	$(UV) run pre-commit install --install-hooks
 
 # ---------------------------------------------------------------- stack
-.PHONY: up up-sandbox down restart logs ps
+.PHONY: up up-sandbox down restart logs ps llm-batch
 up: ## Build and start the full stack in the background (runs migrations first)
 	docker compose up -d --build
 
@@ -83,14 +83,18 @@ test: ## All backend tests with coverage; fails if services are down (run `make 
 test-unit: ## Only the fast tests that need no Postgres/Redis
 	$(UV) run pytest -m "not integration"
 
-# Stage 7 caps (your decision): Anthropic $1.50 this stage and $4.50 over all stages; Modal $10.
-LLM_CAPS := LLM_STAGE=stage-7 LLM_STAGE_CAP_USD=1.50 LLM_SPEND_CAP_USD=4.50
+# Stage 7 caps (your decisions; raised 16 Nov): Anthropic $3.50 this stage and $8.50 over all stages; Modal $10.
+# Raised by Hassan on 16 Nov after the top-up: Stage 7 $3.50, all stages under $8.50.
+LLM_CAPS := LLM_STAGE=stage-7 LLM_STAGE_CAP_USD=3.50 LLM_SPEND_CAP_USD=8.50
 MODAL_CAPS := COMPUTE_STAGE=stage-7 COMPUTE_STAGE_CAP_USD=10.00
 
-llm-record: ## SPENDS MONEY. Record one extraction (Stage 7 cap $1.50, all stages $4.50): make llm-record case=cc1_mlp
+llm-record: ## SPENDS MONEY. Record one extraction (Stage 7 cap $3.50, all stages $8.50): make llm-record case=cc1_mlp
 	$(LLM_CAPS) LLM_MODE=live $(UV) run python -m scripts.llm_record $(case)
 
-coder-record: ## SPENDS MONEY. Record one Coder conversation (Stage 7 cap $1.50): make coder-record case=cc1_mlp
+llm-batch: ## SPENDS MONEY at batch prices (half). Record extractions as one Message Batch: make llm-batch cases=a,b [retries=1]
+	$(LLM_CAPS) LLM_MODE=live $(UV) run python -m scripts.llm_batch $(cases) $(if $(retries),--retries $(retries))
+
+coder-record: ## SPENDS MONEY. Record one Coder conversation (Stage 7 cap $3.50): make coder-record case=cc1_mlp
 	$(LLM_CAPS) LLM_MODE=live $(UV) run python -m scripts.coder_record $(case)
 
 modal-dod: ## SPENDS MODAL CREDIT (Stage 7 cap $10.00). DoD run: make modal-dod case=cc1_mlp|cc2_sir|cc3_adam|cc4_resnet|gpu_smoke|parser [args=--repeat]
