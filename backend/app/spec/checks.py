@@ -244,12 +244,52 @@ class _Checker:
             default_source=source if label is ProvenanceLabel.DEFAULTED else None,
         )
 
+    def table_row(
+        self, item: ProposedTarget, reported: float | None, pages: set[int]
+    ) -> VerifiedQuote | None:
+        """A table value read from its own row (EVALUATION_PLAN v1.11).
+
+        In a table printed as label lines each followed by its value, a model often quotes the
+        caption or the label alone. Code then looks, on the cited pages only, for a line that
+        names the target (at least two of its terms, or its only one) directly followed by a line
+        that is exactly the reported number, and verifies those two lines as the evidence.
+        """
+        if reported is None:
+            return None
+        terms = set(_target_terms(item))
+        if not terms:
+            return None
+        needed = min(2, len(terms))
+        for number in sorted(pages):
+            page = self.pages.get(number)
+            if page is None:
+                continue
+            for label, cell in zip(page.spans, page.spans[1:], strict=False):
+                words = set(re.findall(r"[a-z]+", label.text.lower()))
+                if len(words & terms) < needed or _parse_number(cell.text.strip()) != reported:
+                    continue
+                row = self.verify(
+                    ProposedEvidence(quote=f"{label.text} {cell.text}", page=number),
+                    f"target: {item.description}",
+                )
+                if row is not None and value_in_quote(reported, row.quote):
+                    self.warnings.append(
+                        f"{item.description}: the value was read from its table row by code"
+                    )
+                    return row
+        return None
+
     def target(self, item: ProposedTarget) -> ExtractedTarget | str:
         """The checked target, or a sentence saying why it was dropped."""
         quotes = self.verify_all(item.evidence, f"target: {item.description}")
-        if not quotes:
-            return f"{item.description}: no quote could be verified"
         reported = _parse_number(item.value)
+        if not quotes:
+            # The model may glue table lines together (EVALUATION_PLAN v1.11, s7_sir_02); the
+            # value's own row on a cited page is still checked, by code and from the page only.
+            row = self.table_row(item, reported, {e.page for e in item.evidence})
+            if row is None:
+                return f"{item.description}: no quote could be verified"
+            quotes = [row]
         kind = item.kind
         if kind is TargetKind.QUALITATIVE and reported is not None:
             self.warnings.append(
@@ -270,6 +310,9 @@ class _Checker:
                 supporting = [
                     q for q in completed if q is not None and value_in_quote(reported, q.quote)
                 ]
+            if reported is not None and not supporting:
+                row = self.table_row(item, reported, {q.page for q in quotes})
+                supporting = [row] if row is not None else []
             if reported is None or not supporting:
                 return f"{item.description}: the reported value is not in its verified quote"
             evidence = supporting[0]

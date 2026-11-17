@@ -29,6 +29,17 @@ LINES = [
     "The learning rate was 0.5 percent of its initial value after warm up.",
     "The network with 8 units reaches 99.54 percent, and the network with 6 units reaches",
     "96.48 percent. The network with 4 units is not reported here at all.",
+    # A table laid out as the SIR SynthPapers print it: each value is the line after its label.
+    "Table 1: Summary of the simulated outbreak.",
+    "Quantity",
+    "Value",
+    "Peak infected",
+    "784.8",
+    "Recovery rate per day",
+    "0.15",
+    "Attack rate (percent)",
+    "96.9",
+    "The outbreak peaks with 784.8 people infected.",
 ]
 QUOTE_BATCH = {"quote": "using a batch size of 64", "page": 1}
 QUOTE_EPOCHS = {"quote": "of 64 for 40 epochs in total", "page": 1}
@@ -491,3 +502,44 @@ def test_quotes_with_different_units_are_a_flagged_conflict() -> None:
 def test_a_fitting_unit_stays_stated() -> None:
     checked = _check([_parameter("optimization.epochs", 40, "STATED", QUOTE_EPOCHS)])
     assert _entry(checked, "optimization.epochs").label is ProvenanceLabel.STATED
+
+
+# EVALUATION_PLAN v1.11: in 7 of 8 SIR SynthPapers the attack rate (printed only in Table 1, as
+# the line after its row label) was dropped because the model quoted the caption or the label.
+ATTACK = {"description": "Final attack rate in percent", "metric": "attack rate", "value": "96.9"}
+CAPTION = {"quote": "Table 1: Summary of the simulated outbreak.", "page": 1}
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        CAPTION,
+        {"quote": "Attack rate (percent)", "page": 1},
+        # s7_sir_02: lines glued together that are not contiguous page text
+        {"quote": "Attack rate (percent)\nValue\nPeak infected", "page": 1},
+    ],
+)
+def test_a_table_value_is_read_from_its_own_row_by_code(evidence: dict[str, Any]) -> None:
+    checked = _check(targets=[_target(**ATTACK, evidence=[evidence])])
+    assert checked.dropped_targets == ()
+    target = checked.targets[0]
+    assert target.observed == {"value": 96.9}
+    quote = next(q for q in checked.evidence if q.id == target.evidence_id)
+    # The page's own text, with the value directly after its row label.
+    assert "attack rate (percent) 96.9" in " ".join(quote.quote.lower().split())
+    assert any(
+        "read from its table row by code" in w or "completed to the end of its sentence" in w
+        for w in checked.warnings
+    )
+
+
+def test_a_table_row_must_hold_exactly_the_reported_value() -> None:
+    checked = _check(targets=[_target(**(ATTACK | {"value": "97.0"}), evidence=[CAPTION])])
+    assert checked.targets == ()
+    assert "not in its verified quote" in checked.dropped_targets[0]
+
+
+def test_a_table_value_is_never_taken_from_a_row_about_something_else() -> None:
+    """0.15 is in the table, but on the recovery-rate row, not on an attack-rate row."""
+    checked = _check(targets=[_target(**(ATTACK | {"value": "0.15"}), evidence=[CAPTION])])
+    assert checked.targets == ()
