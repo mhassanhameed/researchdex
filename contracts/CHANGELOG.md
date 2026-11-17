@@ -3,6 +3,13 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.24.0 (2026-11-17)
+
+Additions only, so a minor bump.
+
+- `ImplementationOut.repository` (`RepositoryOut`): a repository-mode implementation's pinned source
+  and its README's own notes on reproducing the paper, verbatim (a Stage 6 known issue).
+
 ## 0.23.0 (2026-11-17)
 
 Additions only, so a minor bump.

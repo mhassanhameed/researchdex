@@ -750,3 +750,38 @@ async def test_an_execution_already_approved_with_nothing_to_run_ends(
     study = await _drive(pipeline, study_id)
     assert study.status not in {"EXECUTING", "AWAITING_APPROVAL"}
     assert len(backend.submitted) == smoke  # nothing ran
+
+
+async def test_a_repositorys_readme_notes_are_shown_with_the_code_and_the_result(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Stage 7 (Stage 6 known issue): repository mode stored the README's own disclaimer but
+    showed it nowhere. It is now on the implementation and a warning of the report."""
+    from app.studies.reports import load_report
+
+    study_id, owner = await _study(pipeline, "cc1_mlp", sha="e2" * 32)
+    await pipeline.advance(study_id)
+    note = "This re-implementation is not intended for reproduction of the results reported."
+    async with pipeline.sessions.begin() as session:
+        study = await session.get(Study, study_id)
+        assert study is not None
+        revision = await session.get(Revision, study.current_revision_id)
+        assert revision is not None
+        implementation = await session.get(Implementation, revision.implementation_id)
+        assert implementation is not None
+        implementation.generator = {
+            **implementation.generator,
+            "repository": {
+                "name": "repo",
+                "source": "github.com/x/repo at abc",
+                "readme_notes": [note],
+            },
+        }
+    await _approve(pipeline, settings, study_id, owner)
+    assert (await _drive(pipeline, study_id)).status == "CLASSIFIED"
+    async with pipeline.sessions() as session:
+        view = await load_execution(session, owner_id=owner, study_id=study_id)
+        report = await load_report(session, owner_id=owner, study_id=study_id)
+    assert view.implementation is not None and view.implementation.repository is not None
+    assert view.implementation.repository.readme_notes == [note]
+    assert any(note in w and "github.com/x/repo" in w for w in report.report.warnings)

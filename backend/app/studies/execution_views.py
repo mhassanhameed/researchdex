@@ -27,6 +27,7 @@ from app.contracts.execution import (
     NotRun,
     PlanEntry,
     PlanOut,
+    RepositoryOut,
     ReusedFrom,
     RunDetailOut,
     RunOut,
@@ -206,6 +207,19 @@ def _implementation_out(
         )
         if environment is not None
         else None,
+        repository=repository_of(row),
+    )
+
+
+def repository_of(row: Implementation) -> RepositoryOut | None:
+    """What a repository-mode implementation records about its source (Stage 6), or None."""
+    repo = row.generator.get("repository")
+    if not isinstance(repo, dict) or not repo.get("name"):
+        return None
+    return RepositoryOut(
+        name=str(repo["name"]),
+        source=str(repo.get("source") or ""),
+        readme_notes=[str(n) for n in repo.get("readme_notes") or []],
     )
 
 

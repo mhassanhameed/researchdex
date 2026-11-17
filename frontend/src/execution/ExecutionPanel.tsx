@@ -95,6 +95,25 @@ function Implementation({ execution }: { execution: Execution }) {
         {item.repair_rounds}
         {item.replayed ? ". Generated from a recorded Coder conversation." : "."}
       </p>
+      {item.repository ? (
+        <div className="grid gap-1 rounded-md border border-line bg-sim-bg p-3 text-sm text-sim-ink">
+          <p data-testid="repository-source" className="break-words">
+            Runs the official repository {item.repository.source || item.repository.name}.
+          </p>
+          {item.repository.readme_notes.length > 0 ? (
+            <>
+              <p className="font-medium">Its README says:</p>
+              <ul className="grid gap-1">
+                {item.repository.readme_notes.map((note) => (
+                  <li key={note} data-testid="readme-note" className="break-words">
+                    “{note}”
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <ul className="grid gap-1 text-sm">
         {item.files.map((file) => (
           <li key={file.name} className="flex flex-wrap gap-x-2">

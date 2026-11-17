@@ -348,6 +348,15 @@ class BundleFileOut(Contract):
     sha256: str
 
 
+class RepositoryOut(Contract):
+    """Stage 6 repository mode, shown as stored (Stage 7): the pinned source and what its own
+    README says about reproducing the paper, verbatim."""
+
+    name: str
+    source: str
+    readme_notes: list[str] = Field(default_factory=list)
+
+
 class ImplementationOut(Contract):
     id: UUID
     content_hash: str
@@ -357,6 +366,7 @@ class ImplementationOut(Contract):
     replayed: bool
     turns: int | None
     environment: EnvironmentOut | None
+    repository: RepositoryOut | None = None
 
 
 class ReusedFrom(Contract):

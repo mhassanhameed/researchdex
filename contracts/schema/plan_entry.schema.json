@@ -173,7 +173,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.23.0/plan_entry.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.24.0/plan_entry.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One experiment configuration at one fidelity, run once per seed.",
@@ -291,5 +291,5 @@
   ],
   "title": "PlanEntry",
   "type": "object",
-  "x-schema-version": "0.23.0"
+  "x-schema-version": "0.24.0"
 }

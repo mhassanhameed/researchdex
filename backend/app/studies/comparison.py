@@ -54,6 +54,7 @@ from app.db.models import (
     ExperimentPlan,
     Figure,
     FigureSeries,
+    Implementation,
     InferenceStudy,
     MetricSeries,
     Parameter,
@@ -645,6 +646,21 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
             f"{len(operator_items)} targets or ledger values were added from the paper by the "
             f"operator (an automation agent on the owner's account), not by the owner: "
             + ", ".join(sorted(operator_items))[:800]
+        )
+    # Stage 7: in repository mode, what the repository's own README says about reproducing the
+    # paper is shown with the result, verbatim.
+    revision = await session.get(Revision, revision_id)
+    implementation = (
+        await session.get(Implementation, revision.implementation_id)
+        if revision is not None and revision.implementation_id is not None
+        else None
+    )
+    repo = implementation.generator.get("repository") if implementation is not None else None
+    if isinstance(repo, dict) and repo.get("readme_notes"):
+        notes = " ".join(f"“{n}”" for n in repo["readme_notes"])
+        facts["warnings"].append(
+            f"The runs used the official repository {repo.get('source') or repo.get('name')}. "
+            f"Its README says: {notes}"[:1200]
         )
     return targets, experiments, facts, failed, unstated, labels
 

@@ -904,7 +904,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.23.0
+             * @default 0.24.0
              */
             schema_version: string;
             /** Seq */
@@ -1208,6 +1208,7 @@ export interface components {
             repair_rounds: number;
             /** Replayed */
             replayed: boolean;
+            repository: components["schemas"]["RepositoryOut"] | null;
             /** Turns */
             turns: number | null;
         };
@@ -1724,6 +1725,19 @@ export interface components {
             revisions: components["schemas"]["RevisionSummary"][];
             /** Shared */
             shared: boolean;
+        };
+        /**
+         * RepositoryOut
+         * @description Stage 6 repository mode, shown as stored (Stage 7): the pinned source and what its own
+         *     README says about reproducing the paper, verbatim.
+         */
+        RepositoryOut: {
+            /** Name */
+            name: string;
+            /** Readme Notes */
+            readme_notes: string[];
+            /** Source */
+            source: string;
         };
         /** ReproducibilityProfile */
         ReproducibilityProfile: {
