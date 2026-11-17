@@ -54,5 +54,9 @@ STATUS, push `stage/7-deploy-eval`.
 
 | | Stage 7 | All stages | Limit |
 |---|---|---|---|
-| Anthropic | $0.3279 | $2.4993 | Stage $3.50; all stages $8.50 |
-| Modal | $0 | | Stage $10 |
+| Anthropic | **$1.6112** (extraction batches $0.9770, E3/E4 Coder $0.6205, LLM-guess baseline $0.0136) | **$3.7826** | Stage $3.50; all stages $8.50 |
+| Modal | **$2.6132** (CC4 attempt 1: pilots $0.4248 + full runs $2.1716 = $2.5965; the rest smoke and security-suite runs) | $10.8048 | Stage $10; CC4 retry at most $3 more |
+
+Totals are summed from the committed spend logs (`backend/tests/recordings/spend.jsonl`,
+`modal_spend.jsonl`) on 17 Nov. **Correction:** this table said $0.3279 / $2.4993 / Modal $0
+until today; it had not been updated since the start of Stage 7. Nothing was over a cap.

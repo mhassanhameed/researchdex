@@ -26,6 +26,9 @@ const tablet = { viewport: { width: 810, height: 1080 }, isMobile: true, hasTouc
 
 export default defineConfig({
   testDir: "./e2e",
+  // The offline demo journey needs the demo build and runs under playwright.demo.config.ts
+  // (`make e2e-demo`); against the live app it can never pass.
+  testIgnore: /demo\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

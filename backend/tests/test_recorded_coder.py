@@ -102,11 +102,17 @@ async def test_a_recorded_coder_conversation_replays_into_its_bundle(
 def test_the_recorded_spend_stays_under_the_stage_cap() -> None:
     log = SpendLog(RECORDINGS / "spend.jsonl")
     coder = [json.loads(line) for line in (RECORDINGS / "spend.jsonl").read_text().splitlines()]
-    stages = {"stage-3": Decimal("1.50"), "stage-5": Decimal("1.00"), "stage-6": Decimal("1.00")}
+    # Stage 7: the user raised the caps on 16 Nov (stage $3.50, all stages $8.50; stage-7-plan.md).
+    stages = {
+        "stage-3": Decimal("1.50"),
+        "stage-5": Decimal("1.00"),
+        "stage-6": Decimal("1.00"),
+        "stage-7": Decimal("3.50"),
+    }
     assert all(entry.get("stage") in stages for entry in coder if "coder" in entry["purpose"])
     for stage, cap in stages.items():
         assert log.stage_total(stage) <= cap
-    assert log.cumulative() < Decimal("4.50")  # the all-stage limit
+    assert log.cumulative() < Decimal("8.50")  # the all-stage limit
 
 
 def test_cc2_keeps_its_hidden_rates_required_and_never_defaulted() -> None:
