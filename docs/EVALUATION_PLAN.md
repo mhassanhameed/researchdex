@@ -543,3 +543,15 @@ Optuna TPE with the same simulation budget; ABC rejection.
      deviation from v1, decided before any real-paper extraction. The papers and their protocol
      go into a later version once the user has confirmed their ledgers
      (`docs/stages/real-papers-checklist.md`).
+  6. **Addendum (same day, written after the post-hoc re-measure and the science audit).** The
+     text above describes the two fixes loosely; as built:
+     - the table-row rule searches the pages cited by the model's quotes, verified or not; it needs
+       at least two of the target's terms in the row label (one when the target has only one);
+       and, added after the audit found that an SEIR target could take an SIR row's value, it
+       refuses a row whose label names anything beyond the target's terms except a fixed list of
+       unit words, and refuses when more than one row qualifies (`f0f014f`);
+     - the label guard drops any numeric label set clearly smaller (< 0.9×) than the largest
+       label of its axis, which is broader than "an exponent without its base".
+     Re-running the post-hoc re-measure with the stricter rule gave byte-identical results, so
+     the post-hoc numbers above stand. The per-paper list of changes is derivable from the two
+     result files and is listed in `STATUS.md`.

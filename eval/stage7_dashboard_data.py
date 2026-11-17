@@ -116,7 +116,8 @@ def main() -> None:
                     post_curves,
                     "not a pre-registered result",
                     met=None,
-                    note="same papers, same scoring rules, replayed extractions",
+                    note="after the v1.11 fixes, on the same papers that showed the bug; not "
+                    "independent evidence that the fixes generalise",
                 ),
             ],
             "scope": "20 SynthPapers",
