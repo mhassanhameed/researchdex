@@ -167,6 +167,7 @@ class FakeBackend:
         # being created, in a row, as a slow Modal create does
         self.pending_submits = 0
         self._pending_key: str | None = None
+        self.reaped_wall_s = 120.0  # what a sandbox stopped as it was handed back ran for
         self.scripts_on_resume: deque[Script] = deque()
         self._limits = limits or CollectLimits(64, 64 * 2**20, 64 * 2**20)
 
@@ -264,6 +265,7 @@ class FakeBackend:
                 self.pending_submits -= 1  # the creation is still in flight, as on Modal
                 raise SubmitPending(f"rdx-run-{run_id}: cancel waits for the sandbox")
             self._pending_key = None
+            return ExitInfo(code=None, wall_s=self.reaped_wall_s)  # handed back, then stopped
         submitted = self.by_run.get(run_id)
         if submitted is not None:
             await self.cancel(submitted.ref)

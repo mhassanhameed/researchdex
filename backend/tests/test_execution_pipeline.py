@@ -7,7 +7,7 @@ import io
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 from uuid import UUID
 
 import pytest
@@ -542,6 +542,7 @@ async def test_a_run_cancelled_while_its_sandbox_is_being_created_waits_for_it(
     later, running unwatched and uncharged. The run waits for its creation, then is ended."""
     study_id, owner = await _study(pipeline, "cc5_fabricated", sha="q" * 64)
     await pipeline.advance(study_id)
+    _billing(pipeline, backend)
     await _approve(pipeline, settings, study_id, owner)
     backend.pending_submits = 4
     await pipeline.advance(study_id)  # the first run's creation is now in flight
@@ -557,6 +558,48 @@ async def test_a_run_cancelled_while_its_sandbox_is_being_created_waits_for_it(
     for _ in range(6):
         await pipeline.advance(study_id)
     assert not [r for r in await _runs(pipeline, study_id) if r.status in {"QUEUED", "RUNNING"}]
+    # Security review M-A: the sandbox it had is charged to the Study, at its plan's hardware.
+    async with pipeline.sessions() as session:
+        charged = (
+            await session.scalars(
+                select(ComputeLedgerEntry).where(ComputeLedgerEntry.run_id == queued[0].id)
+            )
+        ).all()
+    assert len(charged) == 1 and charged[0].usd > 0
+    assert charged[0].detail["wall_s"] == backend.reaped_wall_s
+
+
+async def test_a_run_given_up_while_its_sandbox_is_being_created_is_charged_its_worst_case(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security review M-A: infrastructure errors end the run while a creation is in flight;
+    its cost cannot be known yet, so the worst case (timeout + 60 s) is charged now."""
+    study_id, owner = await _study(pipeline, "cc5_fabricated", sha="r" * 64)
+    await pipeline.advance(study_id)
+    _billing(pipeline, backend)
+    await _approve(pipeline, settings, study_id, owner)
+    backend.pending_submits = 1
+    await pipeline.advance(study_id)  # the first run's creation is now in flight
+    queued = [r for r in await _runs(pipeline, study_id) if r.status == "QUEUED"]
+    assert len(queued) == 1
+    backend.pending_submits = 99  # cancel keeps finding it in flight
+
+    async def broken(spec: Any) -> Any:
+        raise ConnectionError("Modal is unreachable")
+
+    monkeypatch.setattr(backend, "submit", broken)
+    for _ in range(8):
+        await pipeline.advance(study_id)
+    async with pipeline.sessions() as session:
+        run = await session.get(Run, queued[0].id)
+        charged = (
+            await session.scalars(
+                select(ComputeLedgerEntry).where(ComputeLedgerEntry.run_id == queued[0].id)
+            )
+        ).all()
+    assert run is not None and run.status == "FAILED" and run.failure_class == "infra"
+    assert len(charged) == 1 and charged[0].usd > 0
+    assert charged[0].detail["wall_s"] > 60  # the entry's timeout + 60 s, not a guess below it
 
 
 async def test_cleanup_happens_after_the_end_is_committed_and_errors_are_kept(

@@ -533,8 +533,12 @@ class ModalBackend:
 
     async def _reap(self, name: str, sandbox: Any, handed_back: float) -> None:
         ref = str(sandbox.object_id)
-        self.spend.attach(name=name, ref=ref, at=handed_back)
-        self._reaped[name] = await self._stop_and_bill(ref)
+        stopped: ExitInfo | None = None
+        try:
+            self.spend.attach(name=name, ref=ref, at=handed_back)
+            stopped = await self._stop_and_bill(ref)
+        finally:  # security review L-A: an outcome is always recorded, so cancel can finish
+            self._reaped[name] = stopped
 
     async def _stop_and_bill(self, ref: str) -> ExitInfo | None:
         """Terminate the sandbox, record its cost, and return the wall time to charge (the
@@ -741,7 +745,11 @@ class ModalBackend:
             self._creating.pop(name, None)
         if name in self._reaped:
             self._abandoned.discard(name)
-            return self._reaped.pop(name)
+            reaped = self._reaped.pop(name)
+            if reaped is not None:
+                return reaped
+            # Security review L-B: a create that failed on our side may still exist at Modal;
+            # look it up by name below.
         if name in self._abandoned:
             raise SubmitPending(f"{name}: its reaper ends it once Modal hands it back")
         try:
