@@ -506,3 +506,40 @@ Optuna TPE with the same simulation budget; ABC rejection.
       canonical cases are unchanged (their PDFs are byte-identical).
   11. **Not in this version:** the real-paper parts of E1, E5 and E7 wait for the user's
      ground-truth ledgers (D-S7-2); LCBench is a later version.
+- **v1.11 (2026-11-17, Stage 7): two E2 bug fixes, decided after seeing the v1.10 results, and a
+  separate post-hoc re-measure.** Written before either fix was coded and before any re-measure.
+  No criterion, margin or threshold changes.
+  1. **Disclosure.** Both fixes were chosen **after** seeing v1.10's E2 results (tables 41/48,
+     MISSED; curves 74/80). They are therefore not pre-registered in the v1 sense. **The v1.10
+     numbers stay the reported E2 result of record, exactly as committed (`1ad3490`): MISSED stays
+     MISSED.** The re-measure below is reported next to them, labelled "post-hoc, after fixes
+     chosen on the v1.10 data", and never replaces them.
+  2. **Root causes (found by reading the code and replaying the recorded extractions; $0).**
+     - *SIR attack rate.* In 7 of the 8 SIR papers the model proposed the attack-rate target
+       and code dropped it: the value is printed only in Table 1, as the cell after its row label,
+       and the model quoted the caption or the label alone (6 papers: "the reported value is not
+       in its verified quote"; `s7_sir_02`: "no quote could be verified"). Peak and day survive
+       because the prose repeats them. **Fix:** when no verified quote holds a scalar target's
+       value, code looks on the quoted page for a line holding the target's own terms whose next
+       line is exactly the reported value, and verifies that row ("label", newline, "value") as
+       the evidence, with a warning saying code read it from the row. Nothing is accepted that is
+       not exact page text.
+     - *Log axes read as linear* (`s7_mlp_04`, `05`, `10`, Figure 1). Y labels are selected by
+       their left edge within 40 pt of the frame; the wide labels "4 × 10⁻¹", "6 × 10⁻¹" start
+       outside it while their raised exponents "−1" fall inside and are read as tick labels of
+       value −1, which forces the linear fit. **Fix:** select y labels by the edge next to the
+       axis, and never read a raised exponent without its base as a tick label.
+  3. **Scope of the fixes.** Both apply to every paper (SynthPaper or real), not only the ones
+     that missed. Each comes with a regression test that fails before the fix. The extraction
+     instructions are **not** changed (they stay frozen at `5d9b1ff`), and the same recorded
+     extractions are replayed: no new model call.
+  4. **Post-hoc re-measure.** `eval/stage7_synth_score.py` is run again, unchanged except for an
+     output file name (`synth_extraction_posthoc_v1_11.json`), on the same 20 papers with the
+     same scoring rules (v1.10 items 3–4). Reported: E2 tables and curves with 95% Wilson
+     intervals, and **every** change against v1.10 per paper, including any score that gets
+     worse. E1 and E7 are recomputed from the same replay and reported only as a check that the
+     fixes changed nothing else; any difference is reported.
+  5. **D-S7-2 (user, 17 Nov): the real-paper part is 4–5 papers, not v1's 10.** A declared
+     deviation from v1, decided before any real-paper extraction. The papers and their protocol
+     go into a later version once the user has confirmed their ledgers
+     (`docs/stages/real-papers-checklist.md`).
