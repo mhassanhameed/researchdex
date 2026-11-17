@@ -78,7 +78,7 @@ def main() -> None:
                     note="met; not supported: the upper bound is above 2% with this n",
                 ),
             ],
-            "scope": "20 SynthPapers; the 10 real papers wait for your ground truth (D-S7-2)",
+            "scope": "20 SynthPapers; the 4–5 real papers wait for your ground truth (D-S7-2)",
         },
         {
             "id": "E2",

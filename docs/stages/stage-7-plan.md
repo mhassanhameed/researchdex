@@ -21,6 +21,10 @@ stand at $2.4993. Modal **$0**.
 | Cross-device CI | Playwright on **Chromium and WebKit**, at **phone and tablet** sizes. **No Firefox** |
 | Stops | Only for the Azure VM and production secrets, and the real-paper ledgers. Anything else needing approval goes to "Needs Hassan" in STATUS.md |
 
+**Your answers of 17 Nov** (ADR 0015 decision 3 confirmed; D-S7-2 is 4–5 real papers; CC4: investigate,
+then one retry of at most $3 on Modal; E2 bugs fixed under v1.11 with v1.10's numbers kept; the
+walkthrough lock) are recorded in `STATUS.md`, "Your answers of 17 Nov".
+
 ## Goal and Definition of Done (docs/STAGES.md, Stage 7)
 
 **Blueprint:** §11, §16, §18, §19, §23.
@@ -136,7 +140,7 @@ Modal CPU runs cost cents; a GPU run is $0.37–0.83 per CIFAR seed (Stage 6 pil
 
 | ID | Pre-registered data and criterion | Already have | Still needed | Anthropic | Modal |
 |---|---|---|---|---|---|
-| **E1** extraction (false-STATED ≤ 2%, recall ≥ 85%) | 10 hand-labelled real papers + 20 SynthPapers | 5 SynthPapers with answer keys (CC1, CC2, CC5×2, grounding_edited); 3 real (CC3, CC7; CC4 is not held-out) | 15 new SynthPapers (generator); 7–8 new real papers **with hand-labelled ledgers. A person must check the ground truth** (D-S7-2) | 15 × 0.046 = **$0.69**; 8 × 0.21 = **$1.68** | $0 |
+| **E1** extraction (false-STATED ≤ 2%, recall ≥ 85%) | v1 said 10 hand-labelled real papers + 20 SynthPapers; **D-S7-2 (17 Nov): 4–5 real papers** | 5 SynthPapers with answer keys (CC1, CC2, CC5×2, grounding_edited); 3 real (CC3, CC7; CC4 is not held-out) | 15 new SynthPapers (generator); **4–5** new real papers **with hand-labelled ledgers. A person must check the ground truth** (D-S7-2; drafts in `real-papers-checklist.md`) | 15 × 0.046 = **$0.69**; 4–5 × 0.21 = **$0.84–1.05** (half at batch prices) | $0 |
 | **E2** targets (tables ≥ 95% exact; vector curves ≤ 0.5%) | SynthPaper figures/tables; hand-checked real tables | the generator's answer keys | none beyond E1 (same extractions) | $0 | $0 |
 | **E3** code runs (L0 after repair ≥ 90% synth) | canonical + SynthPaper methods | 5 canonical (CC1, CC2, CC3, CC5×2) + CC4/CC7 | Coder on each new SynthPaper | 15 × ~0.12 = **~$1.80** | $0 (Docker) |
 | **E4** classification (false Strong/Approximate ≤ 5%) | 30 SynthPapers incl. 10 negative controls | 5 | 25 full Studies (extraction + Coder; runs on Docker), overlapping E1/E3 | **~$4.15** (25 × 0.166) of which E1+E3's 15 are already counted, so **+$1.66** | $0 |
@@ -152,7 +156,7 @@ Modal CPU runs cost cents; a GPU run is $0.37–0.83 per CIFAR seed (Stage 6 pil
 |---|---|---|
 | **Full pre-registered sizes** | **~$9.3** (E1 $2.37 + E3 $1.80 + E4 $1.66 + E5 $1.98 + E7 $1.46) | **No.** $1.17 is left in this stage's $1.50, and $2.00 of the $4.50 all-stage cap |
 | With the **Message Batches API** (50% off; a gateway change I would build and test with recordings first) | **~$4.7** | No |
-| **Within the cap (B)**: E1/E2 on 15 new SynthPapers ($0.69) + the 3 existing real papers; E3/E4 on 3 new SynthPapers incl. negative controls ($0.36 Coder) + the existing canonical Studies; E5 on SynthPapers + LCBench, no masked real; E7 on 5 edited SynthPapers ($0.23) | **~$1.28** (over the $1.17 left), so ~2 fewer E7 papers | Yes, with almost no reserve. Every CI is wide; E1's "10 real papers" becomes 3, one of them not held out |
+| **Within the cap (B)**: E1/E2 on 15 new SynthPapers ($0.69) + the 3 existing real papers; E3/E4 on 3 new SynthPapers incl. negative controls ($0.36 Coder) + the existing canonical Studies; E5 on SynthPapers + LCBench, no masked real; E7 on 5 edited SynthPapers ($0.23) | **~$1.28** (over the $1.17 left), so ~2 fewer E7 papers | Yes, with almost no reserve. Every CI is wide; E1's real papers (v1: 10; D-S7-2: 4–5) become 3, one of them not held out |
 
 **Modal for Stage 7, all items:**
 
