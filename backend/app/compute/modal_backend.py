@@ -28,6 +28,7 @@ import hashlib
 import io
 import json
 import shlex
+import shutil
 import tarfile
 import tempfile
 import time
@@ -51,6 +52,7 @@ from app.compute.backend import (
     PollResult,
     RunSpec,
     SandboxState,
+    SubmitPending,
     SubmitResult,
     checkpoint_file,
 )
@@ -88,6 +90,9 @@ FINAL_READ_S: Final = 30.0
 DRAIN_S: Final = 600.0
 # A run counts as timed out only if the worker itself saw it running this close to its limit.
 TIMEOUT_EVIDENCE_S: Final = 30.0
+# Stage 7 (CC4): how long one submit waits for Modal to hand a new sandbox back; a slower create
+# continues and is picked up by a later tick, so the tick never blocks for an hour.
+CREATE_WAIT_S: Final = 60.0
 COLLECT_NOTE: Final = (
     "artifacts: not collected on Modal in Stage 3 (the sandbox filesystem ends with its program)"
 )
@@ -168,6 +173,9 @@ class ModalSpendLog:
     def name_of(self, ref: str) -> str | None:
         attached = self._find("attach", ref=ref)
         return str(attached["name"]) if attached else None
+
+    def attached(self, ref: str) -> dict[str, Any] | None:
+        return self._find("attach", ref=ref)
 
     def started(self, ref: str) -> dict[str, Any] | None:
         name = self.name_of(ref)
@@ -345,6 +353,12 @@ class _Stream:
 
 
 @dataclass
+class _Creating:
+    task: asyncio.Future[Any]
+    steps: list[ImageStep]
+
+
+@dataclass
 class ModalBackend:
     settings: Settings
     spend: ModalSpendLog
@@ -353,6 +367,9 @@ class ModalBackend:
     _streams: dict[str, _Stream] = field(default_factory=dict)
     # Trusted: when this worker last saw each sandbox still running (its own clock).
     _seen_running: dict[str, float] = field(default_factory=dict)
+    # Creations still waiting for Modal, by sandbox name (this process only).
+    _creating: dict[str, _Creating] = field(default_factory=dict)
+    create_wait_s: float = CREATE_WAIT_S
 
     async def app(self) -> Any:
         if self._app is None:
@@ -373,32 +390,27 @@ class ModalBackend:
             )
 
     async def submit(self, spec: RunSpec) -> SubmitResult:
-        worst = modal_cost(spec.timeout_s, spec.hardware.cpu, spec.hardware.gpu)
-        self.check_cap(worst)
-        lock = IMAGES / ("base-gpu" if spec.hardware.gpu else "base-cpu") / "requirements.lock"
-        with tempfile.TemporaryDirectory(prefix="rdx-modal-") as directory:
-            config = Path(directory) / RUN_CONFIG_NAME
-            config.write_bytes(spec.run_config)
-            extra = {str(config): f"/rdx/config/{RUN_CONFIG_NAME}"}
-            if spec.restore is not None:  # this run's own checkpoint, read-only in the image
-                restore = Path(directory) / "checkpoint.pkl"
-                restore.write_bytes(spec.restore)
-                extra[str(restore)] = RESTORE_PATH
-            steps = image_steps(
-                lock=lock,
-                wheel_dir=HARNESS_WHEEL_DIR,
-                bundle_dir=spec.bundle_dir,
-                extra_files=extra,
-            )
-            image = build_image(steps)
-            volumes = {
-                f"/data/{m.name}": modal.Volume.from_name(m.ref).read_only() for m in spec.datasets
-            }
-            name = f"rdx-run-{spec.key}"
-            self.spend.start(
-                name=name, purpose="run", hardware=spec.hardware, timeout_s=spec.timeout_s
-            )
-            sandbox = await self._create_once(name, spec, image, volumes)
+        """Create the run's sandbox, waiting at most `create_wait_s` for Modal to hand it back.
+
+        Stage 7 (CC4): a create can take an hour to return (GPU capacity). The tick used to wait
+        for it, so the run was polled only after its sandbox had ended, and Modal keeps no output
+        after exit. A slower create raises SubmitPending; the next submit of the same run waits
+        on the same creation again (never a second one), while other runs keep being polled.
+        """
+        name = f"rdx-run-{spec.key}"
+        pending = self._creating.get(name)
+        if pending is not None and pending.task.get_loop() is not asyncio.get_running_loop():
+            self._creating.pop(name, None)  # another event loop's creation cannot be awaited
+            pending = None
+        if pending is None:
+            pending = self._begin_create(name, spec)
+            self._creating[name] = pending
+        done, _ = await asyncio.wait({pending.task}, timeout=self.create_wait_s)
+        if not done:
+            raise SubmitPending(f"{name}: Modal has not handed the sandbox back yet")
+        self._creating.pop(name, None)
+        sandbox = pending.task.result()  # a failed create raises here, as before
+        steps = pending.steps
         ref = str(sandbox.object_id)
         self.spend.attach(name=name, ref=ref)
         hardware = {
@@ -424,6 +436,42 @@ class ModalBackend:
             ).hexdigest()
         )
         return SubmitResult(ref=ref, hardware=hardware, limits=limits, image_digest=digest)
+
+    def _begin_create(self, name: str, spec: RunSpec) -> _Creating:
+        """Start the creation as a task that owns its build inputs.
+
+        The caller's bundle folder is deleted as soon as submit returns, while Modal reads the
+        build inputs only during the create, so they are copied to a folder of the creation's
+        own, removed when it ends.
+        """
+        worst = modal_cost(spec.timeout_s, spec.hardware.cpu, spec.hardware.gpu)
+        self.check_cap(worst)
+        lock = IMAGES / ("base-gpu" if spec.hardware.gpu else "base-cpu") / "requirements.lock"
+        directory = Path(tempfile.mkdtemp(prefix="rdx-modal-"))
+        try:
+            bundle = directory / "bundle"
+            shutil.copytree(spec.bundle_dir, bundle)
+            config = directory / RUN_CONFIG_NAME
+            config.write_bytes(spec.run_config)
+            extra = {str(config): f"/rdx/config/{RUN_CONFIG_NAME}"}
+            if spec.restore is not None:  # this run's own checkpoint, read-only in the image
+                restore = directory / "checkpoint.pkl"
+                restore.write_bytes(spec.restore)
+                extra[str(restore)] = RESTORE_PATH
+            steps = image_steps(
+                lock=lock, wheel_dir=HARNESS_WHEEL_DIR, bundle_dir=bundle, extra_files=extra
+            )
+            image = build_image(steps)
+            volumes = {
+                f"/data/{m.name}": modal.Volume.from_name(m.ref).read_only() for m in spec.datasets
+            }
+        except BaseException:
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
+        self.spend.start(name=name, purpose="run", hardware=spec.hardware, timeout_s=spec.timeout_s)
+        task = asyncio.ensure_future(self._create_once(name, spec, image, volumes))
+        task.add_done_callback(lambda _: shutil.rmtree(directory, ignore_errors=True))
+        return _Creating(task=task, steps=steps)
 
     async def _create_once(
         self, name: str, spec: RunSpec, image: Any, volumes: dict[str, Any]
@@ -531,7 +579,11 @@ class ModalBackend:
         past_limit = False  # the exit was first seen after the limit: a timeout is possible
         if start is not None and wall is not None:
             limit = float(start["timeout_s"])
-            ran_at_least = seen - float(start["at"]) if seen is not None else None
+            # Stage 7 (CC4): evidence of how long it ran counts from when Modal handed the
+            # sandbox back, never from the request: a create that waited an hour is no timeout.
+            attached = self.spend.attached(ref)
+            since = float(attached["at"]) if attached else float(start["at"])
+            ran_at_least = seen - since if seen is not None else None
             past_limit = wall >= limit - 1
             timed_out = past_limit and (
                 ran_at_least is None or ran_at_least >= limit - TIMEOUT_EVIDENCE_S

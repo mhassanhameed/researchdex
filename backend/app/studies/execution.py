@@ -57,6 +57,7 @@ from app.compute.backend import (
     DatasetMount,
     RunSpec,
     SandboxState,
+    SubmitPending,
     sandbox_key,
 )
 from app.compute.factory import ComputeSpendCapError
@@ -706,8 +707,8 @@ class Execution:
                 )
                 if outcome in {"gate", "paused"}:
                     break  # the Study waits, is blocked, or compute is paused: start nothing else
-                if outcome == "started":
-                    room -= 1
+                if outcome in {"started", "pending"}:
+                    room -= 1  # a sandbox still being created counts as in flight
         if settle:
             await self._finish_tick(study_id, token, plan.id)
 
@@ -856,8 +857,9 @@ class Execution:
     ) -> str:
         """Claim (PLANNED -> QUEUED, under the lease), submit idempotently, then record RUNNING.
 
-        Returns "started", "skipped", "gate" (the Study now waits or is blocked) or "paused"
-        (an admin paused compute: nothing changed).
+        Returns "started", "skipped", "gate" (the Study now waits or is blocked), "paused"
+        (an admin paused compute: nothing changed) or "pending" (the sandbox is still being
+        created; the run stays QUEUED for a later tick).
         """
         runtime = self.runtime
         async with self.sessions() as session:
@@ -960,7 +962,13 @@ class Execution:
                 segment=segment,
                 restore=restore,
             )
-            submitted = await runtime.backend.submit(spec)  # idempotent by (run, segment)
+            try:
+                submitted = await runtime.backend.submit(spec)  # idempotent by (run, segment)
+            except SubmitPending as pending:
+                # Stage 7 (CC4): Modal is still creating the sandbox. The run stays QUEUED, no
+                # error is counted, and a later tick submits again (the same creation).
+                log.info("run_submit_pending", run_id=str(run_id), detail=str(pending)[:300])
+                return "pending"
         async with self.sessions.begin() as session:
             await self.owned(session, study_id, token)
             row = await session.get(Run, run_id, with_for_update=True)

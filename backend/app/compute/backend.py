@@ -31,6 +31,14 @@ def checkpoint_file(n: int) -> str:
     return f"{SANDBOX_CHECKPOINTS}/ckpt-{n:06d}.pkl"
 
 
+class SubmitPending(Exception):  # noqa: N818 (a state, not a failure)
+    """The sandbox is still being created; submit again on a later tick (Stage 7, CC4).
+
+    Not an error: the run stays QUEUED, no infrastructure error is counted, and the next submit
+    of the same run continues the same creation (submission is idempotent by run key).
+    """
+
+
 def sandbox_key(run_id: str, segment: int) -> str:
     return run_id if segment == 0 else f"{run_id}-s{segment}"
 

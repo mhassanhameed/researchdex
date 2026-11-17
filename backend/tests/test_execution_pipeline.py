@@ -366,6 +366,25 @@ async def test_a_crash_right_after_submit_never_submits_twice(
     assert [e.type for e in events].count(EventType.STUDY_RUN_STARTED) == len(runs)
 
 
+async def test_a_sandbox_still_being_created_is_waited_for_not_counted_as_an_error(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Stage 7 (CC4): Modal took up to an hour to hand sandboxes back and the tick waited on
+    each one. A pending creation now leaves the run QUEUED for later ticks, more times than the
+    infrastructure-error limit, while the other runs keep going."""
+    study_id, owner = await _study(pipeline, "cc5_fabricated", sha="p" * 64)
+    await pipeline.advance(study_id)
+    await _approve(pipeline, settings, study_id, owner)
+    smoke_submits = len(backend.submitted)
+    backend.pending_submits = 7  # above MAX_INFRA_ERRORS (5)
+    study = await _drive(pipeline, study_id)
+    assert study.status == "CLASSIFIED" and study.execution_complete
+    runs = await _runs(pipeline, study_id)
+    assert all(r.status == "DONE" and r.infra_errors == 0 for r in runs)
+    assert len(backend.submitted) - smoke_submits == len(runs)  # one sandbox per run, no more
+    assert backend.pending_submits == 0
+
+
 async def test_a_transient_poll_error_does_not_fail_the_study(
     pipeline: Pipeline, settings: Settings, backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
