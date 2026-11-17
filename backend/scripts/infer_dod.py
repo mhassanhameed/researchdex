@@ -191,8 +191,11 @@ async def summary(sessions: Any, case: str, study_id: UUID, inference_id: UUID) 
     say(f"  predictive: {json.dumps(inf.diagnostics.get('predictive', {}))}")
     for r in out["revisions"]:
         say(f"  revision {r['number']} ({r['reason']}): {r['classification']}")
-    # Stage 6 re-runs (EVALUATION_PLAN v1.7, D5) go to stage6/; Stage 5's results stay as reported.
-    folder = RESULTS_ROOT / ("stage6" if get_settings().compute_stage == "stage-6" else "stage5")
+    # Stage 6 re-runs (EVALUATION_PLAN v1.7, D5) go to stage6/; Stage 7's E5 (v1.10 item 7) to
+    # stage7/e5/; Stage 5's results stay as reported.
+    folder = RESULTS_ROOT / {"stage-6": "stage6", "stage-7": "stage7/e5"}.get(
+        get_settings().compute_stage, "stage5"
+    )
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{case}.json").write_text(json.dumps(out, indent=1, default=str) + "\n")
     return out
