@@ -766,15 +766,18 @@ class Execution:
             if not ref:
                 # Security review M-A: stop first, so a sandbox that ran is charged. A creation
                 # still in flight is charged at its worst case now; its reaper stops it later.
+                unknown = False
                 try:
                     stopped = await self.runtime.backend.cancel_run(key)
                 except SubmitPending:
-                    hardware = await self._entry_hardware(run_id)
-                    timeout = await self._entry_timeout(run_id)
-                    if hardware is not None and timeout is not None:
-                        stopped = ExitInfo(code=None, wall_s=float(timeout) + 60)
-                except Exception as error:  # already failing: keep the reason, charge nothing
+                    unknown = True
+                except Exception as error:  # the backend is unreachable: assume the worst
                     log.warning("run_give_up_cancel_failed", run_id=str(run_id), error=str(error))
+                    unknown = True
+                if unknown and self.runtime.bills:
+                    timeout = await self._entry_timeout(run_id)
+                    if timeout is not None:
+                        stopped = ExitInfo(code=None, wall_s=float(timeout) + 60)
                 if stopped is not None:
                     billed_as = await self._entry_hardware(run_id)
             await self._end_run(

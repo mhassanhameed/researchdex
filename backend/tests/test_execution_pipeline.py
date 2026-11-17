@@ -569,12 +569,19 @@ async def test_a_run_cancelled_while_its_sandbox_is_being_created_waits_for_it(
     assert charged[0].detail["wall_s"] == backend.reaped_wall_s
 
 
+@pytest.mark.parametrize("cancel_fails", [False, True])
 async def test_a_run_given_up_while_its_sandbox_is_being_created_is_charged_its_worst_case(
-    pipeline: Pipeline, settings: Settings, backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
+    pipeline: Pipeline,
+    settings: Settings,
+    backend: FakeBackend,
+    monkeypatch: pytest.MonkeyPatch,
+    cancel_fails: bool,
 ) -> None:
     """Security review M-A: infrastructure errors end the run while a creation is in flight;
     its cost cannot be known yet, so the worst case (timeout + 60 s) is charged now."""
-    study_id, owner = await _study(pipeline, "cc5_fabricated", sha="r" * 64)
+    study_id, owner = await _study(
+        pipeline, "cc5_fabricated", sha=("s" if cancel_fails else "r") * 64
+    )
     await pipeline.advance(study_id)
     _billing(pipeline, backend)
     await _approve(pipeline, settings, study_id, owner)
@@ -588,6 +595,8 @@ async def test_a_run_given_up_while_its_sandbox_is_being_created_is_charged_its_
         raise ConnectionError("Modal is unreachable")
 
     monkeypatch.setattr(backend, "submit", broken)
+    if cancel_fails:  # Modal unreachable for the cancel too (security re-review, LOW 1)
+        monkeypatch.setattr(backend, "cancel_run", broken)
     for _ in range(8):
         await pipeline.advance(study_id)
     async with pipeline.sessions() as session:
