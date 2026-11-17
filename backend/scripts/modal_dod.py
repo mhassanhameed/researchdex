@@ -210,8 +210,19 @@ async def parser(settings: Settings) -> None:
 
 
 async def study_case(
-    settings: Settings, case: str, repeat: bool, *, until: str | None = None, clean: bool = False
+    settings: Settings,
+    case: str,
+    repeat: bool,
+    *,
+    until: str | None = None,
+    clean: bool = False,
+    resume: UUID | None = None,
+    ceiling: Decimal | None = None,
+    actor: str | None = None,
 ) -> UUID | None:
+    """Drive one DoD Study. `resume` continues an existing Study of this case (e.g. after the
+    driver died) instead of creating one; `ceiling` caps the Study's total spend at approval
+    (default: the stage cap); `actor` names who instructed the approval (recorded)."""
     engine = create_engine(settings)
     redis = create_redis(settings)
     sessions = create_session_factory(engine)
@@ -237,18 +248,24 @@ async def study_case(
                 paper = Paper(filename=f"{case}.pdf", object_key=key, sha256=digest)
                 session.add(paper)
                 await session.flush()
-            study = Study(
-                owner_id=owner.id,
-                paper_id=paper.id,
-                title=f"DoD {case}"
-                + (" (repeat)" if repeat else "")
-                + (" (clean, Stage 7)" if clean else ""),
-                run_scope=SCOPES.get(case),
-                stop_gate=STOP_GATES[case].as_json() if case in STOP_GATES else None,
-                simulate_probe=PROBES.get(case),
-            )
-            session.add(study)
-        say(f"study {study.id} ({case})")
+            if resume is not None:
+                found = await session.get(Study, resume)
+                if found is None or found.owner_id != owner.id or found.paper_id != paper.id:
+                    raise SystemExit(f"--study {resume} is not a DoD Study of {case}")
+                study = found
+            else:
+                study = Study(
+                    owner_id=owner.id,
+                    paper_id=paper.id,
+                    title=f"DoD {case}"
+                    + (" (repeat)" if repeat else "")
+                    + (" (clean, Stage 7)" if clean else ""),
+                    run_scope=SCOPES.get(case),
+                    stop_gate=STOP_GATES[case].as_json() if case in STOP_GATES else None,
+                    simulate_probe=PROBES.get(case),
+                )
+                session.add(study)
+        say(f"{'resuming ' if resume else ''}study {study.id} ({case}), status {study.status}")
         deadline = time.monotonic() + 4 * 3600
         while time.monotonic() < deadline:
             async with sessions() as session:
@@ -340,9 +357,13 @@ async def study_case(
                         user_id=owner.id,
                         target=str(study.id),
                         data={
-                            "by": "modal_dod script",
-                            "basis": "pre-approved stage compute budget (stage cap "
-                            f"${settings.compute_stage_cap_usd:.2f}; local Docker is free)",
+                            "by": actor or "modal_dod script",
+                            "basis": (
+                                f"{actor}; the Study's total spend is capped at ${ceiling:.2f}"
+                                if actor and ceiling is not None
+                                else "pre-approved stage compute budget (stage cap "
+                                f"${settings.compute_stage_cap_usd:.2f}; local Docker is free)"
+                            ),
                         },
                     )
                     try:
@@ -353,9 +374,13 @@ async def study_case(
                             owner_id=owner.id,
                             study_id=study.id,
                             approve=True,
-                            actor=OPERATOR,
-                            # Never more than the stage's own cap, whatever the plan asks.
-                            max_budget_usd=settings.compute_stage_cap_usd,
+                            actor=actor or OPERATOR,
+                            # Never more than the stage's own cap (or the given ceiling, if
+                            # lower), whatever the plan asks.
+                            max_budget_usd=min(
+                                settings.compute_stage_cap_usd,
+                                ceiling if ceiling is not None else settings.compute_stage_cap_usd,
+                            ),
                         )
                     except ConflictError as refused:  # the stop gate or the ceiling
                         say(f"approval refused, stopping: {refused}")
@@ -408,7 +433,16 @@ async def study_case(
         await engine.dispose()
 
 
-async def run(case: str, repeat: bool, until: str | None = None, clean: bool = False) -> None:
+async def run(
+    case: str,
+    repeat: bool,
+    until: str | None = None,
+    clean: bool = False,
+    *,
+    resume: UUID | None = None,
+    ceiling: Decimal | None = None,
+    actor: str | None = None,
+) -> None:
     settings = get_settings()
     backend = settings.resolved_compute_backend
     if backend is ComputeBackendName.DOCKER and case in {"gpu_smoke", "parser"}:
@@ -429,7 +463,16 @@ async def run(case: str, repeat: bool, until: str | None = None, clean: bool = F
         elif case == "parser":
             await parser(settings)
         else:
-            await study_case(settings, case, repeat, until=until, clean=clean)
+            await study_case(
+                settings,
+                case,
+                repeat,
+                until=until,
+                clean=clean,
+                resume=resume,
+                ceiling=ceiling,
+                actor=actor,
+            )
     finally:
         after = spend.stage_total(include_open=False)
         say(f"this case: ${after - before:.4f} on Modal")
@@ -445,8 +488,23 @@ def main() -> None:
     parser_.add_argument(
         "--clean", action="store_true", help="Stage 7 D-S7-4 (a): no hand additions"
     )
+    parser_.add_argument("--study", type=UUID, default=None, help="resume this existing Study")
+    parser_.add_argument(
+        "--ceiling", type=Decimal, default=None, help="cap on the Study's total spend at approval"
+    )
+    parser_.add_argument("--actor", default=None, help="who instructed the approval (recorded)")
     arguments = parser_.parse_args()
-    asyncio.run(run(arguments.case, arguments.repeat, arguments.until, arguments.clean))
+    asyncio.run(
+        run(
+            arguments.case,
+            arguments.repeat,
+            arguments.until,
+            arguments.clean,
+            resume=arguments.study,
+            ceiling=arguments.ceiling,
+            actor=arguments.actor,
+        )
+    )
 
 
 if __name__ == "__main__":
