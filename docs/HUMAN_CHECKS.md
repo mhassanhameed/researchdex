@@ -85,3 +85,27 @@ Run in this order. Evidence and context: `docs/stages/stage-6-report.md`.
    (owner-added label) at 375 px and 1440 px. No Playwright MCP was available to me.
 8. **Modal dashboard against the spend log** (`backend/tests/recordings/modal_spend.jsonl`,
    stage-6). Note the one probe sandbox of about $0.001 that is outside the log (U-S6-15).
+
+## Stage 7: deployment, hardening, evaluation, demo readiness
+
+1. **The walkthrough.** `docs/HUMAN_TEST_WALKTHROUGH.md`, steps 1–6, on a phone-sized window and on
+   a desktop. Tell me every place that confused you or scrolled sideways.
+2. **Ops page and kill switch.** `make admin email=<your account>`, open `/ops`, pause compute
+   with a reason, and check that a Study's next run waits; resume it. Check the audit row.
+3. **The offline demo on your phone.** `make demo-export && make demo-preview`, then open
+   `http://<laptop IP>:4173` on the phone. Check that the banner always says it is a recording, and
+   that no button lets you upload or approve. CC4 is left out on purpose (Needs Hassan 5).
+4. **The evaluation dashboard** (`/evaluation`). Check that every missed criterion reads "missed",
+   and compare two numbers with `eval/results/stage7/*.json`.
+5. **A SynthPaper answer key against its PDF.** Open `eval/synthpapers/out/s7/s7_mlp_05.pdf` and its
+   `.answer_key.json`. Check that the stated values are what the text says, and that the ordering
+   sentence matches the true runs (`claims.wider_better`), per the v1.10 amendment.
+6. **The CC4 clean re-run.** In the Study `7e360411` (title "DoD cc4_resnet (clean, Stage 7)"),
+   check:
+   - the ledger shows `deviation.batch_norm.devices` as ASSUMED, with its reason;
+   - no value was added by hand;
+   - the target was confirmed by the operator, and the report says so.
+7. **E9 (human effort)** cannot be measured from my runs. Your own use of the deployment, and your
+   testers', is the first real data.
+8. **The VM** (RUNBOOK "One-time VM setup"), then `make deploy tag=<sha>` and the restore drill on
+   the VM: these finish the DoD items "public URL" and "backup/restore drill passes".
