@@ -22,7 +22,7 @@
 | Slice 3: security on Modal | **Done** | Hostile-checkpoint tests (L-7) on Docker pass, and a mutation fails them; the per-run copy interval (L-2, 300 s) has 2 tests (`7e9e941`). On Modal the security subset passed. The hostile test then exposed a 256 MB stream before an over-size refusal; both backends now check the size first (`023ec47`); the Modal rerun passes |
 | Slice 6: evaluation dashboard | **Done** | `/evaluation`, public and read-only, built from the committed results (`238e64f`); 375 px screenshot `docs/walkthrough/07-evaluation-phone.png` |
 | Slice 8: cross-device + polish | **Done except the VM checks** | Playwright: Chromium + WebKit, phone + tablet, no Firefox; the demo journey passes 6/6 incl. iPad. README rewritten; demo script §23.1 steps 7–8 corrected; live-chart duplicates after resume fixed (3 Vitest); repository README disclaimer shown in the UI and reports (contracts 0.24.0) |
-| Clean CC4 re-run (D-S7-4 a + ASSUMED batch-norm deviation) | **Running on Modal** | Deviation path `e364fe6` (2 tests); `--clean` mode `5080fde`; Coder recorded ($0.19, L0 passed). Study `7e360411`: L4 pilot DONE ($0.25), T4 pilot OOM ($0.11), the stop gate passed; the 3 L3 runs met Modal 'Insufficient capacity' for about an hour, then started (RUNNING). Modal spend this stage ≈ $0.43 so far |
+| Clean CC4 re-run (D-S7-4 a + ASSUMED batch-norm deviation) | **Ran; no full run finished → INCONCLUSIVE** (whole paper and within scope) | Study `7e360411`. Deviation recorded as ASSUMED by the operator; no hand-added value; the extracted ResNet-20 target confirmed by the operator. L4 pilot DONE (7.7 s/unit, about 21 min per run), T4 pilot OOM; the stop gate passed. **All 3 L3 runs failed: 2 timeouts at 1977 s, 1 OOM at 1654 s, each with zero telemetry ingested** (the pilot of the same code reported steady progress; Stage 6's runs took 1017–1525 s). Not re-run (v1.10 stop rules: a timeout is not an infrastructure failure). Modal **$2.61** this stage. Report wording fixed: the deviation was called "added from the paper" (`fix(compare)`) |
 
 ## Needs Hassan
 
@@ -45,7 +45,12 @@
    14 Nov under policy 1.2, before Slice 0 relabelled those additions as the operator's. Reports
    are immutable, so I did not edit it; I left CC4 out of the offline demo. The clean CC4 re-run
    (later tonight) gives a correctly labelled report.
-6. **Walkthrough:** `docs/HUMAN_TEST_WALKTHROUGH.md`, steps 1–6 on your phone-sized window.
+6. **CC4 clean re-run: spend more?** All three full runs failed with no telemetry read in 33 min
+   (2 timeouts, 1 OOM; $2.61 spent). Before any retry I would read one run's output on Modal: either
+   the L3 path stalls before its first epoch, or the worker never ingests the stream. A retry
+   with a longer timeout would cost about $2.5 more. I recommend investigating first, and not
+   retrying blind.
+7. **Walkthrough:** `docs/HUMAN_TEST_WALKTHROUGH.md`, steps 1–6 on your phone-sized window.
 
 ## Spend
 
