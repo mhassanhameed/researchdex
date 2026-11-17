@@ -15,6 +15,7 @@ from app.contracts.execution import LabRunRequest
 from app.core.config import Settings
 from app.core.errors import AppError, ConflictError
 from app.db.models import ExperimentPlan, InferenceStudy, Report, Run, Study, Verdict
+from app.inference.service import _base_entries
 from app.ops import service as ops
 from app.studies import lab
 from app.studies.execution_views import load_execution
@@ -186,3 +187,29 @@ async def test_lab_values_are_checked_and_one_run_at_a_time(
     for _ in range(3):
         await pipeline.advance(study_id)
     assert len(backend.submitted) == submitted  # the kill switch holds Lab runs too
+
+
+async def test_the_lab_shows_what_the_current_revision_runs_not_the_inference_start(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Found in the browser (Stage 7): after an accepted inference the Lab said "the current
+    revision runs 0.001" (the value inference started from) while Revision 2 ran the inferred
+    7.1e-5. The value shown must be the one the current revision's plan runs."""
+    study_id, owner = await _classified(pipeline, settings, "l4" * 32)
+    await _decided_inference(pipeline, study_id)
+    async with pipeline.sessions.begin() as session:
+        inference = await session.scalar(
+            select(InferenceStudy).where(InferenceStudy.study_id == study_id)
+        )
+        assert inference is not None
+        inference.parameters = [{**inference.parameters[0], "default": 0.05}]  # not what runs
+    async with pipeline.sessions() as session:
+        view = await lab.view(session, owner_id=owner, study_id=study_id)
+        study = await session.get(Study, study_id)
+        assert study is not None and study.current_revision_id is not None
+        runs = {
+            b.params["learning_rate"]
+            for b in await _base_entries(session, study.current_revision_id)
+        }
+    assert len(runs) == 1 and runs != {0.05}
+    assert [p.ledger_value for p in view.parameters] == [runs.pop()]

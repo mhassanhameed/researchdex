@@ -91,8 +91,11 @@ async def export_study(
     for part in ("understanding", "inference", "inference/preview"):
         await _get(client, files, f"{base}/{part}")
     execution = await _get(client, files, f"{base}/execution") or {}
+    # The Lab as it stood; the demo shows it read-only (any run request is refused).
+    lab = await _get(client, files, f"{base}/lab") or {}
+    lab_runs = [entry["run"] for entry in lab.get("runs", [])]
     details = []
-    for run in execution.get("runs", []):
+    for run in [*execution.get("runs", []), *lab_runs]:
         detail = await _get(client, files, f"{base}/runs/{run['id']}")
         if detail:
             details.append(detail)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Info } from "lucide-react";
@@ -14,6 +14,7 @@ import {
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import type { StudyEvent } from "@/live/eventReducer";
+import { useCoalescedInvalidate } from "@/live/useCoalescedInvalidate";
 import { EXECUTION_EVENTS, runLabels, usd } from "./runs";
 
 function Note({ children }: { children: ReactNode }) {
@@ -31,12 +32,8 @@ function useExecutionVersion(events: StudyEvent[]): number {
 }
 
 export function ExecutionPanel({ studyId, events }: { studyId: string; events: StudyEvent[] }) {
-  const client = useQueryClient();
   const query = useQuery(executionQuery(studyId));
-  const version = useExecutionVersion(events);
-  useEffect(() => {
-    if (version) void client.invalidateQueries({ queryKey: ["study", studyId, "execution"] });
-  }, [client, studyId, version]);
+  useCoalescedInvalidate(["study", studyId, "execution"], useExecutionVersion(events));
 
   if (query.error) return <ErrorNote message={query.error.message} />;
   const execution = query.data;

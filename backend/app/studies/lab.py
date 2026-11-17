@@ -92,6 +92,10 @@ async def view(session: AsyncSession, *, owner_id: UUID, study_id: UUID) -> LabO
         if decided.id == inference.id
         for param in decided.parameters
     }
+    try:
+        bases = await _base_entries(session, study.current_revision_id)
+    except AppError:
+        bases = []
     parameters = []
     for unknown in _unknowns(inference):
         prior = unknown.prior
@@ -104,17 +108,13 @@ async def view(session: AsyncSession, *, owner_id: UUID, study_id: UUID) -> LabO
                 low=prior.low if prior.continuous else None,
                 high=prior.high if prior.continuous else None,
                 categories=list(prior.categories),
-                ledger_value=unknown.default,
+                ledger_value=_runs_with(bases, unknown.name),
                 median=post.median if post else None,
                 q05=post.q05 if post else None,
                 q95=post.q95 if post else None,
                 map_category=post.map_category if post else None,
             )
         )
-    try:
-        bases = await _base_entries(session, study.current_revision_id)
-    except AppError:
-        bases = []
     return LabOut(
         available=reason is None and bool(bases),
         reason=reason or (None if bases else "the current revision has no experiment to run"),
@@ -127,6 +127,17 @@ async def view(session: AsyncSession, *, owner_id: UUID, study_id: UUID) -> LabO
         parameters=parameters,
         runs=runs,
     )
+
+
+def _runs_with(bases: list[BaseEntry], name: str) -> Any:
+    """The value the current revision's plan runs for `name`; None unless every experiment agrees.
+
+    Not the inference's starting value: after an accepted inference the next revision runs the
+    inferred value, and the Lab must not say otherwise (found in the browser, Stage 7)."""
+    values = [b.params[name] for b in bases if name in b.params]
+    if not values or len(values) != len(bases) or any(v != values[0] for v in values):
+        return None
+    return values[0]
 
 
 async def _lab_runs(session: AsyncSession, study_id: UUID) -> list[LabRunOut]:

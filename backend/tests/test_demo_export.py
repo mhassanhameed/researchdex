@@ -39,7 +39,7 @@ async def test_a_classified_study_exports_without_private_values(
 
     assert leaks == []
     base = f"studies/{study_id}"
-    for name in ("understanding", "execution", "report", "events"):
+    for name in ("understanding", "execution", "report", "events", "lab"):
         assert f"{base}/{name}.json" in files, name
     report = json.loads(files[f"{base}/report.json"])
     assert report["status"] == 200

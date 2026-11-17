@@ -5,7 +5,8 @@ import { ErrorNote } from "@/components/ErrorNote";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
 import { Timeline } from "@/components/Timeline";
 import { useLiveState } from "@/live/liveStore";
-import { latestStatus } from "@/live/timeline";
+import { DEMO } from "@/demo/demo";
+import { displayedStatus } from "@/live/timeline";
 import { useStudyStream } from "@/live/useStudyStream";
 import { ExecutionPanel } from "@/execution/ExecutionPanel";
 import { InferencePanel } from "@/inference/InferencePanel";
@@ -30,7 +31,7 @@ export function StudyScreen() {
   const { data: study } = useSuspenseQuery(studyQuery(studyId));
   const refused = useStudyStream(studyId);
   const live = useLiveState(studyId);
-  const status = latestStatus(live.events) ?? study.status;
+  const status = displayedStatus(live, study.status, DEMO);
 
   return (
     <section className="grid gap-6">

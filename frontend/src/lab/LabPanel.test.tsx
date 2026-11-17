@@ -84,4 +84,27 @@ describe("LabPanel", () => {
     expect(await screen.findByTestId("lab-closed")).toHaveTextContent("opens once");
     expect(screen.queryByRole("button", { name: "Run in the Lab" })).toBeNull();
   });
+
+  it("says why when the Lab cannot be loaded, instead of disappearing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: { code: "x", message: "the server said no" } }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      ),
+    );
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <LabPanel studyId="s1" />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/The Lab could not be loaded/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Lab" })).toBeInTheDocument();
+  });
 });

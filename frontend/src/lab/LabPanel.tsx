@@ -195,8 +195,21 @@ export function LabPanel({ studyId }: { studyId: string }) {
     },
     onSuccess: (lab) => client.setQueryData(labQuery(studyId).queryKey, lab),
   });
-  if (error) return null;
-  if (!data) return null;
+  if (error || !data) {
+    // Never hide the Lab silently: say it is loading, or why it could not be shown.
+    return (
+      <section aria-labelledby="lab" className="grid gap-2" data-testid="lab">
+        <h2 id="lab" className="text-lg font-semibold">
+          Lab
+        </h2>
+        {error ? (
+          <ErrorNote message={`The Lab could not be loaded: ${error.message}`} />
+        ) : (
+          <p className="text-sm text-muted">Loading the Lab…</p>
+        )}
+      </section>
+    );
+  }
   const busy = data.runs.some((r) => ["PLANNED", "QUEUED", "RUNNING"].includes(r.run.status));
   const chosen = experiment || data.experiments[0]?.experiment || "";
   const ghostOf = (name: string) =>
