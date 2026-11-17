@@ -436,8 +436,12 @@ class LocalDockerBackend:
         with contextlib.suppress(NotFound):
             self._client.volumes.get(f"rdx-code-{run_id}").remove(force=True)
 
-    async def cancel_run(self, run_id: str) -> None:
+    def creating(self, run_id: str) -> bool:
+        return False  # a container is created within the submit
+
+    async def cancel_run(self, run_id: str) -> ExitInfo | None:
         await asyncio.to_thread(self._cancel_run, run_id)
+        return None  # local Docker is not billed
 
     async def cancel(self, ref: str) -> None:
         await asyncio.to_thread(self._cancel, ref)

@@ -93,6 +93,20 @@ TIMEOUT_EVIDENCE_S: Final = 30.0
 # Stage 7 (CC4): how long one submit waits for Modal to hand a new sandbox back; a slower create
 # continues and is picked up by a later tick, so the tick never blocks for an hour.
 CREATE_WAIT_S: Final = 60.0
+# A creation not handed back after this long is given up on (security review M1).
+CREATE_DEADLINE_S: Final = 2 * 3600.0
+STALE_BUILD_DIR_S: Final = 24 * 3600.0
+
+
+def _sweep_stale_build_dirs() -> None:
+    """Build-input copies left by a worker that was killed mid-creation (security review L2)."""
+    cutoff = time.time() - STALE_BUILD_DIR_S
+    for folder in Path(tempfile.gettempdir()).glob("rdx-modal-*"):
+        with contextlib.suppress(OSError):
+            if folder.is_dir() and folder.stat().st_mtime < cutoff:
+                shutil.rmtree(folder, ignore_errors=True)
+
+
 COLLECT_NOTE: Final = (
     "artifacts: not collected on Modal in Stage 3 (the sandbox filesystem ends with its program)"
 )
@@ -157,10 +171,12 @@ class ModalSpendLog:
             }
         )
 
-    def attach(self, *, name: str, ref: str) -> None:
+    def attach(self, *, name: str, ref: str, at: float | None = None) -> None:
+        """`at`: when Modal handed the sandbox back (default: now)."""
         if self._find("attach", name=name) is None:
+            when = time.time() if at is None else at
             self._write(
-                {"kind": "attach", "at": time.time(), "stage": self.stage, "name": name, "ref": ref}
+                {"kind": "attach", "at": when, "stage": self.stage, "name": name, "ref": ref}
             )
 
     def _find(self, kind: str, **match: str) -> dict[str, Any] | None:
@@ -354,8 +370,10 @@ class _Stream:
 
 @dataclass
 class _Creating:
-    task: asyncio.Future[Any]
+    task: asyncio.Future[tuple[Any, float]]  # (sandbox, when Modal handed it back)
     steps: list[ImageStep]
+    directory: Path
+    began: float = field(default_factory=time.monotonic)
 
 
 @dataclass
@@ -369,7 +387,17 @@ class ModalBackend:
     _seen_running: dict[str, float] = field(default_factory=dict)
     # Creations still waiting for Modal, by sandbox name (this process only).
     _creating: dict[str, _Creating] = field(default_factory=dict)
+    # Creations given up on (CREATE_DEADLINE_S): never issued again by this process; a reaper
+    # terminates and bills the sandbox if Modal ever hands it back.
+    _abandoned: set[str] = field(default_factory=set)
+    _reapers: set[asyncio.Task[None]] = field(default_factory=set)
+    # What each reaper found: the wall time to charge, or None (the create failed).
+    _reaped: dict[str, ExitInfo | None] = field(default_factory=dict)
     create_wait_s: float = CREATE_WAIT_S
+    create_deadline_s: float = CREATE_DEADLINE_S
+
+    def __post_init__(self) -> None:
+        _sweep_stale_build_dirs()
 
     async def app(self) -> Any:
         if self._app is None:
@@ -398,21 +426,31 @@ class ModalBackend:
         on the same creation again (never a second one), while other runs keep being polled.
         """
         name = f"rdx-run-{spec.key}"
+        if name in self._abandoned:
+            raise ComputeUnavailableError(
+                f"{name}: Modal did not hand the sandbox back within "
+                f"{self.create_deadline_s / 3600:.1f} h; it is terminated if it ever appears"
+            )
         pending = self._creating.get(name)
         if pending is not None and pending.task.get_loop() is not asyncio.get_running_loop():
-            self._creating.pop(name, None)  # another event loop's creation cannot be awaited
+            # Another event loop's creation cannot be awaited (tests; production runs one loop).
+            self._creating.pop(name, None)
+            shutil.rmtree(pending.directory, ignore_errors=True)
             pending = None
         if pending is None:
             pending = self._begin_create(name, spec)
             self._creating[name] = pending
         done, _ = await asyncio.wait({pending.task}, timeout=self.create_wait_s)
         if not done:
+            if time.monotonic() - pending.began > self.create_deadline_s:
+                self._abandon(name, pending)
+                raise ComputeUnavailableError(f"{name}: Modal has not handed the sandbox back")
             raise SubmitPending(f"{name}: Modal has not handed the sandbox back yet")
         self._creating.pop(name, None)
-        sandbox = pending.task.result()  # a failed create raises here, as before
+        sandbox, handed_back = pending.task.result()  # a failed create raises here, as before
         steps = pending.steps
         ref = str(sandbox.object_id)
-        self.spend.attach(name=name, ref=ref)
+        self.spend.attach(name=name, ref=ref, at=handed_back)
         hardware = {
             "backend": "modal",
             "cpu_limit": spec.hardware.cpu,
@@ -469,9 +507,44 @@ class ModalBackend:
             shutil.rmtree(directory, ignore_errors=True)
             raise
         self.spend.start(name=name, purpose="run", hardware=spec.hardware, timeout_s=spec.timeout_s)
-        task = asyncio.ensure_future(self._create_once(name, spec, image, volumes))
+
+        async def timed() -> tuple[Any, float]:
+            sandbox = await self._create_once(name, spec, image, volumes)
+            return sandbox, time.time()  # when Modal handed it back (security review L1)
+
+        task = asyncio.ensure_future(timed())
         task.add_done_callback(lambda _: shutil.rmtree(directory, ignore_errors=True))
-        return _Creating(task=task, steps=steps)
+        return _Creating(task=task, steps=steps, directory=directory)
+
+    def _abandon(self, name: str, pending: _Creating) -> None:
+        """Give up waiting, but never lose the sandbox: terminate and bill it when it appears."""
+        self._creating.pop(name, None)
+        self._abandoned.add(name)
+        log.warning("modal_create_abandoned", name=name)
+        pending.task.add_done_callback(lambda task: self._reap_later(name, task))
+
+    def _reap_later(self, name: str, task: asyncio.Future[tuple[Any, float]]) -> None:
+        if task.cancelled() or task.exception() is not None:
+            self._reaped[name] = None  # nothing was created: nothing to stop or charge
+            return
+        reaper = asyncio.ensure_future(self._reap(name, *task.result()))
+        self._reapers.add(reaper)
+        reaper.add_done_callback(self._reapers.discard)
+
+    async def _reap(self, name: str, sandbox: Any, handed_back: float) -> None:
+        ref = str(sandbox.object_id)
+        self.spend.attach(name=name, ref=ref, at=handed_back)
+        self._reaped[name] = await self._stop_and_bill(ref)
+
+    async def _stop_and_bill(self, ref: str) -> ExitInfo | None:
+        """Terminate the sandbox, record its cost, and return the wall time to charge (the
+        upper bound from the request, as every Modal bill)."""
+        start = self.spend.started(ref)
+        await self.cleanup(ref)
+        if start is None:
+            return None
+        wall = min(time.time() - float(start["at"]), float(start["timeout_s"]) + 60)
+        return ExitInfo(code=None, wall_s=wall)
 
     async def _create_once(
         self, name: str, spec: RunSpec, image: Any, volumes: dict[str, Any]
@@ -648,8 +721,29 @@ class ModalBackend:
             return None
         return bytes(data)
 
-    async def cancel_run(self, run_id: str) -> None:
+    def creating(self, run_id: str) -> bool:
+        return f"rdx-run-{run_id}" in self._creating
+
+    async def cancel_run(self, run_id: str) -> ExitInfo | None:
+        """Stop whatever sandbox exists for this run key; its wall time, to be charged.
+
+        A creation still in flight (security review H1) is not given up on: SubmitPending is
+        raised so the caller keeps the run and cancels again later, and a reaper terminates and
+        bills the sandbox in any case once Modal hands it back.
+        """
         name = f"rdx-run-{run_id}"
+        pending = self._creating.get(name)
+        if pending is not None:
+            if not pending.task.done():
+                if name not in self._abandoned:
+                    self._abandon(name, pending)
+                raise SubmitPending(f"{name}: cancel waits until Modal hands the sandbox back")
+            self._creating.pop(name, None)
+        if name in self._reaped:
+            self._abandoned.discard(name)
+            return self._reaped.pop(name)
+        if name in self._abandoned:
+            raise SubmitPending(f"{name}: its reaper ends it once Modal hands it back")
         try:
             sandbox = await modal.Sandbox.from_name.aio(
                 APP_NAME,
@@ -658,10 +752,10 @@ class ModalBackend:
                 include_terminated=True,
             )
         except modal.exception.NotFoundError:
-            return
+            return None
         ref = str(sandbox.object_id)
         self.spend.attach(name=name, ref=ref)
-        await self.cleanup(ref)
+        return await self._stop_and_bill(ref)
 
     async def cancel(self, ref: str) -> None:
         sandbox = await modal.Sandbox.from_id.aio(ref)

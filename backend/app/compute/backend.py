@@ -137,8 +137,10 @@ class ComputeBackend(Protocol):
 
     async def cancel(self, ref: str) -> None: ...
 
-    async def cancel_run(self, run_id: str) -> None:
-        """Stop and remove whatever sandbox exists for this run key (idempotent)."""
+    async def cancel_run(self, run_id: str) -> ExitInfo | None:
+        """Stop and remove whatever sandbox exists for this run key (idempotent). Returns its
+        wall time when it ran and must be charged; raises SubmitPending while its creation is
+        still in flight (cancel again later)."""
         ...
 
     async def read_checkpoint(self, ref: str, n: int) -> bytes | None:
@@ -147,3 +149,7 @@ class ComputeBackend(Protocol):
         ...
 
     async def cleanup(self, ref: str) -> None: ...
+
+    def creating(self, run_id: str) -> bool:
+        """A creation for this run key is in flight in this process (Stage 7)."""
+        ...

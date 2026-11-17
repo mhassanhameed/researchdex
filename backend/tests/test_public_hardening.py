@@ -233,6 +233,30 @@ async def test_paused_compute_submits_nothing_and_resumes_where_it_stopped(
     assert study.status == "CLASSIFIED"
 
 
+async def test_paused_compute_still_reconciles_a_creation_already_in_flight(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Security review M2 (Stage 7): the kill switch starts nothing new, but a sandbox already
+    being created is still picked up and watched, never left to run unpolled."""
+    study_id, owner = await _study(pipeline, "cc1_mlp", sha="k3" * 32)
+    await pipeline.advance(study_id)
+    await _approve(pipeline, settings, study_id, owner)
+    backend.pending_submits = 2
+    await pipeline.advance(study_id)  # one run's creation is in flight
+    queued = [r for r in await _runs(pipeline, study_id) if r.status == "QUEUED"]
+    assert len(queued) == 1 and queued[0].sandbox_ref is None
+    planned = {r.id for r in await _runs(pipeline, study_id) if r.status == "PLANNED"}
+    before = len(backend.submitted)
+    await _pause(pipeline, owner, True)
+    for _ in range(4):
+        await pipeline.advance(study_id)
+    runs = {r.id: r for r in await _runs(pipeline, study_id)}
+    assert len(backend.submitted) == before + 1  # only the in-flight one, nothing new
+    assert runs[queued[0].id].sandbox_ref is not None  # picked up and watched
+    assert all(runs[i].status == "PLANNED" for i in planned)  # nothing new started
+    await _pause(pipeline, owner, False)
+
+
 async def test_the_daily_compute_quota_holds_billed_runs_for_approval(
     pipeline: Pipeline, settings: Settings, backend: FakeBackend
 ) -> None:

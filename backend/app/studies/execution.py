@@ -866,9 +866,13 @@ class Execution:
             run = await session.get(Run, run_id)
             if run is None or run.status not in {RunStatus.PLANNED.value, RunStatus.QUEUED.value}:
                 return "skipped"
-            if self.settings.demo_mode or await ops.is_compute_paused(session):
+            in_flight = run.status == RunStatus.QUEUED.value and runtime.backend.creating(
+                sandbox_key(str(run_id), run.segment)
+            )
+            if not in_flight and (self.settings.demo_mode or await ops.is_compute_paused(session)):
                 # Stage 7 kill switch: nothing new is submitted; the run keeps its state and
-                # starts on a later tick once an admin resumes compute.
+                # starts on a later tick once an admin resumes compute. A creation already in
+                # flight is still reconciled (security review M2), never started anew.
                 log.warning("compute_paused_run_held", study_id=str(study_id), run_id=str(run_id))
                 return "paused"
             entry_key = run.entry_key or ""
@@ -1533,13 +1537,22 @@ class Execution:
             )
             await self.runtime.backend.cleanup(ref)
         else:
+            stopped = None
             if queued:  # a submit may have happened before its ref was recorded
-                await self.runtime.backend.cancel_run(key)
+                try:
+                    stopped = await self.runtime.backend.cancel_run(key)
+                except SubmitPending:
+                    # Security review H1 (Stage 7): its sandbox is still being created. The run
+                    # stays QUEUED and a later cancel tick stops and charges it once it exists.
+                    return
             await self._end_run(
                 run_id,
                 RunStatus.CANCELLED,
                 FailureClass.CANCELLED,
-                "the Study ended before this run started",
+                "the Study ended before this run started"
+                if stopped is None
+                else "the Study ended while its sandbox was being created; it was stopped",
+                exit_info=stopped,
             )
 
     async def _end_run(

@@ -368,7 +368,7 @@ def _spec(tmp_path: Path) -> Any:
     from app.compute.backend import RunSpec
 
     bundle = tmp_path / "bundle"
-    bundle.mkdir()
+    bundle.mkdir(parents=True, exist_ok=True)
     (bundle / "experiment.py").write_text("print('hi')\n")
     return RunSpec(
         run_id="1",
@@ -487,3 +487,96 @@ async def test_a_run_whose_creation_waited_long_is_never_labelled_timeout_or_oom
     assert result.exit.timed_out is False
     assert result.exit.oom_killed is False
     assert result.exit.wall_s == pytest.approx(1977.0)  # cost: the upper bound, as before
+
+
+def _slow_modal(monkeypatch: pytest.MonkeyPatch, release: asyncio.Event) -> list[str]:
+    """Modal stub: a create that waits for `release`; terminate calls are recorded."""
+    terminated: list[str] = []
+
+    async def from_name(*args: Any, **kwargs: Any) -> Any:
+        raise getattr(modal_backend, "modal").exception.NotFoundError("none")  # noqa: B009
+
+    async def create(*args: Any, **kwargs: Any) -> Any:
+        await release.wait()
+        return SimpleNamespace(object_id="sb-late")
+
+    async def terminate() -> None:
+        terminated.append("sb-late")
+
+    async def from_id(ref: str) -> Any:
+        return SimpleNamespace(terminate=SimpleNamespace(aio=terminate))
+
+    monkeypatch.setattr(
+        "app.compute.modal_backend.modal.Sandbox",
+        SimpleNamespace(
+            from_name=SimpleNamespace(aio=from_name),
+            create=SimpleNamespace(aio=create),
+            from_id=SimpleNamespace(aio=from_id),
+        ),
+    )
+    monkeypatch.setattr(modal_backend, "build_image", lambda steps: steps)
+    return terminated
+
+
+def _slow_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModalBackend:
+    settings = Settings(
+        app_env=Environment.TEST, compute_backend=ComputeBackendName.MODAL, _env_file=None
+    )
+    backend = ModalBackend(settings, ModalSpendLog(tmp_path / "m.jsonl", stage="s"))
+    backend.create_wait_s = 0.05
+
+    async def app() -> str:
+        return "app"
+
+    monkeypatch.setattr(backend, "app", app)
+    return backend
+
+
+async def test_cancelling_during_a_slow_create_stops_and_bills_the_sandbox_when_it_appears(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security review H1: the sandbox handed back after the cancel is terminated and billed,
+    and the next cancel returns its wall time so the Study is charged."""
+    from app.compute.backend import SubmitPending
+
+    release = asyncio.Event()
+    terminated = _slow_modal(monkeypatch, release)
+    backend = _slow_backend(tmp_path, monkeypatch)
+    with pytest.raises(SubmitPending):
+        await backend.submit(_spec(tmp_path))
+    with pytest.raises(SubmitPending):
+        await backend.cancel_run("1")  # still being created: the run is not ended yet
+    release.set()
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+    assert terminated == ["sb-late"]
+    stopped = await backend.cancel_run("1")
+    assert stopped is not None and stopped.wall_s is not None
+    assert [e["kind"] for e in backend.spend.entries()] == ["start", "attach", "end"]
+    assert backend.spend.stage_total(include_open=True) == backend.spend.stage_total(
+        include_open=False
+    )  # no start line left open for ever
+
+
+async def test_a_create_past_its_deadline_is_given_up_but_still_stopped_and_billed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security review M1: no run waits for ever, no second create is issued, and a sandbox
+    that appears late is terminated and billed."""
+    from app.compute.factory import ComputeUnavailableError
+
+    release = asyncio.Event()
+    terminated = _slow_modal(monkeypatch, release)
+    backend = _slow_backend(tmp_path, monkeypatch)
+    backend.create_deadline_s = 0.0
+    with pytest.raises(ComputeUnavailableError):
+        await backend.submit(_spec(tmp_path))  # waited past the deadline: given up
+    with pytest.raises(ComputeUnavailableError):
+        await backend.submit(_spec(tmp_path / "again"))
+    with pytest.raises(ComputeUnavailableError):
+        await backend.submit(_spec(tmp_path / "third"))  # never created a second time
+    release.set()
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+    assert terminated == ["sb-late"]
+    assert [e["kind"] for e in backend.spend.entries()] == ["start", "attach", "end"]

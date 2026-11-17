@@ -180,6 +180,8 @@ class FakeBackend:
             self._pending_key = spec.key
             self.pending_submits -= 1
             raise SubmitPending(f"rdx-run-{spec.key}: still being created")
+        if self._pending_key == spec.key:
+            self._pending_key = None  # this submit collects the creation
         if self.fail_after_submit:
             self.fail_after_submit -= 1
             await self._submit_new(spec)
@@ -252,11 +254,21 @@ class FakeBackend:
         marker = b'"kind": "checkpoint", "n": %d,' % n
         return f"fake-ckpt:{n}".encode() if marker in box.output[: box.visible] else None
 
-    async def cancel_run(self, run_id: str) -> None:
+    def creating(self, run_id: str) -> bool:
+        # In flight until a submit collects it, as on Modal.
+        return self._pending_key == run_id
+
+    async def cancel_run(self, run_id: str) -> ExitInfo | None:
+        if self._pending_key == run_id:
+            if self.pending_submits:
+                self.pending_submits -= 1  # the creation is still in flight, as on Modal
+                raise SubmitPending(f"rdx-run-{run_id}: cancel waits for the sandbox")
+            self._pending_key = None
         submitted = self.by_run.get(run_id)
         if submitted is not None:
             await self.cancel(submitted.ref)
             await self.cleanup(submitted.ref)
+        return None
 
     async def cancel(self, ref: str) -> None:
         if ref in self.sandboxes:

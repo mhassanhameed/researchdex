@@ -535,6 +535,30 @@ async def test_a_queued_run_whose_submit_happened_is_cancelled_when_the_study_en
     assert not [r for r in await _runs(pipeline, study_id) if r.status in {"QUEUED", "RUNNING"}]
 
 
+async def test_a_run_cancelled_while_its_sandbox_is_being_created_waits_for_it(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Security review H1 (Stage 7): ending such a run at once left the sandbox, handed back
+    later, running unwatched and uncharged. The run waits for its creation, then is ended."""
+    study_id, owner = await _study(pipeline, "cc5_fabricated", sha="q" * 64)
+    await pipeline.advance(study_id)
+    await _approve(pipeline, settings, study_id, owner)
+    backend.pending_submits = 4
+    await pipeline.advance(study_id)  # the first run's creation is now in flight
+    queued = [r for r in await _runs(pipeline, study_id) if r.status == "QUEUED"]
+    assert queued and queued[0].sandbox_ref is None
+    async with pipeline.sessions.begin() as session:
+        row = await session.get(Study, study_id)
+        assert row is not None
+        row.status = "CANCELLED"
+    await pipeline.advance(study_id)
+    waiting = {r.id: r.status for r in await _runs(pipeline, study_id)}
+    assert waiting[queued[0].id] == "QUEUED"  # not ended while its sandbox may still appear
+    for _ in range(6):
+        await pipeline.advance(study_id)
+    assert not [r for r in await _runs(pipeline, study_id) if r.status in {"QUEUED", "RUNNING"}]
+
+
 async def test_cleanup_happens_after_the_end_is_committed_and_errors_are_kept(
     pipeline: Pipeline, settings: Settings, backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
