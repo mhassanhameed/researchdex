@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.codegen.scopes import SCOPES
 from app.compute.backend import RunSpec
@@ -267,6 +267,7 @@ async def study_case(
                 session.add(study)
         say(f"{'resuming ' if resume else ''}study {study.id} ({case}), status {study.status}")
         deadline = time.monotonic() + 4 * 3600
+        approved_at: int | None = None  # runs not PLANNED when the script last approved
         while time.monotonic() < deadline:
             async with sessions() as session:
                 row = await session.get(Study, study.id)
@@ -351,6 +352,22 @@ async def study_case(
                 break
             if row.status == "AWAITING_APPROVAL":
                 async with sessions() as session:
+                    moved = await session.scalar(
+                        select(func.count())
+                        .select_from(Run)
+                        .where(Run.study_id == study.id, Run.status != "PLANNED")
+                    )
+                if moved == approved_at:
+                    # 18 Nov: a run refused by the daily quota sent the Study back here, and
+                    # re-approving looped 452 times in 19 minutes. Approve again only after a run
+                    # has moved.
+                    say(
+                        "the Study asks for approval again and no run has moved since the last "
+                        "approval (see its latest plan.approval_requested event); stopping"
+                    )
+                    break
+                approved_at = moved
+                async with sessions() as session:
                     record_audit(
                         session,
                         action="plan.approval_note",
@@ -385,7 +402,11 @@ async def study_case(
                     except ConflictError as refused:  # the stop gate or the ceiling
                         say(f"approval refused, stopping: {refused}")
                         break
-                say("plan approved (pre-approved stage compute budget)")
+                say(
+                    f"plan approved ({actor}, Study total capped at ${ceiling:.2f})"
+                    if actor and ceiling is not None
+                    else "plan approved (pre-approved stage compute budget)"
+                )
                 continue
             if row.status in {"FAILED", "BLOCKED", "CANCELLED"}:
                 say(f"study ended {row.status}: {row.failure_reason}")
