@@ -86,6 +86,12 @@ def parse_value(text: str) -> ParameterValue:
 
 
 _TARGET_WINDOW: Final = 6
+# Words a table row label may carry beyond the target's own terms: units and formats only
+# (EVALUATION_PLAN v1.11, science audit). Anything else names a different quantity.
+_ROW_UNIT_WORDS: Final = frozenset(
+    {"percent", "percentage", "fraction", "proportion", "per", "day", "days", "number",
+     "count", "value", "mean", "total"}
+)  # fmt: skip
 _STD_HEADER: Final = re.compile(r"\b(std|s\.d\.|sd|stdev|standard deviation|se|sem)\b|\u00b1")
 _STOPWORDS: Final = frozenset(
     {"the", "of", "a", "an", "and", "on", "in", "with", "for", "at", "to"}
@@ -260,24 +266,46 @@ class _Checker:
         if not terms:
             return None
         needed = min(2, len(terms))
+
+        def named(word: str) -> bool:
+            return any(
+                word == t
+                or (min(len(word), len(t)) >= 4 and (word.startswith(t) or t.startswith(word)))
+                for t in terms
+            )
+
+        rows: list[tuple[int, str, str]] = []
         for number in sorted(pages):
             page = self.pages.get(number)
             if page is None:
                 continue
             for label, cell in zip(page.spans, page.spans[1:], strict=False):
-                words = set(re.findall(r"[a-z]+", label.text.lower()))
-                if len(words & terms) < needed or _parse_number(cell.text.strip()) != reported:
+                words = {
+                    w
+                    for w in re.findall(r"[a-z]+", label.text.lower())
+                    if len(w) > 2 and w not in _STOPWORDS
+                }
+                if sum(named(w) for w in words) < needed:
                     continue
-                row = self.verify(
-                    ProposedEvidence(quote=f"{label.text} {cell.text}", page=number),
-                    f"target: {item.description}",
-                )
-                if row is not None and value_in_quote(reported, row.quote):
-                    self.warnings.append(
-                        f"{item.description}: the value was read from its table row by code"
-                    )
-                    return row
-        return None
+                # Science audit (Stage 7): a label naming something the target does not (an
+                # "SIR model" row for an SEIR target) is another quantity; only unit words pass.
+                if any(not named(w) and w not in _ROW_UNIT_WORDS for w in words):
+                    continue
+                rows.append((number, label.text, cell.text))
+        # Two rows that both name the target: code cannot tell which, so it takes neither.
+        if len(rows) != 1:
+            return None
+        number, label_text, cell_text = rows[0]
+        if _parse_number(cell_text.strip()) != reported:
+            return None
+        row = self.verify(
+            ProposedEvidence(quote=f"{label_text} {cell_text}", page=number),
+            f"target: {item.description}",
+        )
+        if row is None or not value_in_quote(reported, row.quote):
+            return None
+        self.warnings.append(f"{item.description}: the value was read from its table row by code")
+        return row
 
     def target(self, item: ProposedTarget) -> ExtractedTarget | str:
         """The checked target, or a sentence saying why it was dropped."""

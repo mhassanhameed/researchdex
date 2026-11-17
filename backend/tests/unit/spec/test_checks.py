@@ -127,11 +127,12 @@ def _check(
     targets: list[Any] | None = None,
     profile: dict[str, Any] | None = None,
     datasets: list[Any] | None = None,
+    pages: dict[int, Any] | None = None,
 ) -> CheckedExtraction:
     proposal = ExtractionProposal.model_validate(
         _proposal_body(parameters, targets, profile, datasets)
     )
-    return check_proposal(proposal, _pages(), paper_id=PAPER_ID)
+    return check_proposal(proposal, pages or _pages(), paper_id=PAPER_ID)
 
 
 def _entry(checked: CheckedExtraction, path: str) -> Any:
@@ -543,3 +544,36 @@ def test_a_table_value_is_never_taken_from_a_row_about_something_else() -> None:
     """0.15 is in the table, but on the recovery-rate row, not on an attack-rate row."""
     checked = _check(targets=[_target(**(ATTACK | {"value": "0.15"}), evidence=[CAPTION])])
     assert checked.targets == ()
+
+
+def _table_page(rows: list[tuple[str, str]]) -> dict[int, Any]:
+    lines = ["Table 2: Final sizes.", *[cell for row in rows for cell in row]]
+    spans = [
+        ParsedSpan(text=line, bbox=[72, 100 + 14 * i, 500, 112 + 14 * i], size=10, font="F")
+        for i, line in enumerate(lines)
+    ]
+    page = ParsedPage(
+        number=1, width=612, height=792, rotation=0, text="\n".join(lines), spans=spans,
+        tables=[], images=[], drawings=[],
+    )  # fmt: skip
+    return {1: build_page_index(page)}
+
+
+SEIR = {
+    "description": "Final attack rate of the SEIR model", "metric": "attack rate",
+    "evidence": [{"quote": "Table 2: Final sizes.", "page": 1}],
+}  # fmt: skip
+
+
+def test_a_table_row_about_another_model_is_never_taken() -> None:
+    """Science audit (Stage 7): an SEIR target was given the SIR row's value."""
+    pages = _table_page([("Attack rate (SIR model)", "62.5")])
+    checked = _check(targets=[_target(**SEIR, value="62.5")], pages=pages)
+    assert checked.targets == ()
+
+
+def test_two_rows_that_both_name_the_target_are_ambiguous() -> None:
+    pages = _table_page([("Attack rate (percent)", "62.5"), ("Attack rate", "62.5")])
+    target = _target(description="Attack rate", metric="attack rate", value="62.5",
+                     evidence=[{"quote": "Table 2: Final sizes.", "page": 1}])  # fmt: skip
+    assert _check(targets=[target], pages=pages).targets == ()
