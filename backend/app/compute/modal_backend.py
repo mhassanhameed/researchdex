@@ -565,6 +565,9 @@ class ModalBackend:
         path = checkpoint_file(int(n))  # an int we format: no shell text from the run
         script = (
             f"[ -f {path} ] && [ ! -L {path} ] && [ ! -p {path} ] && "
+            # Stage 7: refuse an over-size file before streaming it (the Modal hostile-checkpoint
+            # test found a 256 MB copy on every such read); `head -c` still caps a swapped file.
+            f'[ "$(/usr/bin/stat -c %s {path})" -le {CHECKPOINT_MAX_BYTES} ] && '
             f"/usr/bin/head -c {CHECKPOINT_MAX_BYTES + 1} {path}"
         )
         try:

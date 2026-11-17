@@ -1731,3 +1731,17 @@
 {"at": 1794877862.9649312, "basis": "estimated_from_rates (2026-11 (blueprint \u00a710.2))", "kind": "end", "name": "rdx-run-slow-5dd5cfe6686f", "purpose": "run", "ref": "sb-01M7KGWRFJCQV031HEA3WW4VKA", "stage": "stage-7", "usd": "0.000875", "wall_s": 44.96}
 {"at": 1794877862.983715, "hardware": {"cpu": 0.5, "gpu": null, "memory_mb": 1024}, "kind": "start", "name": "rdx-run-slow-481f9ace231f", "purpose": "run", "stage": "stage-7", "timeout_s": 60, "worst_usd": "0.001167"}
 {"at": 1794877878.8184266, "kind": "attach", "name": "rdx-run-slow-481f9ace231f", "ref": "sb-01M7KGXXMV0V7F9E80D1VGMSBC", "stage": "stage-7"}
+{"at": 1794877981.214248, "basis": "estimated_from_rates (2026-11 (blueprint \u00a710.2))", "kind": "end", "name": "rdx-run-slow-481f9ace231f", "purpose": "run", "ref": "sb-01M7KGXXMV0V7F9E80D1VGMSBC", "stage": "stage-7", "usd": "0.002299", "wall_s": 118.23}
+{"at": 1794877981.247455, "hardware": {"cpu": 0.5, "gpu": null, "memory_mb": 1024}, "kind": "start", "name": "rdx-run-slow-b9fb2a24592b", "purpose": "run", "stage": "stage-7", "timeout_s": 60, "worst_usd": "0.001167"}
+{"at": 1794877995.5855668, "kind": "attach", "name": "rdx-run-slow-b9fb2a24592b", "ref": "sb-01M7KH1FTS7HGV5KCSV31K4TAF", "stage": "stage-7"}
+{"at": 1794878067.3087556, "basis": "estimated_from_rates (2026-11 (blueprint \u00a710.2))", "kind": "end", "name": "rdx-run-slow-b9fb2a24592b", "purpose": "run", "ref": "sb-01M7KH1FTS7HGV5KCSV31K4TAF", "stage": "stage-7", "usd": "0.001674", "wall_s": 86.06}
+{"at": 1794878067.3273733, "hardware": {"cpu": 0.5, "gpu": null, "memory_mb": 1024}, "kind": "start", "name": "rdx-run-slow-d68092e5c704", "purpose": "run", "stage": "stage-7", "timeout_s": 120, "worst_usd": "0.002334"}
+{"at": 1794878088.419596, "kind": "attach", "name": "rdx-run-slow-d68092e5c704", "ref": "sb-01M7KH4AH64AP595646EXAJD0B", "stage": "stage-7"}
+{"at": 1794878299.3152142, "basis": "estimated_from_rates (2026-11 (blueprint \u00a710.2))", "kind": "end", "name": "rdx-run-slow-d68092e5c704", "purpose": "run", "ref": "sb-01M7KH4AH64AP595646EXAJD0B", "stage": "stage-7", "usd": "0.003500", "wall_s": 231.98}
+{"at": 1794878299.4661927, "hardware": {"cpu": 0.5, "gpu": null, "memory_mb": 1024}, "kind": "start", "name": "rdx-run-hostile-d8d765c82faf", "purpose": "run", "stage": "stage-7", "timeout_s": 200, "worst_usd": "0.003889"}
+{"at": 1794878326.4334252, "kind": "attach", "name": "rdx-run-hostile-d8d765c82faf", "ref": "sb-01M7KHBJZ0NQTF2EGJ7G3C3A4D", "stage": "stage-7"}
+{"at": 1794878480.6904957, "basis": "estimated_from_rates (2026-11 (blueprint \u00a710.2))", "kind": "end", "name": "rdx-run-hostile-d8d765c82faf", "purpose": "run", "ref": "sb-01M7KHBJZ0NQTF2EGJ7G3C3A4D", "stage": "stage-7", "usd": "0.003524", "wall_s": 181.22}
+{"at": 1794878499.4394786, "kind": "attach", "name": "rdx-run-39f3c306-481c-48d0-bc8f-ee58d80c7832", "ref": "sb-paKDnCQ5xXmGatgSysPVip", "stage": "stage-7"}
+{"at": 1794878499.8896763, "kind": "attach", "name": "rdx-run-6140973d-ceca-4a5b-94f3-ad9a03f0d7ef", "ref": "sb-V0n6Ih4vQbOelJ1adNY3FR", "stage": "stage-7"}
+{"at": 1794878500.3128865, "kind": "attach", "name": "rdx-run-15a74049-e892-4205-8005-87e91feee961", "ref": "sb-RtvvyfSQMQY7OWnCujB7Gb", "stage": "stage-7"}
+{"at": 1794878554.3438222, "hardware": {"cpu": 0.5, "gpu": null, "memory_mb": 1024}, "kind": "start", "name": "rdx-run-hostile-0b8b4aca832d", "purpose": "run", "stage": "stage-7", "timeout_s": 1000, "worst_usd": "0.019445"}

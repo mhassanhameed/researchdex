@@ -43,7 +43,7 @@ except OSError:
 with open(path(5), "wb") as handle:
     handle.write(b"ok-checkpoint")
 ctx.log("ready", 1, 0)
-time.sleep(120)
+time.sleep(900)
 """
 
 
@@ -54,14 +54,14 @@ def spec_for(tmp: Path, image: str, hardware: Hardware) -> RunSpec:
     source += "    class Config(BaseModel):\n        pass\n\n"
     source += "    def run(self, cfg, ctx):\n" + textwrap.indent(textwrap.dedent(BODY), " " * 8)
     (bundle / "experiment.py").write_text(source)
-    config = {"params": {}, "seed": 1, "fidelity": "L0", "time_budget_s": 200.0}
+    config = {"params": {}, "seed": 1, "fidelity": "L0", "time_budget_s": 1000.0}
     return RunSpec(
         run_id=f"hostile-{uuid.uuid4().hex[:12]}",
         image=image,
         bundle_dir=bundle,
         run_config=json.dumps(config).encode(),
         hardware=hardware,
-        timeout_s=200,
+        timeout_s=1000,
     )
 
 
