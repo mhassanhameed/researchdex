@@ -638,9 +638,13 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
         "added_values": {p.path: p.origin for p in parameters if p.origin in ADDED_ORIGINS},
     }
     facts["scope"] = await _approved_scope(session, study_id, rows)
+    deviations = [p.path for p in parameters if p.path.startswith("deviation.")]
     operator_items = [t.description for t in rows if t.origin == "operator"] + [
-        p.path for p in parameters if p.origin == "operator"
+        p.path for p in parameters if p.origin == "operator" and p.path not in deviations
     ]
+    deviation_note = deviation_warning({p.path: p.origin for p in parameters})
+    if deviation_note:
+        facts["warnings"].append(deviation_note)
     if operator_items:
         facts["warnings"].append(
             f"{len(operator_items)} targets or ledger values were added from the paper by the "
@@ -663,6 +667,24 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
             f"Its README says: {notes}"[:1200]
         )
     return targets, experiments, facts, failed, unstated, labels
+
+
+def deviation_warning(origins: dict[str, str]) -> str | None:
+    """Stage 7: a deviation is a decision about the reproduction, never text from the paper.
+    `origins` maps each ledger path to who recorded it."""
+    paths = sorted(p for p in origins if p.startswith("deviation."))
+    if not paths:
+        return None
+    named = ", ".join(
+        f"{path} (recorded by the "
+        + ("operator, an automation agent" if origins[path] == "operator" else "owner")
+        + ")"
+        for path in paths
+    )
+    return (
+        "The reproduction knowingly deviates from the paper (ASSUMED, with reasons in the "
+        f"ledger): {named}"
+    )
 
 
 async def _approved_scope(session: AsyncSession, study_id: UUID, rows: Sequence[Any]) -> Any:

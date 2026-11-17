@@ -98,3 +98,18 @@ async def test_a_deviation_needs_a_reason_its_own_path_and_a_waiting_study(
                 study_id=study.id,
                 request=BATCH_NORM,
             )
+
+
+def test_a_reports_warning_calls_a_deviation_a_deviation() -> None:
+    """The clean CC4 report said the deviation was 'added from the paper by the operator'. It is
+    a decision about the reproduction, and the report now says so."""
+    from app.studies.comparison import deviation_warning
+
+    note = deviation_warning(
+        {"deviation.batch_norm.devices": "operator", "optimization.lr": "extractor"}
+    )
+    assert note is not None
+    assert "knowingly deviates" in note and "deviation.batch_norm.devices" in note
+    assert "operator, an automation agent" in note and "optimization.lr" not in note
+    assert "from the paper by" not in note
+    assert deviation_warning({"optimization.lr": "operator"}) is None
