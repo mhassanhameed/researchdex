@@ -7,7 +7,7 @@ import io
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 from uuid import UUID
 
 import pytest
@@ -366,6 +366,25 @@ async def test_a_crash_right_after_submit_never_submits_twice(
     assert [e.type for e in events].count(EventType.STUDY_RUN_STARTED) == len(runs)
 
 
+async def test_a_sandbox_still_being_created_is_waited_for_not_counted_as_an_error(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Stage 7 (CC4): Modal took up to an hour to hand sandboxes back and the tick waited on
+    each one. A pending creation now leaves the run QUEUED for later ticks, more times than the
+    infrastructure-error limit, while the other runs keep going."""
+    study_id, owner = await _study(pipeline, "cc5_fabricated", sha="p" * 64)
+    await pipeline.advance(study_id)
+    await _approve(pipeline, settings, study_id, owner)
+    smoke_submits = len(backend.submitted)
+    backend.pending_submits = 7  # above MAX_INFRA_ERRORS (5)
+    study = await _drive(pipeline, study_id)
+    assert study.status == "CLASSIFIED" and study.execution_complete
+    runs = await _runs(pipeline, study_id)
+    assert all(r.status == "DONE" and r.infra_errors == 0 for r in runs)
+    assert len(backend.submitted) - smoke_submits == len(runs)  # one sandbox per run, no more
+    assert backend.pending_submits == 0
+
+
 async def test_a_transient_poll_error_does_not_fail_the_study(
     pipeline: Pipeline, settings: Settings, backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -514,6 +533,82 @@ async def test_a_queued_run_whose_submit_happened_is_cancelled_when_the_study_en
     ref = backend.by_run[str(queued[0].id)].ref
     assert backend.sandboxes[ref].cancelled and backend.sandboxes[ref].cleaned
     assert not [r for r in await _runs(pipeline, study_id) if r.status in {"QUEUED", "RUNNING"}]
+
+
+async def test_a_run_cancelled_while_its_sandbox_is_being_created_waits_for_it(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Security review H1 (Stage 7): ending such a run at once left the sandbox, handed back
+    later, running unwatched and uncharged. The run waits for its creation, then is ended."""
+    study_id, owner = await _study(pipeline, "cc5_fabricated", sha="q" * 64)
+    await pipeline.advance(study_id)
+    _billing(pipeline, backend)
+    await _approve(pipeline, settings, study_id, owner)
+    backend.pending_submits = 4
+    await pipeline.advance(study_id)  # the first run's creation is now in flight
+    queued = [r for r in await _runs(pipeline, study_id) if r.status == "QUEUED"]
+    assert queued and queued[0].sandbox_ref is None
+    async with pipeline.sessions.begin() as session:
+        row = await session.get(Study, study_id)
+        assert row is not None
+        row.status = "CANCELLED"
+    await pipeline.advance(study_id)
+    waiting = {r.id: r.status for r in await _runs(pipeline, study_id)}
+    assert waiting[queued[0].id] == "QUEUED"  # not ended while its sandbox may still appear
+    for _ in range(6):
+        await pipeline.advance(study_id)
+    assert not [r for r in await _runs(pipeline, study_id) if r.status in {"QUEUED", "RUNNING"}]
+    # Security review M-A: the sandbox it had is charged to the Study, at its plan's hardware.
+    async with pipeline.sessions() as session:
+        charged = (
+            await session.scalars(
+                select(ComputeLedgerEntry).where(ComputeLedgerEntry.run_id == queued[0].id)
+            )
+        ).all()
+    assert len(charged) == 1 and charged[0].usd > 0
+    assert charged[0].detail["wall_s"] == backend.reaped_wall_s
+
+
+@pytest.mark.parametrize("cancel_fails", [False, True])
+async def test_a_run_given_up_while_its_sandbox_is_being_created_is_charged_its_worst_case(
+    pipeline: Pipeline,
+    settings: Settings,
+    backend: FakeBackend,
+    monkeypatch: pytest.MonkeyPatch,
+    cancel_fails: bool,
+) -> None:
+    """Security review M-A: infrastructure errors end the run while a creation is in flight;
+    its cost cannot be known yet, so the worst case (timeout + 60 s) is charged now."""
+    study_id, owner = await _study(
+        pipeline, "cc5_fabricated", sha=("s" if cancel_fails else "r") * 64
+    )
+    await pipeline.advance(study_id)
+    _billing(pipeline, backend)
+    await _approve(pipeline, settings, study_id, owner)
+    backend.pending_submits = 1
+    await pipeline.advance(study_id)  # the first run's creation is now in flight
+    queued = [r for r in await _runs(pipeline, study_id) if r.status == "QUEUED"]
+    assert len(queued) == 1
+    backend.pending_submits = 99  # cancel keeps finding it in flight
+
+    async def broken(spec: Any) -> Any:
+        raise ConnectionError("Modal is unreachable")
+
+    monkeypatch.setattr(backend, "submit", broken)
+    if cancel_fails:  # Modal unreachable for the cancel too (security re-review, LOW 1)
+        monkeypatch.setattr(backend, "cancel_run", broken)
+    for _ in range(8):
+        await pipeline.advance(study_id)
+    async with pipeline.sessions() as session:
+        run = await session.get(Run, queued[0].id)
+        charged = (
+            await session.scalars(
+                select(ComputeLedgerEntry).where(ComputeLedgerEntry.run_id == queued[0].id)
+            )
+        ).all()
+    assert run is not None and run.status == "FAILED" and run.failure_class == "infra"
+    assert len(charged) == 1 and charged[0].usd > 0
+    assert charged[0].detail["wall_s"] > 60  # the entry's timeout + 60 s, not a guess below it
 
 
 async def test_cleanup_happens_after_the_end_is_committed_and_errors_are_kept(

@@ -55,8 +55,10 @@ from app.codegen.service import (
 from app.compute.backend import (
     HARNESS_VERSION,
     DatasetMount,
+    ExitInfo,
     RunSpec,
     SandboxState,
+    SubmitPending,
     sandbox_key,
 )
 from app.compute.factory import ComputeSpendCapError
@@ -82,6 +84,7 @@ from app.contracts.execution import (
     CostBasis,
     FailureClass,
     Fidelity,
+    Hardware,
     ImplementationPayload,
     MetricPoint,
     PlanCreatedPayload,
@@ -706,8 +709,8 @@ class Execution:
                 )
                 if outcome in {"gate", "paused"}:
                     break  # the Study waits, is blocked, or compute is paused: start nothing else
-                if outcome == "started":
-                    room -= 1
+                if outcome in {"started", "pending"}:
+                    room -= 1  # a sandbox still being created counts as in flight
         if settle:
             await self._finish_tick(study_id, token, plan.id)
 
@@ -758,18 +761,37 @@ class Execution:
             ref = row.sandbox_ref
             key = sandbox_key(str(run_id), row.segment)
         if give_up:
+            stopped: ExitInfo | None = None
+            billed_as: Hardware | None = None
+            if not ref:
+                # Security review M-A: stop first, so a sandbox that ran is charged. A creation
+                # still in flight is charged at its worst case now; its reaper stops it later.
+                unknown = False
+                try:
+                    stopped = await self.runtime.backend.cancel_run(key)
+                except SubmitPending:
+                    unknown = True
+                except Exception as error:  # the backend is unreachable: assume the worst
+                    log.warning("run_give_up_cancel_failed", run_id=str(run_id), error=str(error))
+                    unknown = True
+                if unknown and self.runtime.bills:
+                    timeout = await self._entry_timeout(run_id)
+                    if timeout is not None:
+                        stopped = ExitInfo(code=None, wall_s=float(timeout) + 60)
+                if stopped is not None:
+                    billed_as = await self._entry_hardware(run_id)
             await self._end_run(
                 run_id,
                 RunStatus.FAILED,
                 FailureClass.INFRA,
                 f"{MAX_INFRA_ERRORS} infrastructure errors in a row; last: {detail}",
+                exit_info=stopped,
+                billed_as=billed_as,
             )
-            with contextlib.suppress(Exception):
-                if ref:
+            if ref:
+                with contextlib.suppress(Exception):
                     await self.runtime.backend.cancel(ref)
                     await self.runtime.backend.cleanup(ref)
-                else:
-                    await self.runtime.backend.cancel_run(key)
 
     async def _hard_stop(self, run_id: UUID, reason: str) -> str:
         """The stage's hard compute cap: the Study is blocked until a person raises it."""
@@ -856,17 +878,22 @@ class Execution:
     ) -> str:
         """Claim (PLANNED -> QUEUED, under the lease), submit idempotently, then record RUNNING.
 
-        Returns "started", "skipped", "gate" (the Study now waits or is blocked) or "paused"
-        (an admin paused compute: nothing changed).
+        Returns "started", "skipped", "gate" (the Study now waits or is blocked), "paused"
+        (an admin paused compute: nothing changed) or "pending" (the sandbox is still being
+        created; the run stays QUEUED for a later tick).
         """
         runtime = self.runtime
         async with self.sessions() as session:
             run = await session.get(Run, run_id)
             if run is None or run.status not in {RunStatus.PLANNED.value, RunStatus.QUEUED.value}:
                 return "skipped"
-            if self.settings.demo_mode or await ops.is_compute_paused(session):
+            in_flight = run.status == RunStatus.QUEUED.value and runtime.backend.creating(
+                sandbox_key(str(run_id), run.segment)
+            )
+            if not in_flight and (self.settings.demo_mode or await ops.is_compute_paused(session)):
                 # Stage 7 kill switch: nothing new is submitted; the run keeps its state and
-                # starts on a later tick once an admin resumes compute.
+                # starts on a later tick once an admin resumes compute. A creation already in
+                # flight is still reconciled (security review M2), never started anew.
                 log.warning("compute_paused_run_held", study_id=str(study_id), run_id=str(run_id))
                 return "paused"
             entry_key = run.entry_key or ""
@@ -960,7 +987,13 @@ class Execution:
                 segment=segment,
                 restore=restore,
             )
-            submitted = await runtime.backend.submit(spec)  # idempotent by (run, segment)
+            try:
+                submitted = await runtime.backend.submit(spec)  # idempotent by (run, segment)
+            except SubmitPending as pending:
+                # Stage 7 (CC4): Modal is still creating the sandbox. The run stays QUEUED, no
+                # error is counted, and a later tick submits again (the same creation).
+                log.info("run_submit_pending", run_id=str(run_id), detail=str(pending)[:300])
+                return "pending"
         async with self.sessions.begin() as session:
             await self.owned(session, study_id, token)
             row = await session.get(Run, run_id, with_for_update=True)
@@ -1525,14 +1558,42 @@ class Execution:
             )
             await self.runtime.backend.cleanup(ref)
         else:
+            stopped = None
+            billed_as = None
             if queued:  # a submit may have happened before its ref was recorded
-                await self.runtime.backend.cancel_run(key)
+                try:
+                    stopped = await self.runtime.backend.cancel_run(key)
+                    billed_as = await self._entry_hardware(run_id) if stopped else None
+                except SubmitPending:
+                    # Security review H1 (Stage 7): its sandbox is still being created. The run
+                    # stays QUEUED and a later cancel tick stops and charges it once it exists.
+                    return
             await self._end_run(
                 run_id,
                 RunStatus.CANCELLED,
                 FailureClass.CANCELLED,
-                "the Study ended before this run started",
+                "the Study ended before this run started"
+                if stopped is None
+                else "the Study ended while its sandbox was being created; it was stopped",
+                exit_info=stopped,
+                billed_as=billed_as,
             )
+
+    async def _entry_timeout(self, run_id: UUID) -> int | None:
+        async with self.sessions() as session:
+            run = await session.get(Run, run_id)
+            if run is None:
+                return None
+            plan_id, key = run.plan_id, run.entry_key or ""
+        return _entry_of(await self._plan_entries(plan_id), key).timeout_s
+
+    async def _entry_hardware(self, run_id: UUID) -> Hardware | None:
+        async with self.sessions() as session:
+            run = await session.get(Run, run_id)
+            if run is None:
+                return None
+            plan_id, key = run.plan_id, run.entry_key or ""
+        return _entry_of(await self._plan_entries(plan_id), key).hardware
 
     async def _end_run(
         self,
@@ -1546,7 +1607,10 @@ class Execution:
         artifacts_note: Any = None,
         unchanged: bool | None = None,
         used_data: bool = False,
+        billed_as: Hardware | None = None,
     ) -> None:
+        """`billed_as`: a sandbox that ran although the run never recorded its ref (stopped while
+        being created, security review M-A) is charged at its plan entry's hardware."""
         runtime = self.runtime
         async with self.sessions.begin() as session:
             row = await session.get(Run, run_id, with_for_update=True)
@@ -1568,6 +1632,11 @@ class Execution:
                 row.comparable = False
                 row.comparable_reason = f"{UNVERIFIED}: the dataset could not be re-checked"
             if row.started_at and row.sandbox_ref:
+                self._charge(session, row, study, wall)
+            elif billed_as is not None and wall is not None:
+                row.backend = row.backend or runtime.name.value
+                row.limits = row.limits or {"cpus": billed_as.cpu, "memory_mb": billed_as.memory_mb}
+                row.hardware = row.hardware or {"gpu": billed_as.gpu}
                 self._charge(session, row, study, wall)
             if artifacts_note is not None:
                 row.artifacts_truncated = bool(artifacts_note.truncated)

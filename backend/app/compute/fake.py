@@ -20,6 +20,7 @@ from app.compute.backend import (
     PollResult,
     RunSpec,
     SandboxState,
+    SubmitPending,
     SubmitResult,
 )
 from app.compute.collector import CollectLimits, collect_tar
@@ -162,6 +163,11 @@ class FakeBackend:
         self.submitted: list[RunSpec] = []
         self.by_run: dict[str, SubmitResult] = {}
         self.fail_after_submit = 0  # tests: raise after this many real submits
+        # tests: this many submits of one run (the first one to try) find its sandbox still
+        # being created, in a row, as a slow Modal create does
+        self.pending_submits = 0
+        self._pending_key: str | None = None
+        self.reaped_wall_s = 120.0  # what a sandbox stopped as it was handed back ran for
         self.scripts_on_resume: deque[Script] = deque()
         self._limits = limits or CollectLimits(64, 64 * 2**20, 64 * 2**20)
 
@@ -171,6 +177,12 @@ class FakeBackend:
     async def submit(self, spec: RunSpec) -> SubmitResult:
         if spec.key in self.by_run:  # idempotent by run key, like the real backends
             return self.by_run[spec.key]
+        if self.pending_submits and self._pending_key in (None, spec.key):
+            self._pending_key = spec.key
+            self.pending_submits -= 1
+            raise SubmitPending(f"rdx-run-{spec.key}: still being created")
+        if self._pending_key == spec.key:
+            self._pending_key = None  # this submit collects the creation
         if self.fail_after_submit:
             self.fail_after_submit -= 1
             await self._submit_new(spec)
@@ -243,11 +255,22 @@ class FakeBackend:
         marker = b'"kind": "checkpoint", "n": %d,' % n
         return f"fake-ckpt:{n}".encode() if marker in box.output[: box.visible] else None
 
-    async def cancel_run(self, run_id: str) -> None:
+    def creating(self, run_id: str) -> bool:
+        # In flight until a submit collects it, as on Modal.
+        return self._pending_key == run_id
+
+    async def cancel_run(self, run_id: str) -> ExitInfo | None:
+        if self._pending_key == run_id:
+            if self.pending_submits:
+                self.pending_submits -= 1  # the creation is still in flight, as on Modal
+                raise SubmitPending(f"rdx-run-{run_id}: cancel waits for the sandbox")
+            self._pending_key = None
+            return ExitInfo(code=None, wall_s=self.reaped_wall_s)  # handed back, then stopped
         submitted = self.by_run.get(run_id)
         if submitted is not None:
             await self.cancel(submitted.ref)
             await self.cleanup(submitted.ref)
+        return None
 
     async def cancel(self, ref: str) -> None:
         if ref in self.sandboxes:

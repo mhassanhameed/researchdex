@@ -31,6 +31,14 @@ def checkpoint_file(n: int) -> str:
     return f"{SANDBOX_CHECKPOINTS}/ckpt-{n:06d}.pkl"
 
 
+class SubmitPending(Exception):  # noqa: N818 (a state, not a failure)
+    """The sandbox is still being created; submit again on a later tick (Stage 7, CC4).
+
+    Not an error: the run stays QUEUED, no infrastructure error is counted, and the next submit
+    of the same run continues the same creation (submission is idempotent by run key).
+    """
+
+
 def sandbox_key(run_id: str, segment: int) -> str:
     return run_id if segment == 0 else f"{run_id}-s{segment}"
 
@@ -129,8 +137,10 @@ class ComputeBackend(Protocol):
 
     async def cancel(self, ref: str) -> None: ...
 
-    async def cancel_run(self, run_id: str) -> None:
-        """Stop and remove whatever sandbox exists for this run key (idempotent)."""
+    async def cancel_run(self, run_id: str) -> ExitInfo | None:
+        """Stop and remove whatever sandbox exists for this run key (idempotent). Returns its
+        wall time when it ran and must be charged; raises SubmitPending while its creation is
+        still in flight (cancel again later)."""
         ...
 
     async def read_checkpoint(self, ref: str, n: int) -> bytes | None:
@@ -139,3 +149,7 @@ class ComputeBackend(Protocol):
         ...
 
     async def cleanup(self, ref: str) -> None: ...
+
+    def creating(self, run_id: str) -> bool:
+        """A creation for this run key is in flight in this process (Stage 7)."""
+        ...

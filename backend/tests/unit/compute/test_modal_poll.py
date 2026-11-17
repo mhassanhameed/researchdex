@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -358,3 +359,224 @@ async def test_output_left_after_exit_is_read_to_the_end_over_several_polls(
     assert result.state is SandboxState.EXITED
     assert result.exit is not None and not result.exit.truncated
     assert output == b"".join(b"line %d\n" % i for i in range(6))
+
+
+# ---- CC4 clean re-run (Stage 7): a slow sandbox creation must not hide a running sandbox ----
+
+
+def _spec(tmp_path: Path) -> Any:
+    from app.compute.backend import RunSpec
+
+    bundle = tmp_path / "bundle"
+    bundle.mkdir(parents=True, exist_ok=True)
+    (bundle / "experiment.py").write_text("print('hi')\n")
+    return RunSpec(
+        run_id="1",
+        image="img",
+        bundle_dir=bundle,
+        run_config=b"{}",
+        hardware=Hardware(cpu=1, memory_mb=512),
+        timeout_s=600,
+        datasets=(),
+        segment=0,
+        restore=None,
+    )
+
+
+def _remove(folder: Path) -> None:
+    for path in folder.iterdir():
+        path.unlink()
+    folder.rmdir()
+
+
+def _a_copy_exists() -> bool:
+    copies = Path(tempfile.gettempdir()).glob("rdx-modal-*")
+    return any((p / "bundle" / "experiment.py").is_file() for p in copies)
+
+
+async def test_a_slow_create_is_pending_not_blocking_and_is_picked_up_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CC4: each L3 create took up to 65 min to return, the tick waited on it, and the runs
+    were polled only after their sandboxes had ended (Modal keeps no output after exit)."""
+    from app.compute.backend import SubmitPending
+
+    release = asyncio.Event()
+    created: list[str] = []
+    seen_bundle: list[bool] = []
+
+    async def from_name(*args: Any, **kwargs: Any) -> Any:
+        raise getattr(modal_backend, "modal").exception.NotFoundError("none")  # noqa: B009
+
+    async def create(*args: Any, **kwargs: Any) -> Any:
+        created.append(kwargs["name"])
+        await release.wait()  # Modal is slow to hand the sandbox back
+        return SimpleNamespace(object_id="sb-slow")
+
+    monkeypatch.setattr(
+        "app.compute.modal_backend.modal.Sandbox",
+        SimpleNamespace(
+            from_name=SimpleNamespace(aio=from_name), create=SimpleNamespace(aio=create)
+        ),
+    )
+    monkeypatch.setattr(modal_backend, "build_image", lambda steps: steps)
+    settings = Settings(
+        app_env=Environment.TEST, compute_backend=ComputeBackendName.MODAL, _env_file=None
+    )
+    backend = ModalBackend(settings, ModalSpendLog(tmp_path / "m.jsonl", stage="s"))
+    backend.create_wait_s = 0.05
+
+    async def app() -> str:
+        return "app"
+
+    monkeypatch.setattr(backend, "app", app)
+    spec = _spec(tmp_path)
+    with pytest.raises(SubmitPending):
+        await backend.submit(spec)
+    # The caller's temporary bundle is gone as soon as submit returns; the create keeps its copy.
+    _remove(spec.bundle_dir)
+    with pytest.raises(SubmitPending):
+        await backend.submit(spec)  # still creating: the same create, not a second one
+    seen_bundle.append(_a_copy_exists())
+    release.set()
+    result = await backend.submit(spec)
+    assert result.ref == "sb-slow"
+    assert created == ["rdx-run-1"]
+    assert seen_bundle == [True]
+    entries = backend.spend.entries()
+    assert [e["kind"] for e in entries] == ["start", "attach"]  # one start, never two
+
+
+async def test_a_run_whose_creation_waited_long_is_never_labelled_timeout_or_oom(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CC4: created 00:16, handed back 01:21, exit 137 seen 01:24. The limit (1917 s) had passed
+    since the request, but this worker never saw the sandbox run that long: undetermined."""
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(time, "time", lambda: clock["now"])
+    log = ModalSpendLog(tmp_path / "m.jsonl", stage="s")
+    log.start(
+        name="rdx-run-1", purpose="run", hardware=Hardware(cpu=4, memory_mb=16384), timeout_s=1917
+    )
+    clock["now"] += 3917  # the create returned 65 minutes later
+    log.attach(name="rdx-run-1", ref="sb-1")
+    settings = Settings(
+        app_env=Environment.TEST, compute_backend=ComputeBackendName.MODAL, _env_file=None
+    )
+    backend = ModalBackend(settings, log)
+    state: dict[str, int | None] = {"code": None}
+
+    async def poll() -> int | None:
+        return state["code"]
+
+    sandbox = SimpleNamespace(stdout=_Stream([]), poll=SimpleNamespace(aio=poll))
+
+    async def from_id(ref: str) -> Any:
+        return sandbox
+
+    monkeypatch.setattr(
+        "app.compute.modal_backend.modal.Sandbox",
+        SimpleNamespace(from_id=SimpleNamespace(aio=from_id)),
+    )
+    clock["now"] += 10
+    assert (await backend.poll("sb-1", 0)).state is SandboxState.RUNNING
+    clock["now"] += 170
+    state["code"] = 137
+    result = await backend.poll("sb-1", 0)
+    assert result.exit is not None
+    assert result.exit.timed_out is False
+    assert result.exit.oom_killed is False
+    assert result.exit.wall_s == pytest.approx(1977.0)  # cost: the upper bound, as before
+
+
+def _slow_modal(monkeypatch: pytest.MonkeyPatch, release: asyncio.Event) -> list[str]:
+    """Modal stub: a create that waits for `release`; terminate calls are recorded."""
+    terminated: list[str] = []
+
+    async def from_name(*args: Any, **kwargs: Any) -> Any:
+        raise getattr(modal_backend, "modal").exception.NotFoundError("none")  # noqa: B009
+
+    async def create(*args: Any, **kwargs: Any) -> Any:
+        await release.wait()
+        return SimpleNamespace(object_id="sb-late")
+
+    async def terminate() -> None:
+        terminated.append("sb-late")
+
+    async def from_id(ref: str) -> Any:
+        return SimpleNamespace(terminate=SimpleNamespace(aio=terminate))
+
+    monkeypatch.setattr(
+        "app.compute.modal_backend.modal.Sandbox",
+        SimpleNamespace(
+            from_name=SimpleNamespace(aio=from_name),
+            create=SimpleNamespace(aio=create),
+            from_id=SimpleNamespace(aio=from_id),
+        ),
+    )
+    monkeypatch.setattr(modal_backend, "build_image", lambda steps: steps)
+    return terminated
+
+
+def _slow_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModalBackend:
+    settings = Settings(
+        app_env=Environment.TEST, compute_backend=ComputeBackendName.MODAL, _env_file=None
+    )
+    backend = ModalBackend(settings, ModalSpendLog(tmp_path / "m.jsonl", stage="s"))
+    backend.create_wait_s = 0.05
+
+    async def app() -> str:
+        return "app"
+
+    monkeypatch.setattr(backend, "app", app)
+    return backend
+
+
+async def test_cancelling_during_a_slow_create_stops_and_bills_the_sandbox_when_it_appears(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security review H1: the sandbox handed back after the cancel is terminated and billed,
+    and the next cancel returns its wall time so the Study is charged."""
+    from app.compute.backend import SubmitPending
+
+    release = asyncio.Event()
+    terminated = _slow_modal(monkeypatch, release)
+    backend = _slow_backend(tmp_path, monkeypatch)
+    with pytest.raises(SubmitPending):
+        await backend.submit(_spec(tmp_path))
+    with pytest.raises(SubmitPending):
+        await backend.cancel_run("1")  # still being created: the run is not ended yet
+    release.set()
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+    assert terminated == ["sb-late"]
+    stopped = await backend.cancel_run("1")
+    assert stopped is not None and stopped.wall_s is not None
+    assert [e["kind"] for e in backend.spend.entries()] == ["start", "attach", "end"]
+    assert backend.spend.stage_total(include_open=True) == backend.spend.stage_total(
+        include_open=False
+    )  # no start line left open for ever
+
+
+async def test_a_create_past_its_deadline_is_given_up_but_still_stopped_and_billed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security review M1: no run waits for ever, no second create is issued, and a sandbox
+    that appears late is terminated and billed."""
+    from app.compute.factory import ComputeUnavailableError
+
+    release = asyncio.Event()
+    terminated = _slow_modal(monkeypatch, release)
+    backend = _slow_backend(tmp_path, monkeypatch)
+    backend.create_deadline_s = 0.0
+    with pytest.raises(ComputeUnavailableError):
+        await backend.submit(_spec(tmp_path))  # waited past the deadline: given up
+    with pytest.raises(ComputeUnavailableError):
+        await backend.submit(_spec(tmp_path / "again"))
+    with pytest.raises(ComputeUnavailableError):
+        await backend.submit(_spec(tmp_path / "third"))  # never created a second time
+    release.set()
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+    assert terminated == ["sb-late"]
+    assert [e["kind"] for e in backend.spend.entries()] == ["start", "attach", "end"]
