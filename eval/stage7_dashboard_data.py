@@ -44,6 +44,9 @@ def main() -> None:
     e8e9 = load("e8_e9.json").get("summary", {})
     e1, e2, e7 = synth.get("E1", {}), synth.get("E2", {}), synth.get("E7", {})
     tables, curves = e2.get("tables_exact", {}), e2.get("curves_within_0_5pct", {})
+    posthoc = load("synth_extraction_posthoc_v1_11.json").get("summary", {}).get("E2", {})
+    post_tables = posthoc.get("tables_exact", {})
+    post_curves = posthoc.get("curves_within_0_5pct", {})
     edits = e7.get("follows_edit", {})
     e3, e4 = (
         studies.get("E3_l0_after_repair", {}),
@@ -78,7 +81,7 @@ def main() -> None:
                     note="met; not supported: the upper bound is above 2% with this n",
                 ),
             ],
-            "scope": "20 SynthPapers; the 4–5 real papers wait for your ground truth (D-S7-2)",
+            "scope": "20 SynthPapers; the 4 to 5 real papers wait for your ground truth (D-S7-2)",
         },
         {
             "id": "E2",
@@ -98,6 +101,22 @@ def main() -> None:
                     met=(curves.get("k") == curves.get("n")) if curves else None,
                     note=f"median error {curves.get('median_error_pct')}%; misses: "
                     "log-scale loss axes read as linear by the digitiser",
+                ),
+                # EVALUATION_PLAN v1.11: shown beside v1.10, never in its place, and never "met".
+                proportion(
+                    "Table values exact (post-hoc, v1.11)",
+                    post_tables,
+                    "not a pre-registered result",
+                    met=None,
+                    note="after two fixes chosen on these same papers (v1.11); not independent "
+                    "evidence that the fixes generalise",
+                ),
+                proportion(
+                    "Vector curves within 0.5% (post-hoc, v1.11)",
+                    post_curves,
+                    "not a pre-registered result",
+                    met=None,
+                    note="same papers, same scoring rules, replayed extractions",
                 ),
             ],
             "scope": "20 SynthPapers",

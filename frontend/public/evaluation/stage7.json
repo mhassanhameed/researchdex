@@ -31,7 +31,7 @@
      "note": "met; not supported: the upper bound is above 2% with this n"
     }
    ],
-   "scope": "20 SynthPapers; the 4\u20135 real papers wait for your ground truth (D-S7-2)"
+   "scope": "20 SynthPapers; the 4 to 5 real papers wait for your ground truth (D-S7-2)"
   },
   {
    "id": "E2",
@@ -60,6 +60,30 @@
      "criterion": "<= 0.5% each",
      "met": false,
      "note": "median error 0.0004%; misses: log-scale loss axes read as linear by the digitiser"
+    },
+    {
+     "label": "Table values exact (post-hoc, v1.11)",
+     "value": "48/48",
+     "rate": 1.0,
+     "ci95": [
+      0.9259,
+      1.0
+     ],
+     "criterion": "not a pre-registered result",
+     "met": null,
+     "note": "after two fixes chosen on these same papers (v1.11); not independent evidence that the fixes generalise"
+    },
+    {
+     "label": "Vector curves within 0.5% (post-hoc, v1.11)",
+     "value": "80/80",
+     "rate": 1.0,
+     "ci95": [
+      0.9542,
+      1.0
+     ],
+     "criterion": "not a pre-registered result",
+     "met": null,
+     "note": "same papers, same scoring rules, replayed extractions"
     }
    ],
    "scope": "20 SynthPapers"

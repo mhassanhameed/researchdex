@@ -1,6 +1,6 @@
 """Stage 7, EVALUATION_PLAN v1.10 items 3-5: score the SynthPaper batch's extractions.
 
-    uv --directory backend run python ../eval/stage7_synth_score.py
+    uv --directory backend run python ../eval/stage7_synth_score.py [--posthoc-v1.11]
 
 Replays every recorded extraction through the same `extract()` the pipeline uses (no model call,
 no spend) and scores it against the answer keys with the rules fixed in v1.10. Writes
@@ -33,6 +33,8 @@ from scripts.llm_record import _paper_row  # noqa: E402
 
 BATCH: Final = ROOT / "eval" / "synthpapers" / "out" / "s7"
 OUT: Final = ROOT / "eval" / "results" / "stage7" / "synth_extraction.json"
+# EVALUATION_PLAN v1.11 item 4: the post-hoc re-measure writes beside v1.10's result, never over it.
+POSTHOC: Final = ROOT / "eval" / "results" / "stage7" / "synth_extraction_posthoc_v1_11.json"
 ALIASES: Final = {  # v1.10 item 3, fixed before any extraction
     "l2_penalty": {"weight_decay", "alpha", "l2_regularization"},
     "seeds": {"n_seeds", "num_seeds", "seed_count", "repeats", "num_runs"},
@@ -261,7 +263,12 @@ async def main() -> None:
     recall = pooled(e1_set, "recall")
     false = pooled(e1_set, "false_stated")
     summary = {
-        "plan": "EVALUATION_PLAN v1.10",
+        "plan": (
+            "EVALUATION_PLAN v1.11 item 4: POST-HOC re-measure after two fixes chosen on the "
+            "v1.10 data; v1.10's synth_extraction.json stays the result of record"
+            if "--posthoc-v1.11" in sys.argv
+            else "EVALUATION_PLAN v1.10"
+        ),
         "papers": {"generated": len(papers), "scored": len(scored), "e1_e2": len(e1_set)},
         "not_scored": sorted(c for c, r in papers.items() if not r["scored"]),
         "E1": {
@@ -303,8 +310,9 @@ async def main() -> None:
         },
         "paper_class_correct": [sum(r["paper_class_ok"] for r in scored.values()), len(scored)],
     }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"summary": summary, "papers": papers}, indent=1, default=str) + "\n")
+    out = POSTHOC if "--posthoc-v1.11" in sys.argv else OUT
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"summary": summary, "papers": papers}, indent=1, default=str) + "\n")
     print(json.dumps(summary, indent=1, default=str))
 
 
