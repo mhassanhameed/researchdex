@@ -20,6 +20,7 @@ import math
 import re
 import tarfile
 import tempfile
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -1260,7 +1261,18 @@ class Execution:
         # exactly what the metrics before its line describe (the stream is ordered).
         pulled: tuple[int, int, str, int] | None = None
         stored_n = int((checkpoint_now or {}).get("n") or 0)
-        if resumable and parsed.checkpoints and parsed.checkpoints[-1][0] > stored_n:
+        # Security L-2 (Stage 7): a run that raises its checkpoint number on every line could
+        # force a copy of up to 256 MB per poll. While it runs, a newer checkpoint is copied at
+        # most once per interval; its final poll always copies the newest one.
+        copied_at = (checkpoint_now or {}).get("copied_at")
+        interval = self.settings.checkpoint_copy_interval_s
+        recent = isinstance(copied_at, int | float) and time.time() - copied_at < interval
+        if (
+            resumable
+            and parsed.checkpoints
+            and parsed.checkpoints[-1][0] > stored_n
+            and (done or not recent)
+        ):
             # Security audit L-2: only a newer checkpoint is ever copied.
             n, before = parsed.checkpoints[-1]
             blob = await runtime.backend.read_checkpoint(ref, n)
@@ -1322,6 +1334,7 @@ class Execution:
                     "segment": segment,
                     "series": lengths,
                     "metric_points": points + before,
+                    "copied_at": time.time(),
                 }
             await _append_metrics(session, run_id, parsed.metrics)
             stale = superseded if pulled is not None and superseded != pulled[2] else None

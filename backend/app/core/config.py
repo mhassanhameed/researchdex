@@ -103,6 +103,8 @@ class Settings(BaseSettings):
     modal_environment: str | None = None
     compute_spend_log: Path = _BACKEND_DIR / "tests" / "recordings" / "modal_spend.jsonl"
     compute_study_budget_usd: Decimal = Field(default=Decimal("2.00"), ge=0)
+    # Security L-2: while a run is alive, a newer checkpoint is copied out at most this often.
+    checkpoint_copy_interval_s: float = Field(default=300.0, ge=0)
     compute_approval_usd: Decimal = Field(default=Decimal("0.50"), ge=0)
     compute_approval_gpu_min: float = Field(default=30.0, ge=0)
     # Stage 6: GPU types a C2+ plan pilots (L1) before its full runs; the full runs then use the

@@ -425,3 +425,41 @@ async def test_three_idle_preemptions_in_a_row_end_the_run(
     await _drive(pipeline, study_id, ticks=160)
     [run] = await _segmented(pipeline)
     assert run.status == "FAILED" and run.failure_class == "preempted" and run.segment == 3
+
+
+@pytest.mark.parametrize(("interval", "most_copies"), [(300.0, 2), (0.0, None)])
+async def test_a_run_cannot_force_a_checkpoint_copy_on_every_poll(
+    pipeline: Pipeline,
+    settings: Settings,
+    backend: FakeBackend,
+    interval: float,
+    most_copies: int | None,
+) -> None:
+    """Security L-2 (Stage 7): a newer checkpoint on every poll is copied at most once per
+    interval while the run lives; its final poll still copies the newest one."""
+    assert pipeline.execution is not None
+    pipeline.execution.settings = settings.model_copy(
+        update={"checkpoint_copy_interval_s": interval}
+    )
+    study_id, owner = await _study(pipeline, "cc1_mlp", sha=f"6{int(interval) % 10}" * 32)
+    await pipeline.advance(study_id)
+    first = len(backend.submitted)
+    backend.queue(Script(outcome=Outcome.SUCCESS, checkpoints=True, polls=6))
+    reads: dict[str, list[int]] = {}
+    original = backend.read_checkpoint
+
+    async def counting(ref: str, n: int) -> bytes | None:
+        reads.setdefault(ref, []).append(n)
+        return await original(ref, n)
+
+    backend.read_checkpoint = counting  # type: ignore[method-assign]
+    await _approve(pipeline, settings, study_id, owner)
+    await _drive(pipeline, study_id, ticks=160)
+    assert len(backend.submitted) > first
+    assert len(reads) == 1, reads  # only the scripted run writes checkpoints
+    copies = next(iter(reads.values()))
+    assert copies == sorted(copies) and copies[-1] == max(copies)  # only ever newer, last = newest
+    if most_copies is None:
+        assert len(copies) > 2  # without an interval every newer checkpoint is copied
+    else:
+        assert len(copies) <= most_copies

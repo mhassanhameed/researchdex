@@ -141,3 +141,12 @@ async def test_modal_sandbox_security_subset(backend: ModalBackend, tmp_path: Pa
         timeout_s=120,
     )
     assert len(flood.log) <= 2**20  # bounded on our side, whatever the run printed
+
+
+@pytest.mark.timeout(1800)
+async def test_modal_hostile_checkpoints_are_refused(backend: ModalBackend, tmp_path: Path) -> None:
+    """Security L-7 on Modal (Stage 7): the same hostile files, read through Modal's exec path."""
+    from tests.hostile_checkpoints import assert_safe, check, spec_for
+
+    result = await check(backend, spec_for(tmp_path, "", Hardware(cpu=0.5, memory_mb=1024)))
+    assert_safe(result)
