@@ -1,0 +1,152 @@
+{
+ "plan": "EVALUATION_PLAN v1.10 item 7",
+ "criterion": "90% coverage within [0.8, 0.97]; beats the default and LLM-guess baselines on log error",
+ "cases": [
+  {
+   "case": "s7_mlp_01",
+   "ran": true,
+   "study_id": "ff5f5e04-6e52-4932-a3a7-eaab877c62d8",
+   "inference_study_id": "20bc8b33-a518-4005-8e60-16839c415c59",
+   "decision": "rejected",
+   "decision_reason": "no validation target improved",
+   "n_sims": 470,
+   "classes": [
+    "INCONCLUSIVE"
+   ],
+   "unknowns": [
+    {
+     "parameter": "optimization.learning_rate",
+     "truth": 0.0003,
+     "default": 0.001,
+     "default_log_error": 1.204,
+     "llm_guess": 0.001,
+     "llm_guess_log_error": 1.204,
+     "inferred": true,
+     "median": 0.0002719141296519701,
+     "q05": 0.00018007625714401711,
+     "q95": 0.0003076897150493822,
+     "inside_90": true,
+     "log_error": -0.0983,
+     "identifiability": "identified"
+    }
+   ]
+  },
+  {
+   "case": "s7_mlp_02",
+   "ran": true,
+   "study_id": "4761cf62-07a0-4538-ae96-e7c82772a27a",
+   "inference_study_id": "6de276ba-cf56-40dd-a6e0-369c4af71ed0",
+   "decision": "misspecified",
+   "decision_reason": "the posterior predictive check failed: 26% of the paper's calibration points lie inside the 90% band (needs 80%): the implementation may not be able to produce the paper's curves (misspecification), or the digitised curves may be biased; the check cannot tell these apart",
+   "n_sims": 470,
+   "classes": [
+    "INCONCLUSIVE"
+   ],
+   "unknowns": [
+    {
+     "parameter": "optimization.learning_rate",
+     "truth": 0.0003,
+     "default": 0.001,
+     "default_log_error": 1.204,
+     "llm_guess": 0.001,
+     "llm_guess_log_error": 1.204,
+     "inferred": true,
+     "median": 0.00026582369564777207,
+     "q05": 8.334383026381324e-05,
+     "q95": 0.00030617094204820743,
+     "inside_90": true,
+     "log_error": -0.1209,
+     "identifiability": "identified"
+    }
+   ]
+  },
+  {
+   "case": "s7_sir_01",
+   "ran": true,
+   "study_id": "3504cd11-ec6a-4ebc-b0d2-674f7a150866",
+   "inference_study_id": "552afa30-20d8-44f9-8c31-9b82f6b408c3",
+   "decision": "engine_failed",
+   "decision_reason": "the inference stopped on an error (InferenceError: the revision has no experiment to simulate)",
+   "n_sims": 0,
+   "classes": [
+    "BLOCKED"
+   ],
+   "unknowns": [
+    {
+     "parameter": "model.transmission_rate",
+     "truth": 0.4,
+     "default": null,
+     "default_log_error": null,
+     "llm_guess": 0.5,
+     "llm_guess_log_error": 0.2231,
+     "inferred": false
+    },
+    {
+     "parameter": "model.recovery_rate",
+     "truth": 0.1,
+     "default": null,
+     "default_log_error": null,
+     "llm_guess": null,
+     "llm_guess_log_error": null,
+     "inferred": false
+    }
+   ]
+  },
+  {
+   "case": "s7_sir_02",
+   "ran": true,
+   "study_id": "2936715e-0e79-4ee0-911a-c3a045122fee",
+   "inference_study_id": "19dff038-d0c0-47a7-a3a3-90915b0a012c",
+   "decision": "engine_failed",
+   "decision_reason": "the inference stopped on an error (InferenceError: the revision has no experiment to simulate)",
+   "n_sims": 0,
+   "classes": [
+    null
+   ],
+   "unknowns": [
+    {
+     "parameter": "model.transmission_rate",
+     "truth": 0.4,
+     "default": null,
+     "default_log_error": null,
+     "llm_guess": null,
+     "llm_guess_log_error": null,
+     "inferred": false
+    },
+    {
+     "parameter": "model.recovery_rate",
+     "truth": 0.15,
+     "default": null,
+     "default_log_error": null,
+     "llm_guess": 0.2,
+     "llm_guess_log_error": 0.2877,
+     "inferred": false
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "cases_run": 4,
+  "unknowns_hidden": 6,
+  "unknowns_inferred": 2,
+  "coverage_90": {
+   "k": 2,
+   "n": 2,
+   "rate": 1.0,
+   "wilson95": [
+    0.3424,
+    1.0
+   ]
+  },
+  "vs_default": {
+   "compared": 2,
+   "inference_closer": 2,
+   "baseline_closer_or_equal": 0
+  },
+  "vs_llm_guess": {
+   "compared": 2,
+   "inference_closer": 2,
+   "baseline_closer_or_equal": 0
+  }
+ }
+}

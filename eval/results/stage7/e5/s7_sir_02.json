@@ -1,0 +1,85 @@
+{
+ "case": "s7_sir_02",
+ "study_id": "2936715e-0e79-4ee0-911a-c3a045122fee",
+ "inference_study_id": "19dff038-d0c0-47a7-a3a3-90915b0a012c",
+ "status": "BLOCKED",
+ "decision": "engine_failed",
+ "decision_reason": "the inference stopped on an error (InferenceError: the revision has no experiment to simulate)",
+ "parameters": [
+  {
+   "name": "transmission_rate",
+   "path": "simulation.transmission_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  },
+  {
+   "name": "recovery_rate",
+   "path": "simulation.recovery_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  }
+ ],
+ "skipped": {},
+ "roles": {
+  "3dd52e49-2208-4fb1-9f11-8d7003901380": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "4822204a-aa26-4746-9082-285317321119": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  },
+  "957a733e-7275-4d1c-9a5b-fb8bfb20a55c": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  },
+  "ced04b86-a579-411e-903b-a943868ef8e7": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  }
+ },
+ "k": 0,
+ "m": 0,
+ "n_sims": 0,
+ "screen": {},
+ "posterior": {},
+ "diagnostics": {
+  "return_to": "BLOCKED"
+ },
+ "validation": {},
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 0,
+  "done": 0,
+  "usd": "0"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": null,
+   "reasons": [],
+   "verdicts": []
+  }
+ ]
+}
