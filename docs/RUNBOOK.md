@@ -8,7 +8,15 @@ How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/
    64 GB Standard SSD, static IP, DNS label, NSG 22 (your IP only), 80 and 443.
 2. On the VM:
    ```bash
-   sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 curl
+   # Docker from Docker's own apt repository (docker-ce + the compose plugin), not Ubuntu's docker.io:
+   sudo apt-get update && sudo apt-get install -y ca-certificates curl
+   sudo install -m 0755 -d /etc/apt/keyrings
+   sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
+     https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" |
+     sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+   sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io \
+     docker-buildx-plugin docker-compose-plugin
    sudo usermod -aG docker "$USER"         # log out and back in
    sudo mkdir -p /opt/researchdex /var/backups/researchdex
    sudo chown "$USER" /opt/researchdex /var/backups/researchdex
@@ -18,18 +26,26 @@ How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/
    ```bash
    cp .env.production.example /opt/researchdex/.env   # copy the file over first
    chmod 600 /opt/researchdex/.env
-   openssl rand -base64 32                            # once each for POSTGRES_PASSWORD and S3_SECRET_KEY
+   openssl rand -hex 32                               # once each for POSTGRES_PASSWORD and S3_SECRET_KEY
    ```
 4. If the GHCR packages are private: `docker login ghcr.io` with a read-only token.
-5. Nightly backups, in your crontab on the VM:
+   Set `RDX_ACME_EMAIL` to your Let's Encrypt e-mail (Caddy receives it as `tls <e-mail>`;
+   `RDX_TLS`, if set, overrides it). Hex secrets (`openssl rand -hex 32`) are safe everywhere,
+   including inside `DATABASE_URL`.
+5. Nightly backups, in your crontab on the VM (`crontab -e`). **The VM clock is UTC** and the VM
+   auto-shuts down at 03:00 PKT (22:00 UTC), so the backup runs at 02:30 PKT:
    ```cron
-   15 3 * * * /opt/researchdex/backup.sh >> /var/backups/researchdex/backup.log 2>&1
+   30 21 * * * /opt/researchdex/backup.sh >> /var/backups/researchdex/backup.log 2>&1
    ```
+   `backup.sh` arrives with the first `make deploy` (below), so the first night's backup needs a
+   deploy before it.
 
 ## Deploy
 
-1. Push to `main` (or run "Release images" by hand in GitHub Actions for a branch). Wait for it
-   to go green; its summary shows the tag (the commit sha).
+1. Push to `main`, or build any commit by pushing a tag to it:
+   `git tag images-<short sha> <sha> && git push origin images-<short sha>`. ("Run workflow" in
+   GitHub Actions appears only once `images.yml` is on the default branch.) Wait for "Release
+   images" to go green; its summary shows the image tag (the full commit sha).
 2. From your machine: `make deploy tag=<sha> DEPLOY_HOST=<vm> DEPLOY_USER=<user>`.
 3. The deploy stops at the first failed step and prints `DEPLOY FAILED at: <step>`.
 
@@ -63,9 +79,25 @@ How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/
 
 ## Restore drill (DoD)
 
+On the VM (it has no repository and no Makefile; `make deploy` copied the scripts to
+`/opt/researchdex`):
+
 ```bash
-make restore-drill dir=/var/backups/researchdex/<stamp>     # on the VM
-make restore-drill                                          # locally: backs up the dev stack, then drills it
+ls /var/backups/researchdex/                                  # stamps look like 20261118T213000Z
+/opt/researchdex/restore_drill.sh /var/backups/researchdex/<stamp>
+```
+
+To take a backup first and drill that one:
+
+```bash
+/opt/researchdex/backup.sh && \
+  /opt/researchdex/restore_drill.sh "$(ls -d /var/backups/researchdex/2*/ | sort | tail -1)"
+```
+
+Locally (your machine, in the repository):
+
+```bash
+make restore-drill                                            # backs up the dev stack, then drills it
 ```
 
 It restores into a new database and a temporary object store, then compares every table (row

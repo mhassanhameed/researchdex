@@ -159,7 +159,10 @@ services:
     restart: unless-stopped
     environment:
       RDX_HOST: ${RDX_HOST:?set RDX_HOST to the public host name}
-      RDX_TLS: ${RDX_TLS:?set RDX_TLS to the ACME e-mail, or "internal" for a local run}
+      # The ACME (Let's Encrypt) e-mail: RDX_ACME_EMAIL. RDX_TLS overrides it ("internal" for a
+      # local prod-like run). The Caddyfile uses it as `tls <e-mail>`.
+      RDX_ACME_EMAIL: ${RDX_ACME_EMAIL:-}
+      RDX_TLS: ${RDX_TLS:-${RDX_ACME_EMAIL:?set RDX_ACME_EMAIL to your e-mail for Let's Encrypt}}
     ports:
       - "${RDX_HTTP_PORT:-80}:80"
       - "${RDX_HTTPS_PORT:-443}:443"
