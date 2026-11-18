@@ -24,7 +24,12 @@ def load(name: str) -> dict[str, Any]:
 
 
 def proportion(
-    label: str, stat: dict[str, Any], criterion: str, *, met: bool | None, note: str = ""
+    label: str,
+    stat: dict[str, Any],
+    criterion: str,
+    *,
+    met: bool | None,
+    note: str = "",
 ) -> dict[str, Any]:
     k, n = stat.get("k"), stat.get("n")
     return {
@@ -44,10 +49,14 @@ def main() -> None:
     e8e9 = load("e8_e9.json").get("summary", {})
     e1, e2, e7 = synth.get("E1", {}), synth.get("E2", {}), synth.get("E7", {})
     tables, curves = e2.get("tables_exact", {}), e2.get("curves_within_0_5pct", {})
-    posthoc = load("synth_extraction_posthoc_v1_11.json").get("summary", {}).get("E2", {})
+    posthoc = (
+        load("synth_extraction_posthoc_v1_11.json").get("summary", {}).get("E2", {})
+    )
     post_tables = posthoc.get("tables_exact", {})
     post_curves = posthoc.get("curves_within_0_5pct", {})
     edits = e7.get("follows_edit", {})
+    e5 = load("e5_synth.json").get("summary", {})
+    e5_post = load("e5_synth_posthoc_v1_12.json").get("summary", {})
     e3, e4 = (
         studies.get("E3_l0_after_repair", {}),
         studies.get("E4_false_strong_or_approximate", {}),
@@ -145,40 +154,64 @@ def main() -> None:
                     e4,
                     "<= 5%",
                     met=at_most(rate(e4), 0.05) if e4 else None,
-                    note=e4.get("note", ""),
+                    note=e4.get("note", "")
+                    + " Among the 2 that ran: 0/2, 95% CI [0, 0.66]. No faithful Study reached "
+                    "Strong or Approximate either: s7_mlp_01/02 INCONCLUSIVE, s7_mlp_03/04 "
+                    "FAILED, the faithful SIR Studies BLOCKED (unclassified).",
                 ),
             ],
-            "scope": "4 negative controls, 2 of which ran",
+            "scope": "4 negative controls, 2 of which ran; every class is in synth_studies.json",
         },
         {
             "id": "E5",
             "question": "Inference recovers hidden settings?",
             "metrics": [
-                {
-                    "label": "90% interval coverage",
-                    "value": "in progress",
-                    "rate": None,
-                    "ci95": None,
-                    "criterion": "within [0.8, 0.97]",
-                    "met": None,
-                    "note": "SynthPaper inferences run on local Docker; reported when they end, "
-                    "never estimated",
-                },
+                proportion(
+                    "90% interval coverage",
+                    e5.get("coverage_90", {}),
+                    "within [0.8, 0.97]",
+                    met=(
+                        0.8 <= (rate(e5["coverage_90"]) or 0) <= 0.97
+                        if e5.get("coverage_90", {}).get("n")
+                        else None
+                    ),
+                    note="not met: 1.0 lies above the band, and n = 2 supports nothing; "
+                    "MLP learning rate only, the 4 SIR rates were NOT MEASURED under v1.10 "
+                    f"(engine_failed); closer than the LLM guess in "
+                    f"{e5.get('vs_llm_guess', {}).get('inference_closer')}/"
+                    f"{e5.get('vs_llm_guess', {}).get('compared')}",
+                ),
+                # EVALUATION_PLAN v1.12: shown beside v1.10, never in its place, and never "met".
+                proportion(
+                    "90% interval coverage (post-hoc, v1.12)",
+                    e5_post.get("coverage_90", {}),
+                    "within [0.8, 0.97]",
+                    met=None,
+                    note="post-hoc, not independent evidence: the SIR fix was chosen on these "
+                    "failures; 1.0 is also above the band. Closer than the LLM guess in "
+                    f"{e5_post.get('vs_llm_guess', {}).get('inference_closer')}/"
+                    f"{e5_post.get('vs_llm_guess', {}).get('compared')}; the guess schema "
+                    "asks for the number before the reasoning, and in 2 SIR answers the "
+                    "number disagrees with the reasoning (beta 0.5 vs 0.32, gamma 0.2 vs "
+                    "0.15); with the reasoning's numbers it would be 3/4",
+                ),
             ],
-            "scope": "Stage 5-6 results stand; Stage 7 SynthPaper part pending",
+            "scope": "4 SynthPaper cases (2 MLP, 2 SIR); masked real papers and LCBench not run",
         },
         {
             "id": "E6",
             "question": "Inference improves held-out agreement?",
             "metrics": [
                 {
-                    "label": "Accepted inferences that improved validation",
-                    "value": "see Stage 5-6",
+                    "label": "Accepted inferences",
+                    "value": "0 of 2 (v1.10); 0 of 4 post-hoc",
                     "rate": None,
                     "ci95": None,
                     "criterion": "reported",
                     "met": None,
-                    "note": "",
+                    "note": "v1.10: 1 rejected, 1 misspecified, 2 engine_failed (SIR). Post-hoc "
+                    "v1.12: 2 rejected, 2 misspecified. Inferences on a BLOCKED revision start "
+                    "from 'not measured' and are reported apart",
                 },
             ],
             "scope": "reported, no threshold",
@@ -233,7 +266,10 @@ def main() -> None:
     ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(
-        json.dumps({"plan": "EVALUATION_PLAN v1.10", "stage": 7, "rows": rows}, indent=1) + "\n"
+        json.dumps(
+            {"plan": "EVALUATION_PLAN v1.10", "stage": 7, "rows": rows}, indent=1
+        )
+        + "\n"
     )
     print(f"wrote {OUT.relative_to(ROOT)}")
 

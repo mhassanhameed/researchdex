@@ -121,10 +121,10 @@
      ],
      "criterion": "<= 5%",
      "met": true,
-     "note": "The 2 SIR negative controls never ran: their plans need the unstated rates, so approval is refused and the plan is denied (BLOCKED). Only the 2 fabricated MLP papers test the classification (both PARTIAL)."
+     "note": "The 2 SIR negative controls never ran: their plans need the unstated rates, so approval is refused and the plan is denied (BLOCKED). Only the 2 fabricated MLP papers test the classification (both PARTIAL). Among the 2 that ran: 0/2, 95% CI [0, 0.66]. No faithful Study reached Strong or Approximate either: s7_mlp_01/02 INCONCLUSIVE, s7_mlp_03/04 FAILED, the faithful SIR Studies BLOCKED (unclassified)."
     }
    ],
-   "scope": "4 negative controls, 2 of which ran"
+   "scope": "4 negative controls, 2 of which ran; every class is in synth_studies.json"
   },
   {
    "id": "E5",
@@ -132,28 +132,43 @@
    "metrics": [
     {
      "label": "90% interval coverage",
-     "value": "in progress",
-     "rate": null,
-     "ci95": null,
+     "value": "2/2",
+     "rate": 1.0,
+     "ci95": [
+      0.3424,
+      1.0
+     ],
+     "criterion": "within [0.8, 0.97]",
+     "met": false,
+     "note": "not met: 1.0 lies above the band, and n = 2 supports nothing; MLP learning rate only, the 4 SIR rates were NOT MEASURED under v1.10 (engine_failed); closer than the LLM guess in 2/2"
+    },
+    {
+     "label": "90% interval coverage (post-hoc, v1.12)",
+     "value": "6/6",
+     "rate": 1.0,
+     "ci95": [
+      0.6097,
+      1.0
+     ],
      "criterion": "within [0.8, 0.97]",
      "met": null,
-     "note": "SynthPaper inferences run on local Docker; reported when they end, never estimated"
+     "note": "post-hoc, not independent evidence: the SIR fix was chosen on these failures; 1.0 is also above the band. Closer than the LLM guess in 4/4; the guess schema asks for the number before the reasoning, and in 2 SIR answers the number disagrees with the reasoning (beta 0.5 vs 0.32, gamma 0.2 vs 0.15); with the reasoning's numbers it would be 3/4"
     }
    ],
-   "scope": "Stage 5-6 results stand; Stage 7 SynthPaper part pending"
+   "scope": "4 SynthPaper cases (2 MLP, 2 SIR); masked real papers and LCBench not run"
   },
   {
    "id": "E6",
    "question": "Inference improves held-out agreement?",
    "metrics": [
     {
-     "label": "Accepted inferences that improved validation",
-     "value": "see Stage 5-6",
+     "label": "Accepted inferences",
+     "value": "0 of 2 (v1.10); 0 of 4 post-hoc",
      "rate": null,
      "ci95": null,
      "criterion": "reported",
      "met": null,
-     "note": ""
+     "note": "v1.10: 1 rejected, 1 misspecified, 2 engine_failed (SIR). Post-hoc v1.12: 2 rejected, 2 misspecified. Inferences on a BLOCKED revision start from 'not measured' and are reported apart"
     }
    ],
    "scope": "reported, no threshold"
