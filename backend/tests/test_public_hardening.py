@@ -287,6 +287,79 @@ async def test_the_daily_compute_quota_holds_billed_runs_for_approval(
     assert "daily compute quota" in str(plan.approval_reasons)
 
 
+async def _queued_elsewhere(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend, usd: str
+) -> None:
+    """Another of the same owner's Studies with one run queued (not charged yet) worth `usd`."""
+    other, owner = await _study(pipeline, "cc1_mlp", sha="q0" * 32)
+    await pipeline.advance(other)
+    await _approve(pipeline, settings, other, owner)
+    backend.pending_submits = 1
+    await pipeline.advance(other)  # one run's creation is in flight: QUEUED, not charged
+    backend.pending_submits = 0
+    async with pipeline.sessions.begin() as session:
+        queued = (
+            await session.scalars(select(Run).where(Run.study_id == other, Run.status == "QUEUED"))
+        ).all()
+        assert len(queued) == 1
+        queued[0].est_cost_usd = Decimal(usd)
+
+
+async def _held_by_quota(pipeline: Pipeline, study_id: UUID) -> str:
+    study = await _get(pipeline, study_id)
+    assert study.status == "AWAITING_APPROVAL", study.status
+    assert all(r.status == "PLANNED" for r in await _runs(pipeline, study_id))
+    async with pipeline.sessions() as session:
+        from app.db.models import ExperimentPlan
+
+        plan = await session.scalar(
+            select(ExperimentPlan).where(ExperimentPlan.revision_id == study.current_revision_id)
+        )
+    assert plan is not None
+    return str(plan.approval_reasons)
+
+
+async def test_the_daily_compute_quota_counts_runs_in_flight_in_the_owners_other_studies(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Security audit M2 (Stage 7): the quota is a ceiling per owner. A run queued in another
+    of the owner's Studies (not charged yet) holds its worst case against this Study's runs."""
+    await _queued_elsewhere(pipeline, settings, backend, "2.9999")
+    study_id, owner = await _study(pipeline, "cc1_mlp", sha="q1" * 32)
+    await pipeline.advance(study_id)
+    _billing(pipeline, backend)
+    await _approve(pipeline, settings, study_id, owner)
+    for _ in range(5):
+        await pipeline.advance(study_id)
+    reasons = await _held_by_quota(pipeline, study_id)
+    assert "across all your Studies" in reasons and "reserved by runs in flight" in reasons
+
+
+async def test_the_claim_rechecks_the_quota_under_the_owners_lock(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security audit M2 (Stage 7): check-then-claim raced. The early check is unlocked, so the
+    claim checks again under the owner's advisory lock in the transaction that queues the run:
+    even when the early check saw headroom (another claim not yet committed), nothing passes."""
+    await _queued_elsewhere(pipeline, settings, backend, "2.9999")
+    study_id, owner = await _study(pipeline, "cc1_mlp", sha="q2" * 32)
+    await pipeline.advance(study_id)
+    _billing(pipeline, backend)
+    await _approve(pipeline, settings, study_id, owner)
+    execution = pipeline.execution
+    assert execution is not None
+
+    async def stale(study: UUID, run: Run) -> tuple[bool, str, bool]:
+        return True, "", False  # what an unlocked check sees before a parallel claim commits
+
+    monkeypatch.setattr(execution, "_affordable", stale)
+    before = len(backend.submitted)
+    for _ in range(5):
+        await pipeline.advance(study_id)
+    assert len(backend.submitted) == before
+    assert "daily compute quota" in await _held_by_quota(pipeline, study_id)
+
+
 async def test_a_burst_limit_fails_open_when_redis_is_down() -> None:
     """Burst limits guard against abuse; money is guarded by Postgres quotas (fail closed)."""
     from redis.asyncio import Redis

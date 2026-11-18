@@ -79,7 +79,16 @@ from app.inference.roles import (
 )
 from app.ops import service as ops
 from app.studies.comparison import _load, fitted_in_lineage, paper_seed_count
-from app.studies.execution import CAP_REFUSED, Execution, event, replan, transition
+from app.studies.execution import (
+    CAP_REFUSED,
+    ENGINE_RESERVATION,
+    Execution,
+    event,
+    lock_owner_quota,
+    owner_quota_refusal,
+    replan,
+    transition,
+)
 from app.studies.leases import LeaseLostError
 from app.studies.states import StudyStatus
 
@@ -103,6 +112,7 @@ POLL: Final = timedelta(seconds=5)
 TERMINAL_RUNS: Final = {"DONE", "FAILED", "CANCELLED"}
 ENDED: Final = ("decided", "failed")  # an inference that will take no further step
 HARNESS_MAX_BATCH: Final = 1024  # rdx_harness.run.MAX_BATCH
+ENGINE_GRACE_S: Final = 600  # an engine reservation outlives its timeout by this much
 _SIM_NAME: Final = re.compile(
     r"sim/(\d{1,7})/(\d{1,10})/(.+)"
 )  # an inference that will take no further step
@@ -1113,6 +1123,12 @@ class Inference:
     ) -> EngineResult:
         if len(job["theta"]) < 20:
             raise EngineError("fewer than 20 simulations finished; the posterior cannot be trained")
+        async with self.sessions() as session:
+            held = self.settings.demo_mode or await ops.is_compute_paused(session)
+        if held:  # security audit M1: the kill switch stops engine runs too
+            log.warning("compute_paused_engine_held", study_id=str(study_id))
+            raise _HeldError("compute is paused")
+        reserved = False
         if self.execution.runtime.bills:  # the engine's worst case must fit the budget too
             from app.compute.inference_engine import ENGINE_HARDWARE, ENGINE_TIMEOUT_S
 
@@ -1122,24 +1138,62 @@ class Inference:
                 * CPU_CORE_HOUR_USD
                 * Decimal(str(ENGINE_HARDWARE.cpu))
             )
-            async with self.sessions() as session:
-                study = await session.get(Study, study_id)
-                refusal = await self._unaffordable(session, study, worst) if study else None
-            if refusal is not None:
-                raise _RefusedError(refusal.replace("simulations", "inference engine run"))
-        async with self.sessions() as session:
-            held = self.settings.demo_mode or await ops.is_compute_paused(session)
-        if held:  # security audit M1: the kill switch stops engine runs too
-            log.warning("compute_paused_engine_held", study_id=str(study_id))
-            raise _HeldError("compute is paused")
+            await self._reserve_engine(study_id, inference_id, worst, ENGINE_TIMEOUT_S)
+            reserved = True
         try:
-            result = await self.engine.run(job)
-        except EngineError as error:
-            await self._charge(study_id, inference_id, error.cost_usd)
-            raise
-        _check_shapes(result, job)
-        await self._charge(study_id, inference_id, result.cost_usd)
-        return result
+            try:
+                result = await self.engine.run(job)
+            except EngineError as error:
+                await self._charge(study_id, inference_id, error.cost_usd)
+                raise
+            _check_shapes(result, job)
+            await self._charge(study_id, inference_id, result.cost_usd)
+            return result
+        finally:
+            if reserved:
+                await self._release_engine(inference_id)
+
+    async def _reserve_engine(
+        self, study_id: UUID, inference_id: UUID, worst: Decimal, timeout_s: float
+    ) -> None:
+        """Security audit M2 (Stage 7): an engine run counts against the owner's daily compute
+        quota like any run. Checked under the owner's lock; while it runs, its worst case is
+        reserved on the InferenceStudy (so parallel claims see it) until `_release_engine`, or
+        until its timeout has passed if the worker died."""
+        async with self.sessions.begin() as session:
+            study = await session.get(Study, study_id)
+            inference = await session.get(InferenceStudy, inference_id, with_for_update=True)
+            if study is None or inference is None:
+                raise _RefusedError("the Study or its inference no longer exists")
+            refusal = await self._unaffordable(session, study, worst)
+            if refusal is None:
+                await lock_owner_quota(session, study.owner_id)
+                refusal = await owner_quota_refusal(
+                    session,
+                    study.owner_id,
+                    worst,
+                    limit=self.settings.quota_compute_usd_per_day,
+                    exclude_inference=inference_id,
+                )
+            if refusal is not None:
+                raise _RefusedError(
+                    refusal.replace("simulations", "inference engine run").replace(
+                        "the next run", "the inference engine run"
+                    )
+                )
+            until = datetime.now(UTC) + timedelta(seconds=timeout_s + ENGINE_GRACE_S)
+            inference.diagnostics = {
+                **inference.diagnostics,
+                ENGINE_RESERVATION: {"usd": str(worst), "until": until.isoformat()},
+            }
+
+    async def _release_engine(self, inference_id: UUID) -> None:
+        async with self.sessions.begin() as session:
+            inference = await session.get(InferenceStudy, inference_id, with_for_update=True)
+            if inference is not None and ENGINE_RESERVATION in inference.diagnostics:
+                inference.diagnostics = {
+                    k: v for k, v in inference.diagnostics.items() if k != ENGINE_RESERVATION
+                }
 
     async def _charge(self, study_id: UUID, inference_id: UUID, cost: Decimal) -> None:
         """Every Modal engine run is in the ledger, even when it failed."""

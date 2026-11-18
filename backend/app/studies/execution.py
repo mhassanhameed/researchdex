@@ -112,6 +112,7 @@ from app.db.models import (
     Environment,
     ExperimentPlan,
     Implementation,
+    InferenceStudy,
     MethodSpecRecord,
     MetricSeries,
     ParameterSet,
@@ -938,6 +939,30 @@ class Execution:
             if not bypass and await self._reuse(study_id, run_id, key):
                 return "skipped"
             ok, why, hard = await self._affordable(study_id, run)
+            if ok:
+                entries = await self._plan_entries(run.plan_id)
+                async with self.sessions.begin() as session:
+                    owner = await self.owned(session, study_id, token)  # the lease is ours
+                    row = await session.get(Run, run_id, with_for_update=True)
+                    if row is None or row.status != RunStatus.PLANNED.value:
+                        return "skipped"
+                    if self.runtime.bills:
+                        # Security audit M2: check again under the owner's lock, in the same
+                        # transaction as the claim, so a parallel claim cannot take the headroom.
+                        await lock_owner_quota(session, owner.owner_id)
+                        refused = await owner_quota_refusal(
+                            session,
+                            owner.owner_id,
+                            reservation(row, entries),
+                            limit=self.settings.quota_compute_usd_per_day,
+                            exclude_run=row.id,
+                        )
+                        if refused is not None:
+                            ok, why, hard = False, refused, False
+                    if ok:
+                        assert_run_transition(RunStatus.PLANNED, RunStatus.QUEUED)
+                        row.status = RunStatus.QUEUED.value
+                        row.cache_key = key
             if not ok:
                 # Stage 7: a Lab run that cannot be paid for just fails; a classified Study
                 # never goes back to waiting for an approval because of the Lab.
@@ -946,14 +971,6 @@ class Execution:
                 else:
                     await self._await_approval(study_id, token, why)
                 return "gate"
-            async with self.sessions.begin() as session:
-                await self.owned(session, study_id, token)  # the lease is still ours
-                row = await session.get(Run, run_id, with_for_update=True)
-                if row is None or row.status != RunStatus.PLANNED.value:
-                    return "skipped"
-                assert_run_transition(RunStatus.PLANNED, RunStatus.QUEUED)
-                row.status = RunStatus.QUEUED.value
-                row.cache_key = key
         if claimed and segment > 0:
             # Stage 6 review M1: every submission checks the budget, a resumed segment too.
             async with self.sessions() as session:
@@ -1167,7 +1184,14 @@ class Execution:
                 True,
             )
         if study is not None:
-            over = await self._over_daily_quota(study, estimate + Decimal(reserved or 0))
+            async with self.sessions() as session:
+                over = await owner_quota_refusal(
+                    session,
+                    study.owner_id,
+                    estimate,
+                    limit=self.settings.quota_compute_usd_per_day,
+                    exclude_run=run.id,
+                )
             if over:
                 return False, over, False
         committed = Decimal(study.spent_usd) + Decimal(reserved or 0) if study else Decimal(0)
@@ -1181,31 +1205,6 @@ class Execution:
                 False,
             )
         return True, "", False
-
-    async def _over_daily_quota(self, study: Study, upcoming: Decimal) -> str | None:
-        """Stage 7: the owner's billed compute over 24 hours, plus this run, within the quota."""
-        limit = self.settings.quota_compute_usd_per_day
-        if limit <= 0:
-            return None
-        async with self.sessions() as session:
-            role = await session.scalar(select(User.role).where(User.id == study.owner_id))
-            if role == "admin":
-                return None
-            spent = await session.scalar(
-                select(func.coalesce(func.sum(ComputeLedgerEntry.usd), 0))
-                .join(Study, Study.id == ComputeLedgerEntry.study_id)
-                .where(
-                    Study.owner_id == study.owner_id,
-                    ComputeLedgerEntry.at >= datetime.now(UTC) - timedelta(days=1),
-                )
-            )
-        if Decimal(spent or 0) + upcoming > limit:
-            return (
-                f"the next run (~${upcoming:.2f} with runs in flight) would pass your daily "
-                f"compute quota (${limit:.2f} per 24 hours; ${Decimal(spent or 0):.2f} used). "
-                "Approving again later re-checks it"
-            )
-        return None
 
     async def _stop_gate_open(self, study_id: UUID, token: UUID, run_id: UUID) -> bool:
         """Stage 7 (U-S6-17): a full run of a Study that declares a stop gate starts only after a
@@ -2373,6 +2372,91 @@ def reservation(run: Run, entries: list[dict[str, Any]]) -> Decimal:
     except AppError:
         return estimate * Decimal(str(TIMEOUT_FACTOR))
     return max(estimate, run_cost(entry.timeout_s, entry.hardware, bills=True))
+
+
+QUOTA_LOCK_CLASS: Final = 7_201_017  # pg advisory lock namespace: one owner's compute quota
+ENGINE_RESERVATION: Final = "engine_reservation"  # key in InferenceStudy.diagnostics
+
+
+async def lock_owner_quota(session: AsyncSession, owner_id: UUID) -> None:
+    """Security audit M2 (Stage 7): serialise one owner's check-then-claim of compute, so two
+    Studies (or a run and an engine run) of the same owner cannot both pass the same headroom.
+    Held until the transaction ends; the claim must be written in that same transaction."""
+    await session.execute(
+        select(func.pg_advisory_xact_lock(QUOTA_LOCK_CLASS, func.hashtext(str(owner_id))))
+    )
+
+
+async def owner_quota_refusal(
+    session: AsyncSession,
+    owner_id: UUID,
+    upcoming: Decimal,
+    *,
+    limit: Decimal,
+    exclude_run: UUID | None = None,
+    exclude_inference: UUID | None = None,
+) -> str | None:
+    """Security audit M2 (Stage 7): the daily compute quota is a ceiling per owner, not per
+    Study. Counts the owner's billed compute over 24 hours, the worst case of every run of any
+    of their Studies that is queued or running (not charged yet), and every inference engine run
+    still reserved, plus `upcoming`. Admins are exempt; 0 turns it off."""
+    if limit <= 0:
+        return None
+    role = await session.scalar(select(User.role).where(User.id == owner_id))
+    if role == "admin":
+        return None
+    now = datetime.now(UTC)
+    spent = Decimal(
+        await session.scalar(
+            select(func.coalesce(func.sum(ComputeLedgerEntry.usd), 0))
+            .join(Study, Study.id == ComputeLedgerEntry.study_id)
+            .where(Study.owner_id == owner_id, ComputeLedgerEntry.at >= now - timedelta(days=1))
+        )
+        or 0
+    )
+    in_flight = (
+        await session.scalars(
+            select(Run)
+            .join(Study, Study.id == Run.study_id)
+            .where(
+                Study.owner_id == owner_id,
+                Run.status.in_([RunStatus.QUEUED.value, RunStatus.RUNNING.value]),
+                *([Run.id != exclude_run] if exclude_run is not None else []),
+            )
+        )
+    ).all()
+    plans: dict[UUID, list[dict[str, Any]]] = {}
+    reserved = Decimal(0)
+    for other in in_flight:
+        if other.plan_id is not None and other.plan_id not in plans:
+            plan = await session.get(ExperimentPlan, other.plan_id)
+            plans[other.plan_id] = list(plan.entries) if plan else []
+        reserved += reservation(other, plans.get(other.plan_id, []) if other.plan_id else [])
+    engines = (
+        await session.scalars(
+            select(InferenceStudy)
+            .join(Study, Study.id == InferenceStudy.study_id)
+            .where(
+                Study.owner_id == owner_id,
+                InferenceStudy.diagnostics.has_key(ENGINE_RESERVATION),
+                *([InferenceStudy.id != exclude_inference] if exclude_inference else []),
+            )
+        )
+    ).all()
+    for inference in engines:
+        held = inference.diagnostics.get(ENGINE_RESERVATION) or {}
+        try:
+            if datetime.fromisoformat(str(held["until"])) > now:
+                reserved += Decimal(str(held["usd"]))
+        except (KeyError, ValueError, ArithmeticError):
+            reserved += Decimal(str(limit))  # unreadable: fail closed until it is cleared
+    if spent + reserved + upcoming > limit:
+        return (
+            f"the next run (~${upcoming:.2f}) would pass your daily compute quota "
+            f"(${limit:.2f} per 24 hours, across all your Studies; ${spent:.2f} used, "
+            f"${reserved:.2f} reserved by runs in flight). Approving again later re-checks it"
+        )
+    return None
 
 
 def _entry_of(entries: list[dict[str, Any]], key: str) -> PlanEntry:

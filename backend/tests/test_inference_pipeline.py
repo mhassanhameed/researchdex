@@ -29,6 +29,7 @@ from app.core.events import EventStore
 from app.core.llm import LlmGateway
 from app.core.llm.recordings import RecordingStore, SpendLog
 from app.db.models import (
+    ComputeLedgerEntry,
     ExperimentPlan,
     InferenceStudy,
     Parameter,
@@ -40,14 +41,26 @@ from app.db.models import (
 from app.db.models import Verdict as VerdictRow
 from app.inference import analysis
 from app.inference.engine import FakeEngine
-from app.inference.service import Inference, InferenceError, _base_entries, _unknowns
+from app.inference.service import (
+    Inference,
+    InferenceError,
+    _base_entries,
+    _RefusedError,
+    _unknowns,
+)
 from app.ops import service as ops
-from app.studies.execution import Execution, decide_plan
+from app.studies.execution import (
+    ENGINE_RESERVATION,
+    Execution,
+    decide_plan,
+    owner_quota_refusal,
+)
 from app.studies.leases import LeaseLostError
 from app.studies.pipeline import Pipeline
 from tests.test_execution_pipeline import (  # the same fixtures as the Stage 3/4 pipeline tests
     Sessions,
     _approve,
+    _billing,
     _drive,
     _get,
     _study,
@@ -627,3 +640,72 @@ async def test_paused_compute_holds_the_inference_engine(
         )
     await _drive_inference(pipeline, study_id)
     assert (await _decided(pipeline, inference.id)).status == "decided"
+
+
+async def test_an_engine_run_counts_against_the_owners_daily_compute_quota(
+    pipeline: Pipeline, settings: Settings
+) -> None:
+    """Security audit M2 (Stage 7): engine runs skipped the daily quota. Now one is checked under
+    the owner's lock, its worst case is reserved while it runs (other claims see it), released
+    afterwards, and a reservation left by a dead worker expires after its timeout."""
+    study_id, owner = await _classified_cc1(pipeline, settings, "m2" * 32)
+    inference = await _start(pipeline, study_id, owner)
+    service = pipeline.inference
+    assert service is not None
+    limit = settings.quota_compute_usd_per_day
+
+    async def refusal(upcoming: str) -> str | None:
+        async with pipeline.sessions() as session:
+            return await owner_quota_refusal(session, owner, Decimal(upcoming), limit=limit)
+
+    await service._reserve_engine(study_id, inference.id, Decimal("2.50"), 600)
+    assert await refusal("0.40") is None
+    assert "daily compute quota" in (await refusal("0.60") or "")  # 2.50 is held
+
+    await service._release_engine(inference.id)
+    assert await refusal("2.90") is None
+    async with pipeline.sessions.begin() as session:  # a dead worker's reservation, long past
+        row = await session.get(InferenceStudy, inference.id)
+        assert row is not None
+        row.diagnostics = {
+            **row.diagnostics,
+            ENGINE_RESERVATION: {"usd": "2.50", "until": "2026-01-01T00:00:00+00:00"},
+        }
+    assert await refusal("2.90") is None
+    async with pipeline.sessions.begin() as session:  # spend already near the quota
+        session.add(
+            ComputeLedgerEntry(study_id=study_id, provider="modal", usd=Decimal("2.90"), basis="t")
+        )
+    with pytest.raises(_RefusedError, match="daily compute quota"):
+        await service._reserve_engine(study_id, inference.id, Decimal("0.20"), 600)
+
+
+async def test_a_billed_engine_run_holds_its_reservation_only_while_it_runs(
+    pipeline: Pipeline, settings: Settings, engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security audit M2 (Stage 7): `_run_engine` itself reserves before the engine starts and
+    releases afterwards, even when the engine fails."""
+    from app.inference.engine import EngineError
+
+    study_id, owner = await _classified_cc1(pipeline, settings, "m3" * 32)
+    inference = await _start(pipeline, study_id, owner)
+    service = pipeline.inference
+    assert service is not None and pipeline.execution is not None
+    _billing(pipeline, FakeBackend())
+    seen: list[object] = []
+
+    async def failing(job: dict[str, Any]) -> Any:
+        async with pipeline.sessions() as session:
+            row = await session.get(InferenceStudy, inference.id)
+            assert row is not None
+            seen.append(row.diagnostics.get(ENGINE_RESERVATION))
+        raise EngineError("the engine crashed")
+
+    monkeypatch.setattr(engine, "run", failing)
+    with pytest.raises(EngineError):
+        await service._run_engine(study_id, inference.id, {"theta": [[0.0]] * 20})
+    assert len(seen) == 1 and isinstance(seen[0], dict) and Decimal(str(seen[0]["usd"])) > 0
+    async with pipeline.sessions() as session:
+        row = await session.get(InferenceStudy, inference.id)
+        assert row is not None
+    assert ENGINE_RESERVATION not in row.diagnostics

@@ -252,7 +252,8 @@ async def _out(session: AsyncSession, row: InferenceStudy) -> InferenceStudyOut:
         for label, changes in row.validation.items()
         if label != "median"
     ]
-    diagnostics = {k: v for k, v in row.diagnostics.items() if k != "return_to"}
+    internal = {"return_to", "engine_reservation"}  # bookkeeping, not a diagnostic
+    diagnostics = {k: v for k, v in row.diagnostics.items() if k not in internal}
     return InferenceStudyOut(
         id=row.id,
         revision_number=revision.number if revision else 0,
