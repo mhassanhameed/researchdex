@@ -171,6 +171,29 @@ class ModalSpendLog:
             }
         )
 
+    def ensure_started(
+        self, *, name: str, purpose: str, hardware: Hardware, timeout_s: int
+    ) -> None:
+        """Write the start line again if it was lost (Stage 7: one vanished while a pre-commit
+        hook stashed the tracked log), so the sandbox still counts towards the cap and gets an
+        end line. The restored line is dated now: it is marked, and may under-count the wait."""
+        if self._find("start", name=name) is not None:
+            return
+        log.warning("modal_spend_start_restored", name=name)
+        self._write(
+            {
+                "kind": "start",
+                "at": time.time(),
+                "stage": self.stage,
+                "name": name,
+                "purpose": purpose,
+                "hardware": hardware.model_dump(mode="json"),
+                "timeout_s": timeout_s,
+                "worst_usd": str(modal_cost(timeout_s, hardware.cpu, hardware.gpu)),
+                "restored": True,
+            }
+        )
+
     def attach(self, *, name: str, ref: str, at: float | None = None) -> None:
         """`at`: when Modal handed the sandbox back (default: now)."""
         if self._find("attach", name=name) is None:
@@ -450,6 +473,9 @@ class ModalBackend:
         sandbox, handed_back = pending.task.result()  # a failed create raises here, as before
         steps = pending.steps
         ref = str(sandbox.object_id)
+        self.spend.ensure_started(
+            name=name, purpose="run", hardware=spec.hardware, timeout_s=spec.timeout_s
+        )
         self.spend.attach(name=name, ref=ref, at=handed_back)
         hardware = {
             "backend": "modal",

@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import tempfile
 import time
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -580,3 +581,44 @@ async def test_a_create_past_its_deadline_is_given_up_but_still_stopped_and_bill
         await asyncio.sleep(0.01)
     assert terminated == ["sb-late"]
     assert [e["kind"] for e in backend.spend.entries()] == ["start", "attach", "end"]
+
+
+def test_a_lost_start_line_is_restored_so_the_cap_still_counts_the_sandbox(
+    tmp_path: Path,
+) -> None:
+    """Stage 7: CC4 attempt 2's seed 2 lost its start line (likely a pre-commit stash of the
+    tracked log), so its end wrote nothing and the stage cap never counted it."""
+    log = ModalSpendLog(tmp_path / "m.jsonl", stage="s")
+    hardware = Hardware(cpu=4, memory_mb=16384, gpu="L4")
+    log.attach(name="rdx-run-x", ref="sb-x")  # the start line is gone
+    assert log.end("sb-x") == 0 and log.stage_total() == 0  # the gap: invisible to the cap
+    log.ensure_started(name="rdx-run-x", purpose="run", hardware=hardware, timeout_s=1917)
+    log.ensure_started(name="rdx-run-x", purpose="run", hardware=hardware, timeout_s=1917)
+    starts = [e for e in log.entries() if e["kind"] == "start"]
+    assert len(starts) == 1 and starts[0]["restored"] is True  # marked, written once
+    assert log.stage_total() == Decimal(starts[0]["worst_usd"]) > 0  # counted while open
+    assert log.end("sb-x") > 0  # and it gets its end line
+    assert [e["kind"] for e in log.entries()].count("end") == 1
+
+
+async def test_submit_restores_a_missing_start_line_before_attaching(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = Settings(
+        app_env=Environment.TEST, compute_backend=ComputeBackendName.MODAL, _env_file=None
+    )
+    backend = ModalBackend(settings, ModalSpendLog(tmp_path / "m.jsonl", stage="s"))
+    done: asyncio.Future[tuple[Any, float]] = asyncio.get_running_loop().create_future()
+    done.set_result((SimpleNamespace(object_id="sb-7"), time.time()))
+
+    def begin(name: str, spec: Any) -> Any:  # the start line was written, then lost
+        return modal_backend._Creating(task=done, steps=[], directory=tmp_path / "gone")
+
+    monkeypatch.setattr(backend, "_begin_create", begin)
+    spec = SimpleNamespace(
+        key="k7", hardware=Hardware(cpu=4, memory_mb=16384, gpu="L4"), timeout_s=1917
+    )
+    await backend.submit(spec)  # type: ignore[arg-type]
+    kinds = [(e["kind"], e.get("restored")) for e in backend.spend.entries()]
+    assert kinds[:2] == [("start", True), ("attach", None)]
+    assert backend.spend.stage_total() > 0
