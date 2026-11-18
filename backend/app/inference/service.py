@@ -78,7 +78,7 @@ from app.inference.roles import (
     validation_ids,
 )
 from app.studies.comparison import _load, fitted_in_lineage, paper_seed_count
-from app.studies.execution import CAP_REFUSED, Execution, event, transition
+from app.studies.execution import CAP_REFUSED, Execution, event, replan, transition
 from app.studies.leases import LeaseLostError
 from app.studies.states import StudyStatus
 
@@ -734,7 +734,12 @@ class Inference:
             assert revision is not None and revision.implementation_id is not None  # noqa: S101
             implementation = await session.get(Implementation, revision.implementation_id)
             assert implementation is not None  # noqa: S101
-            base = await _base_entries(session, inference.revision_id)
+            base = await _base_entries(
+                session,
+                inference.revision_id,
+                unknowns=all_unknowns,
+                settings=self.settings,
+            )
             parameters = list(
                 (
                     await session.scalars(
@@ -1013,7 +1018,12 @@ class Inference:
             assert inference is not None  # noqa: S101
             loaded = await _load(session, study_id, inference.revision_id)
             calibration = {str(t) for t in inference.calibration_target_ids}
-            base = await _base_entries(session, inference.revision_id)
+            base = await _base_entries(
+                session,
+                inference.revision_id,
+                unknowns=_unknowns(inference),
+                settings=self.settings,
+            )
         targets = [t for t in loaded[0] if t.id in calibration]  # validation never gets here
         experiments = [ExperimentData(b.experiment, b.params, frozenset(), ()) for b in base]
         frozen = inference.screen.get("channels")
@@ -1595,8 +1605,20 @@ def _ci(stats: dict[str, Any] | None) -> tuple[float, float] | None:
     return None
 
 
-async def _base_entries(session: AsyncSession, revision_id: UUID) -> list[BaseEntry]:
-    """One entry per experiment: the revision's L3 reproduce entries, else its simulate ones."""
+async def _base_entries(
+    session: AsyncSession,
+    revision_id: UUID,
+    *,
+    unknowns: list[Unknown] | None = None,
+    settings: Settings | None = None,
+) -> list[BaseEntry]:
+    """One entry per experiment: the revision's L3 reproduce entries, else its simulate ones.
+
+    Stage 7 (E5, Hassan's decision of 18 Nov): when the revision runs nothing because its plan
+    needs values that are exactly this inference's unknowns (CC2-like: the paper never states
+    the rates), the experiments are planned again with the unknowns supplied. Each simulation
+    then overwrites them with its own draw. Only experiments blocked by nothing but the
+    unknowns qualify; the revision's own plan, runs and class are untouched."""
     plan = await session.scalar(
         select(ExperimentPlan)
         .where(
@@ -1617,6 +1639,8 @@ async def _base_entries(session: AsyncSession, revision_id: UUID) -> list[BaseEn
                 chosen[e.experiment] = e
         if chosen:
             break
+    if not chosen and unknowns and settings is not None:
+        chosen = await _entries_needing_unknowns(session, revision_id, unknowns, settings)
     if not chosen:
         raise InferenceError("the revision has no experiment to simulate")
     # Seconds per simulation before any is measured: this revision's own measured run time
@@ -1648,6 +1672,42 @@ async def _base_entries(session: AsyncSession, revision_id: UUID) -> list[BaseEn
         )
         for e in chosen.values()
     ]
+
+
+async def _entries_needing_unknowns(
+    session: AsyncSession, revision_id: UUID, unknowns: list[Unknown], settings: Settings
+) -> dict[str, PlanEntry]:
+    """The revision's experiments re-planned with every unknown given a placeholder value.
+
+    The planner plans an experiment with a supplied value only when everything that blocked it
+    is supplied (its `simulate_probe` rule), so an experiment that also lacks a value nobody
+    infers stays not run. The placeholder (the prior's centre) is never run: every simulation
+    replaces it with its own draw, and the placeholder's config-diff lines are dropped."""
+    revision = await session.get(Revision, revision_id)
+    if revision is None or revision.implementation_id is None:
+        return {}
+    implementation = await session.get(Implementation, revision.implementation_id)
+    if implementation is None:
+        return {}
+    placeholder: dict[str, Any] = {}
+    for u in unknowns:
+        values = analysis.run_values([u.prior], np.asarray([_default_theta(u)]))
+        placeholder[u.name] = values[0]
+    planning = {**implementation.experiments, "simulate_probe": placeholder}
+    plan = replan(planning, {}, settings)
+    names = set(placeholder)
+    chosen: dict[str, PlanEntry] = {}
+    for e in plan.entries.entries:
+        if e.purpose is RunPurpose.SIMULATE and e.experiment not in chosen:
+            kept = [d for d in e.config_diff if d.run_label != "SIMULATE_PROBE"]
+            chosen[e.experiment] = e.model_copy(update={"config_diff": kept})
+    log.info(
+        "inference_planned_unknowns",
+        revision_id=str(revision_id),
+        unknowns=sorted(names),
+        experiments=sorted(chosen),
+    )
+    return chosen
 
 
 def _entry(

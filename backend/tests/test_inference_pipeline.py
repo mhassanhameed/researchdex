@@ -40,8 +40,8 @@ from app.db.models import (
 from app.db.models import Verdict as VerdictRow
 from app.inference import analysis
 from app.inference.engine import FakeEngine
-from app.inference.service import Inference
-from app.studies.execution import Execution
+from app.inference.service import Inference, InferenceError, _base_entries, _unknowns
+from app.studies.execution import Execution, decide_plan
 from app.studies.leases import LeaseLostError
 from app.studies.pipeline import Pipeline
 from tests.test_execution_pipeline import (  # the same fixtures as the Stage 3/4 pipeline tests
@@ -529,3 +529,68 @@ async def test_missing_validation_runs_are_never_counted_as_improvement(
     row = await _decided(pipeline, inference.id)
     assert final.status == "CLASSIFIED"
     assert row.decision == "not_possible" and "seed 3: FAILED" in (row.decision_reason or "")
+
+
+async def test_a_blocked_study_whose_plan_needs_the_unknowns_is_still_inferred(
+    pipeline: Pipeline, settings: Settings
+) -> None:
+    """Stage 7 E5 (Hassan, 18 Nov): CC2 without a probe needs both unstated rates, so Revision 1
+    runs nothing and ends BLOCKED. Inference used to stop with "the revision has no experiment
+    to simulate"; now it plans the experiment with the unknowns as its own inputs. The revision
+    itself still runs nothing."""
+    study_id, owner = await _study(pipeline, "cc2_sir", sha="e5" * 32)
+    await pipeline.advance(study_id)
+    assert (await _get(pipeline, study_id)).status == "AWAITING_APPROVAL"
+    async with pipeline.sessions() as session:
+        await decide_plan(
+            session, pipeline.events, settings, owner_id=owner, study_id=study_id, approve=False
+        )
+    assert (await _get(pipeline, study_id)).status == "BLOCKED"
+    inference = await _start(pipeline, study_id, owner)
+    assert {p["path"] for p in inference.parameters} == {
+        "model.transmission_rate",
+        "model.recovery_rate",
+    }
+    await _drive_inference(pipeline, study_id)
+    row = await _decided(pipeline, inference.id)
+    assert row.decision != "engine_failed", row.decision_reason
+    assert row.status == "decided"
+    async with pipeline.sessions() as session:
+        runs = (
+            await session.scalars(select(Run).where(Run.inference_study_id == inference.id))
+        ).all()
+        own = (
+            await session.scalars(
+                select(Run).where(Run.study_id == study_id, Run.inference_study_id.is_(None))
+            )
+        ).all()
+    assert runs and own == []  # the revision itself never ran
+    items = [item["params"] for r in runs for item in r.config.get("batch", [])]
+    drawn = {(p["transmission_rate"], p["recovery_rate"]) for p in items}
+    assert len(drawn) > 10  # every simulation item runs its own draw, never the placeholder
+    assert not any(d.get("run_label") == "SIMULATE_PROBE" for r in runs for d in r.config_diff)
+
+
+async def test_an_experiment_also_missing_a_value_nobody_infers_is_never_simulated(
+    pipeline: Pipeline, settings: Settings
+) -> None:
+    """The re-plan supplies only the unknowns: CC2 needs both rates, so with one of them left
+    out the experiment stays not run and inference still refuses (never a guessed value)."""
+    study_id, owner = await _study(pipeline, "cc2_sir", sha="e6" * 32)
+    await pipeline.advance(study_id)
+    async with pipeline.sessions() as session:
+        await decide_plan(
+            session, pipeline.events, settings, owner_id=owner, study_id=study_id, approve=False
+        )
+    inference = await _start(pipeline, study_id, owner)
+    unknowns = [u for u in _unknowns(inference) if u.name == "transmission_rate"]
+    assert len(unknowns) == 1
+    async with pipeline.sessions() as session:
+        with pytest.raises(InferenceError, match="no experiment to simulate"):
+            await _base_entries(
+                session, inference.revision_id, unknowns=unknowns, settings=settings
+            )
+        both = await _base_entries(
+            session, inference.revision_id, unknowns=_unknowns(inference), settings=settings
+        )
+    assert [b.experiment for b in both] == ["sir_single"]
