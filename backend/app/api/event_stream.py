@@ -54,7 +54,7 @@ async def serve_event_stream(
     # Browsers do NOT apply CORS to WebSockets, so check the Origin ourselves: only our
     # frontend's origins (or non-browser clients, which send no Origin) may connect.
     origin = websocket.headers.get("origin")
-    if origin is not None and origin not in settings.cors_origins:
+    if origin is not None and not _origin_allowed(origin, websocket, settings):
         logger.warning("ws_origin_rejected", origin=origin, run_id=str(stream_id))
         await _refuse(websocket)
         return
@@ -97,3 +97,19 @@ async def _refuse(websocket: WebSocket) -> None:
 async def _close_quietly(websocket: WebSocket, code: int, reason: str) -> None:
     with suppress(RuntimeError):  # already closed by the client
         await websocket.close(code=code, reason=reason)
+
+
+def _origin_allowed(origin: str, websocket: WebSocket, settings: Settings) -> bool:
+    """A listed origin, or the page's own origin (Stage 7, security audit L1).
+
+    In production Caddy serves the app and the API on one origin and `CORS_ORIGINS` is empty,
+    so the browser's same-origin WebSocket must be accepted by its Host. A page on another site
+    cannot make a browser send our Host with its own Origin equal to it. Plain http only on a
+    developer machine."""
+    if origin in settings.cors_origins:
+        return True
+    host = websocket.headers.get("host")
+    if not host:
+        return False
+    schemes = ("https",) if not settings.dev_endpoints_enabled else ("https", "http")
+    return any(origin == f"{scheme}://{host}" for scheme in schemes)
