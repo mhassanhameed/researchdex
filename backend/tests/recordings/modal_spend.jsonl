@@ -1758,3 +1758,10 @@
 {"at": 1794924480.8867846, "basis": "estimated_from_rates (2026-11 (blueprint \u00a710.2))", "kind": "end", "name": "rdx-run-smoke-a97420fe37e3", "purpose": "run", "ref": "sb-01M7MXBVAQMB6Z3MPS4CXZQ51G", "stage": "stage-7", "usd": "0.001357", "wall_s": 17.44}
 {"at": 1794924484.630032, "hardware": {"cpu": 4.0, "gpu": "T4", "memory_mb": 16384}, "kind": "start", "name": "rdx-run-d42fd5b2-23fc-40d6-9f00-8aefbe31a125", "purpose": "run", "stage": "stage-7", "timeout_s": 600, "worst_usd": "0.191667"}
 {"at": 1794924630.669558, "kind": "attach", "name": "rdx-run-d42fd5b2-23fc-40d6-9f00-8aefbe31a125", "ref": "sb-b1hgEbk8MCZtCFzNHYD4bu", "stage": "stage-7"}
+{"at": 1794966042.6534412, "hardware": {"cpu": 4.0, "gpu": "L4", "memory_mb": 16384}, "kind": "start", "name": "rdx-run-9c0b8777-0f8d-4b54-b05b-1351933b31a7", "purpose": "run", "stage": "stage-7", "timeout_s": 1917, "worst_usd": "0.724200"}
+{"at": 1794966103.037021, "hardware": {"cpu": 4.0, "gpu": "L4", "memory_mb": 16384}, "kind": "start", "name": "rdx-run-6d163fb7-9d0f-44d3-acfb-350dc4b6ce58", "purpose": "run", "stage": "stage-7", "timeout_s": 1917, "worst_usd": "0.724200"}
+{"at": 1794966175.2312646, "kind": "attach", "name": "rdx-run-5660c0b8-483e-491e-a4b8-2c70c161cb80", "ref": "sb-IPLpKFhFiPkzKIlpt47oHR", "stage": "stage-7"}
+{"at": 1794966572.0198667, "kind": "attach", "name": "rdx-run-6d163fb7-9d0f-44d3-acfb-350dc4b6ce58", "ref": "sb-LRK6XPsyFcU9f5ZcGNHmBo", "stage": "stage-7"}
+{"at": 1794967359.7592666, "kind": "attach", "name": "rdx-run-9c0b8777-0f8d-4b54-b05b-1351933b31a7", "ref": "sb-FWVq2xQAs4jpYuqf3jBa1S", "stage": "stage-7"}
+{"at": 1794967512.2596304, "basis": "estimated_from_rates (2026-11 (blueprint \u00a710.2))", "kind": "end", "name": "rdx-run-9c0b8777-0f8d-4b54-b05b-1351933b31a7", "purpose": "run", "ref": "sb-FWVq2xQAs4jpYuqf3jBa1S", "stage": "stage-7", "usd": "0.555185", "wall_s": 1469.61}
+{"at": 1794967640.6841502, "basis": "estimated_from_rates (2026-11 (blueprint \u00a710.2))", "kind": "end", "name": "rdx-run-6d163fb7-9d0f-44d3-acfb-350dc4b6ce58", "purpose": "run", "ref": "sb-LRK6XPsyFcU9f5ZcGNHmBo", "stage": "stage-7", "usd": "0.580889", "wall_s": 1537.65}
