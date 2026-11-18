@@ -42,7 +42,9 @@ INFERENCE_BUDGET: Final = Decimal("2.50")
 MAX_APPROVALS: Final = 5  # revision plans an inference DoD run may approve without a person
 
 
-async def infer(settings: Settings, case: str, study_id: UUID) -> dict[str, Any]:
+async def infer(
+    settings: Settings, case: str, study_id: UUID, *, results_dir: str | None = None
+) -> dict[str, Any]:
     engine = create_engine(settings)
     redis = create_redis(settings)
     sessions = create_session_factory(engine)
@@ -116,13 +118,20 @@ async def infer(settings: Settings, case: str, study_id: UUID) -> dict[str, Any]
                 break
             await pipeline.advance(study_id)
             await asyncio.sleep(1)
-        return await summary(sessions, case, study_id, inference_id)
+        return await summary(sessions, case, study_id, inference_id, results_dir=results_dir)
     finally:
         await redis.aclose()
         await engine.dispose()
 
 
-async def summary(sessions: Any, case: str, study_id: UUID, inference_id: UUID) -> dict[str, Any]:
+async def summary(
+    sessions: Any,
+    case: str,
+    study_id: UUID,
+    inference_id: UUID,
+    *,
+    results_dir: str | None = None,
+) -> dict[str, Any]:
     async with sessions() as session:
         inf = await session.get(InferenceStudy, inference_id)
         study = await session.get(Study, study_id)
@@ -193,15 +202,16 @@ async def summary(sessions: Any, case: str, study_id: UUID, inference_id: UUID) 
         say(f"  revision {r['number']} ({r['reason']}): {r['classification']}")
     # Stage 6 re-runs (EVALUATION_PLAN v1.7, D5) go to stage6/; Stage 7's E5 (v1.10 item 7) to
     # stage7/e5/; Stage 5's results stay as reported.
-    folder = RESULTS_ROOT / {"stage-6": "stage6", "stage-7": "stage7/e5"}.get(
-        get_settings().compute_stage, "stage5"
+    folder = RESULTS_ROOT / (
+        results_dir
+        or {"stage-6": "stage6", "stage-7": "stage7/e5"}.get(get_settings().compute_stage, "stage5")
     )
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{case}.json").write_text(json.dumps(out, indent=1, default=str) + "\n")
     return out
 
 
-async def run(case: str, study: str | None) -> None:
+async def run(case: str, study: str | None, results_dir: str | None = None) -> None:
     settings = get_settings()
     if settings.resolved_compute_backend not in {
         ComputeBackendName.MODAL,
@@ -216,7 +226,7 @@ async def run(case: str, study: str | None) -> None:
         study_id = UUID(study) if study else await study_case(settings, case, repeat=False)
         if study_id is None:
             raise SystemExit("the Study did not start")
-        await infer(settings, case, study_id)
+        await infer(settings, case, study_id, results_dir=results_dir)
     finally:
         after = spend.stage_total(include_open=False)
         say(f"this case: ${after - before:.4f} on Modal")
@@ -228,8 +238,17 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("case")
     parser.add_argument("--study", help="reuse a classified or blocked Study")
+    parser.add_argument(
+        "--results-dir",
+        help="folder under eval/results for the summary (a post-hoc re-run never overwrites "
+        "the result of record), e.g. stage7/e5_posthoc_v1_12",
+    )
     arguments = parser.parse_args()
-    asyncio.run(run(arguments.case, arguments.study))
+    if arguments.results_dir and (
+        arguments.results_dir.startswith("/") or ".." in arguments.results_dir.split("/")
+    ):
+        raise SystemExit("--results-dir must be a folder under eval/results")
+    asyncio.run(run(arguments.case, arguments.study, arguments.results_dir))
 
 
 if __name__ == "__main__":
