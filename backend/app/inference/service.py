@@ -21,7 +21,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
 from typing import Any, Final
 from uuid import UUID
 
@@ -32,9 +32,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.compare.mapping import ExperimentData, RunData, Series, TargetData
 from app.compare.policy import load_policy
 from app.compare.verdicts import Context, judge
-from app.compute.planner import CPU_CORE_HOUR_USD
+from app.compute.planner import CPU_CORE_HOUR_USD, run_cost
 from app.contracts.events import AgentName, Event, EventIn, EventType
 from app.contracts.execution import (
+    ComputeBackendName,
     ConfigDiff,
     Fidelity,
     Hardware,
@@ -101,6 +102,7 @@ ROUND0: Final = 200
 ROUND1: Final = 150
 HELDOUT: Final = 100
 PREDICTIVE: Final = 20
+SIMULATIONS: Final = ROUND0 + ROUND1 + HELDOUT + PREDICTIVE  # the most points one inference runs
 POSTERIOR_SAMPLES: Final = 4000
 KEPT_SAMPLES: Final = 1000
 SBC_SAMPLES: Final = 100
@@ -150,6 +152,9 @@ class BaseEntry:
     est_seconds: float
     fidelity: Fidelity
     config_diff: list[ConfigDiff]
+    # Security audit M3: planned by inference with the unknowns supplied, so it is in no plan
+    # the user approved; it never needs a GPU (refused) and its cost is approved at start.
+    replanned: bool = False
 
 
 def _prior_of(data: dict[str, Any]) -> Prior:
@@ -220,6 +225,7 @@ class Inference:
             self.execution.events,
             study,
             user_id=user_id,
+            settings=self.settings,
             roles=roles,
             budget_usd=budget_usd,
         )
@@ -1528,10 +1534,16 @@ async def start_inference(
     study: Study,
     *,
     user_id: UUID | None,
+    settings: Settings,
     roles: dict[str, str] | None = None,
     budget_usd: Decimal | None = None,
 ) -> tuple[InferenceStudy, list[Event]]:
-    """Freeze the unknowns and the roles, then INFERRING (or a recorded "not possible")."""
+    """Freeze the unknowns and the roles, then INFERRING (or a recorded "not possible").
+
+    Security audit M3: when inference must plan the experiments itself (the revision runs
+    nothing without the unknowns), nothing the user approved covers them, so on billed compute
+    the start is refused unless `budget_usd` approves at least the preview's worst case; a
+    re-plan that needs a GPU is always refused."""
     # Two taps, one inference: lock the row and re-read it (it may be cached in this session).
     locked = await session.get(Study, study.id, with_for_update=True, populate_existing=True)
     if locked is not None:
@@ -1570,6 +1582,18 @@ async def start_inference(
         _decide(inference, InferenceDecision.NOT_POSSIBLE, proposal.why_not)
         stored = [await events.append_in_session(session, _decided_event(study, inference, None))]
         return inference, stored
+    estimate = await estimate_inference(
+        session, settings, proposal.revision.id, proposal.unknowns, SIMULATIONS
+    )
+    if (
+        estimate.replanned
+        and estimate.usd > 0
+        and (budget_usd is None or budget_usd < estimate.usd)
+    ):
+        raise InferenceError(
+            f"this inference plans experiments that are in no approved plan; approve at least "
+            f"${estimate.usd:.2f} (the preview's estimate) to start it"
+        )
     if budget_usd is not None:  # the user approved this much more spending for the inference
         study.budget_usd = max(
             Decimal(study.budget_usd), Decimal(study.spent_usd) + Decimal(budget_usd)
@@ -1706,8 +1730,10 @@ async def _base_entries(
                 chosen[e.experiment] = e
         if chosen:
             break
+    replanned = False
     if not chosen and unknowns and settings is not None:
         chosen = await _entries_needing_unknowns(session, revision_id, unknowns, settings)
+        replanned = bool(chosen)
     if not chosen:
         raise InferenceError("the revision has no experiment to simulate")
     # Seconds per simulation before any is measured: this revision's own measured run time
@@ -1736,6 +1762,7 @@ async def _base_entries(
             measured.get(e.experiment, e.est_seconds_per_run),
             Fidelity.L3,
             list(e.config_diff),
+            replanned,
         )
         for e in chosen.values()
     ]
@@ -1766,6 +1793,11 @@ async def _entries_needing_unknowns(
     chosen: dict[str, PlanEntry] = {}
     for e in plan.entries.entries:
         if e.purpose is RunPurpose.SIMULATE and e.experiment not in chosen:
+            if e.hardware.gpu:  # security audit M3: no approved plan ever priced this GPU
+                raise InferenceError(
+                    f"experiment {e.experiment!r} would need a GPU ({e.hardware.gpu}) to be "
+                    "simulated, and no approved plan covers it; inference refuses to plan it"
+                )
             kept = [d for d in e.config_diff if d.run_label != "SIMULATE_PROBE"]
             chosen[e.experiment] = e.model_copy(update={"config_diff": kept})
     log.info(
@@ -1777,6 +1809,64 @@ async def _entries_needing_unknowns(
     return chosen
 
 
+@dataclass(frozen=True)
+class InferenceEstimate:
+    usd: Decimal  # rounded up to the cent; see `basis` for what it rests on
+    basis: str
+    replanned: bool  # experiments planned by inference, in no plan the user approved
+
+
+async def estimate_inference(
+    session: AsyncSession,
+    settings: Settings,
+    revision_id: UUID,
+    unknowns: list[Unknown],
+    points: int,
+) -> InferenceEstimate:
+    """The worst-case compute an inference of `unknowns` costs, each experiment priced at its
+    own hardware (security audit M3: GPUs included). Raises InferenceError when there is no
+    experiment to simulate, or a re-plan would need a GPU."""
+    base = await _base_entries(session, revision_id, unknowns=unknowns, settings=settings)
+    replanned = any(b.replanned for b in base)
+    if settings.resolved_compute_backend is not ComputeBackendName.MODAL:
+        return InferenceEstimate(Decimal(0), "local or fake compute: no charge", replanned)
+    revision = await session.get(Revision, revision_id)
+    parameters = (
+        list(
+            (
+                await session.scalars(
+                    select(Parameter).where(Parameter.set_id == revision.parameter_set_id)
+                )
+            ).all()
+        )
+        if revision is not None and revision.parameter_set_id
+        else []
+    )
+    n_p = paper_seed_count(parameters) or DEFAULT_PAPER_SEEDS
+    per_experiment = points * n_p + 3 * 5  # simulations + the validation runs (3 points x 5)
+    usd = sum(
+        (run_cost(per_experiment * b.est_seconds, b.hardware, bills=True) for b in base),
+        Decimal(0),
+    ).quantize(Decimal("0.01"), rounding=ROUND_UP)
+    hardware = ", ".join(sorted({_describe(b.hardware) for b in base}))
+    seconds = ", ".join(f"{b.experiment} {b.est_seconds:.0f} s" for b in base)
+    basis = f"{per_experiment} simulations per experiment x ({seconds}) on {hardware}; " + (
+        "an estimate, not an upper bound: no run of these experiments was measured, so "
+        "the time is the planner's and a run may take up to 3x it before timing out. "
+        "They are planned by inference with the unknowns supplied and are in no plan you "
+        "approved, so starting requires approving this amount"
+        if replanned
+        else "upper bound: each time is the revision's measured run time (container start "
+        "included), else the planner's estimate"
+    )
+    return InferenceEstimate(usd, basis, replanned)
+
+
+def _describe(hardware: Hardware) -> str:
+    cpu = f"{hardware.cpu:g} CPU cores at ${CPU_CORE_HOUR_USD} per core-hour"
+    return f"{cpu} + {hardware.gpu} at its hourly rate" if hardware.gpu else cpu
+
+
 def _entry(
     b: BaseEntry,
     key: str,
@@ -1786,9 +1876,7 @@ def _entry(
     seconds: float,
 ) -> PlanEntry:
     timeout = int(min(max(seconds * 3 + 120, b.timeout_s), 6 * 3600))
-    cost = (
-        Decimal(str(seconds * len(seeds))) / 3600 * CPU_CORE_HOUR_USD * Decimal(str(b.hardware.cpu))
-    )
+    cost = run_cost(seconds * len(seeds), b.hardware, bills=True)  # M3: GPU priced too
     return PlanEntry(
         key=key[:120],
         experiment=b.experiment,

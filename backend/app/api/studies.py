@@ -476,9 +476,10 @@ async def start_inference(
     principal: CsrfProtectedUser,
     session: DbSession,
     events: Annotated[EventStore, Depends(get_event_store)],
+    settings: AppSettings,
 ) -> InferenceStudyOut:
     return await inference_views.start(
-        session, events, owner_id=principal.user_id, study_id=study_id, request=body
+        session, events, settings, owner_id=principal.user_id, study_id=study_id, request=body
     )
 
 

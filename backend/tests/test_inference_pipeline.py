@@ -8,6 +8,7 @@ calibration verdicts.
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -20,8 +21,10 @@ from sqlalchemy import select
 
 from app.compute.fake import FakeBackend
 from app.compute.parser_runner import ParserLimits
+from app.compute.planner import GPU_HOUR_USD
 from app.compute.runtime import FakeRuntime
 from app.contracts.events import EventType
+from app.contracts.execution import ComputeBackendName, Fidelity, Hardware, RunPurpose
 from app.contracts.inference import InferenceStatus
 from app.core.artifacts import InMemoryArtifactStore
 from app.core.config import LlmModeName, Settings
@@ -40,13 +43,17 @@ from app.db.models import (
 )
 from app.db.models import Verdict as VerdictRow
 from app.inference import analysis
+from app.inference import views as inference_views
 from app.inference.engine import FakeEngine
 from app.inference.service import (
+    BaseEntry,
     Inference,
     InferenceError,
     _base_entries,
+    _entry,
     _RefusedError,
     _unknowns,
+    start_inference,
 )
 from app.ops import service as ops
 from app.studies.execution import (
@@ -709,3 +716,109 @@ async def test_a_billed_engine_run_holds_its_reservation_only_while_it_runs(
         row = await session.get(InferenceStudy, inference.id)
         assert row is not None
     assert ENGINE_RESERVATION not in row.diagnostics
+
+
+async def _blocked_cc2(pipeline: Pipeline, settings: Settings, sha: str) -> tuple[UUID, UUID]:
+    study_id, owner = await _study(pipeline, "cc2_sir", sha=sha)
+    await pipeline.advance(study_id)
+    async with pipeline.sessions() as session:
+        await decide_plan(
+            session, pipeline.events, settings, owner_id=owner, study_id=study_id, approve=False
+        )
+    assert (await _get(pipeline, study_id)).status == "BLOCKED"
+    return study_id, owner
+
+
+def _modal(settings: Settings) -> Settings:
+    return settings.model_copy(update={"compute_backend": ComputeBackendName.MODAL})
+
+
+async def test_a_replanned_inference_is_previewed_priced_and_needs_its_cost_approved(
+    pipeline: Pipeline, settings: Settings
+) -> None:
+    """Security audit M3 (Stage 7): an inference that plans its own experiments (CC2 blocked on
+    the unstated rates) ran outside any approved plan, and its preview raised. Now the preview
+    prices it, says it is in no approved plan, and on billed compute the start is refused unless
+    the user approves at least that amount."""
+    study_id, owner = await _blocked_cc2(pipeline, settings, "m4" * 32)
+    modal = _modal(settings)
+    async with pipeline.sessions() as session:
+        shown = await inference_views.preview(session, modal, owner_id=owner, study_id=study_id)
+    assert shown.can_start, shown.reason
+    assert shown.estimate_usd > 0 and shown.simulations > 0
+    assert "no plan you approved" in shown.estimate_basis
+
+    async def start(approve: Decimal | None) -> InferenceStudy:
+        async with pipeline.sessions.begin() as session:
+            study = await session.get(Study, study_id)
+            assert study is not None
+            inference, _ = await start_inference(
+                session, pipeline.events, study, user_id=owner, settings=modal, budget_usd=approve
+            )
+            return inference
+
+    with pytest.raises(InferenceError, match="in no approved plan"):
+        await start(None)
+    with pytest.raises(InferenceError, match="in no approved plan"):
+        await start(shown.estimate_usd - Decimal("0.01"))
+    assert (await _get(pipeline, study_id)).status == "BLOCKED"  # nothing started
+    inference = await start(shown.estimate_usd)
+    assert inference.status != "decided"
+    study = await _get(pipeline, study_id)
+    assert study.status == "INFERRING"
+    assert Decimal(study.budget_usd) >= Decimal(study.spent_usd) + shown.estimate_usd
+
+
+async def test_an_approved_plans_inference_needs_no_extra_approval(
+    pipeline: Pipeline, settings: Settings
+) -> None:
+    """M3 asks for approval only for re-planned experiments: CC1's own approved plan still
+    starts on billed compute without an amount, as before."""
+    study_id, owner = await _classified_cc1(pipeline, settings, "m5" * 32)
+    async with pipeline.sessions.begin() as session:
+        study = await session.get(Study, study_id)
+        assert study is not None
+        await start_inference(
+            session, pipeline.events, study, user_id=owner, settings=_modal(settings)
+        )
+    assert (await _get(pipeline, study_id)).status == "INFERRING"
+
+
+async def test_a_replan_that_needs_a_gpu_is_refused_and_the_preview_says_why(
+    pipeline: Pipeline, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M3: no approved plan priced a GPU for these experiments, so inference never plans one."""
+    from app.inference import service as inference_service
+
+    study_id, owner = await _blocked_cc2(pipeline, settings, "m6" * 32)
+    from app.studies.execution import replan as real
+
+    def on_gpu(*args: Any, **kwargs: Any) -> Any:
+        plan = real(*args, **kwargs)
+        gpu = [
+            e.model_copy(update={"hardware": e.hardware.model_copy(update={"gpu": "L4"})})
+            for e in plan.entries.entries
+        ]
+        entries = plan.entries.model_copy(update={"entries": gpu})
+        return dataclasses.replace(plan, entries=entries)
+
+    monkeypatch.setattr(inference_service, "replan", on_gpu)
+    async with pipeline.sessions() as session:
+        shown = await inference_views.preview(session, settings, owner_id=owner, study_id=study_id)
+    assert not shown.can_start and "would need a GPU" in (shown.reason or "")
+    assert shown.simulations == 0
+    with pytest.raises(InferenceError, match="would need a GPU"):
+        await _start(pipeline, study_id, owner)
+    assert (await _get(pipeline, study_id)).status == "BLOCKED"
+
+
+def test_simulation_entries_are_priced_at_their_hardware_gpu_included() -> None:
+    """M3: inference priced every simulation as CPU only, so a GPU experiment looked cheap."""
+    cpu = Hardware(cpu=2, memory_mb=4096)
+    gpu = Hardware(cpu=2, memory_mb=4096, gpu="L4")
+
+    def cost(hardware: Hardware) -> Decimal:
+        b = BaseEntry("e", {}, [0], hardware, 600, 3600.0, Fidelity.L3, [])
+        return _entry(b, "k", {}, RunPurpose.SIMULATE, [0], 3600.0).est_cost_usd
+
+    assert cost(gpu) - cost(cpu) == GPU_HOUR_USD["L4"]

@@ -6,7 +6,6 @@ inferences are listed exactly like accepted ones.
 
 from __future__ import annotations
 
-import statistics
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -15,8 +14,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.compute.planner import CPU_CORE_HOUR_USD
-from app.contracts.execution import ComputeBackendName
 from app.contracts.inference import (
     Identifiability,
     InferenceDecision,
@@ -40,17 +37,12 @@ from app.db.models import InferenceStudy, Parameter, Revision, Run, Target
 from app.db.models import Verdict as VerdictRow
 from app.inference import analysis
 from app.inference.service import (
-    DEFAULT_PAPER_SEEDS,
-    HELDOUT,
-    PREDICTIVE,
-    ROUND0,
-    ROUND1,
+    SIMULATIONS,
     InferenceError,
-    _base_entries,
+    estimate_inference,
     propose,
     start_inference,
 )
-from app.studies.comparison import paper_seed_count
 from app.studies.service import get_study
 
 
@@ -74,11 +66,21 @@ async def preview(
         UnknownOut(path=u.path, name=u.name, prior=u.prior.as_json(), ledger_value=u.default)
         for u in proposal.unknowns
     ]
-    points = ROUND0 + ROUND1 + HELDOUT + PREDICTIVE
-    estimate, basis = await _estimate(session, settings, proposal.revision.id, points)
+    estimate_usd, basis = Decimal(0), "no simulations"
+    cannot: str | None = None
+    if proposal.why_not is None:
+        try:  # M3: the same estimate the start checks, unknowns supplied, priced by hardware
+            estimate = await estimate_inference(
+                session, settings, proposal.revision.id, proposal.unknowns, SIMULATIONS
+            )
+            estimate_usd, basis = estimate.usd, estimate.basis
+        except InferenceError as error:
+            cannot = error.message
     status_ok = study.status in {"CLASSIFIED", "BLOCKED"}
-    reason = proposal.why_not or (
-        None if status_ok else "inference starts only from a classified or blocked revision"
+    reason = (
+        proposal.why_not
+        or cannot
+        or (None if status_ok else "inference starts only from a classified or blocked revision")
     )
     return InferencePreviewOut(
         can_start=reason is None,
@@ -86,53 +88,16 @@ async def preview(
         roles=roles,
         unknowns=unknowns,
         skipped=proposal.skipped,
-        simulations=points if proposal.why_not is None else 0,
-        estimate_usd=estimate,
+        simulations=SIMULATIONS if proposal.why_not is None and cannot is None else 0,
+        estimate_usd=estimate_usd,
         estimate_basis=basis,
-    )
-
-
-async def _estimate(
-    session: AsyncSession, settings: Settings, revision_id: UUID, points: int
-) -> tuple[Decimal, str]:
-    if settings.resolved_compute_backend is not ComputeBackendName.MODAL:
-        return Decimal(0), "local or fake compute: no charge"
-    base = await _base_entries(session, revision_id)
-    revision = await session.get(Revision, revision_id)
-    parameters = (
-        (
-            await session.scalars(
-                select(Parameter).where(Parameter.set_id == revision.parameter_set_id)
-            )
-        ).all()
-        if revision is not None and revision.parameter_set_id
-        else []
-    )
-    n_p = paper_seed_count(list(parameters)) or DEFAULT_PAPER_SEEDS
-    walls = [
-        w
-        for w in (
-            await session.scalars(
-                select(Run.wall_s).where(
-                    Run.revision_id == revision_id, Run.status == "DONE", Run.wall_s.is_not(None)
-                )
-            )
-        ).all()
-        if w
-    ]
-    seconds = statistics.median(walls) if walls else max(b.est_seconds for b in base)
-    cpu = max(b.hardware.cpu for b in base)
-    items = points * n_p * len(base) + 3 * 5 * len(base)
-    usd = Decimal(str(items * seconds)) / 3600 * CPU_CORE_HOUR_USD * Decimal(str(cpu))
-    return usd.quantize(Decimal("0.01")), (
-        f"upper bound: {items} simulations x {seconds:.0f} s (Revision run time, container start "
-        f"included) x {cpu:g} cores at ${CPU_CORE_HOUR_USD} per core-hour"
     )
 
 
 async def start(
     session: AsyncSession,
     events: EventStore,
+    settings: Settings,
     *,
     owner_id: UUID,
     study_id: UUID,
@@ -148,6 +113,7 @@ async def start(
             events,
             study,
             user_id=owner_id,
+            settings=settings,
             roles=roles,
             budget_usd=request.approve_additional_usd,
         )
