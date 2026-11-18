@@ -357,3 +357,21 @@ async def test_demo_mode_submits_no_run(
     for _ in range(3):
         await pipeline.advance(study_id)
     assert len(backend.submitted) == before
+
+
+async def test_paused_compute_holds_parsing_and_code_generation_too(
+    pipeline: Pipeline, settings: Settings, backend: FakeBackend
+) -> None:
+    """Security audit M1 (Stage 7): the kill switch also stops the steps that start compute
+    outside a run (sandbox parsing, the Coder's smoke runs); they resume where they stopped."""
+    study_id, owner = await _study(pipeline, "cc1_mlp", sha="k3" * 32)
+    before = (await _get(pipeline, study_id)).status
+    await _pause(pipeline, owner, True)
+    for _ in range(3):
+        await pipeline.advance(study_id)
+    held = await _get(pipeline, study_id)
+    assert held.status == before and held.failure_reason is None
+    assert backend.submitted == []
+    await _pause(pipeline, owner, False)
+    await pipeline.advance(study_id)
+    assert (await _get(pipeline, study_id)).status == "AWAITING_APPROVAL"

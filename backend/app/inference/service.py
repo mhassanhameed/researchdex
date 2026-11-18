@@ -77,6 +77,7 @@ from app.inference.roles import (
     calibration_ids,
     validation_ids,
 )
+from app.ops import service as ops
 from app.studies.comparison import _load, fitted_in_lineage, paper_seed_count
 from app.studies.execution import CAP_REFUSED, Execution, event, replan, transition
 from app.studies.leases import LeaseLostError
@@ -227,6 +228,9 @@ class Inference:
             return
         try:
             again = await self._advance(study_id, token, inference_id)
+        except _HeldError:  # paused or demo: nothing changes; tried again on a later tick
+            await self._release(study_id, token, again=True)
+            return
         except _RefusedError as refused:
             await self._end(
                 study_id, token, inference_id, InferenceDecision.NOT_POSSIBLE, refused.message
@@ -1123,6 +1127,11 @@ class Inference:
                 refusal = await self._unaffordable(session, study, worst) if study else None
             if refusal is not None:
                 raise _RefusedError(refusal.replace("simulations", "inference engine run"))
+        async with self.sessions() as session:
+            held = self.settings.demo_mode or await ops.is_compute_paused(session)
+        if held:  # security audit M1: the kill switch stops engine runs too
+            log.warning("compute_paused_engine_held", study_id=str(study_id))
+            raise _HeldError("compute is paused")
         try:
             result = await self.engine.run(job)
         except EngineError as error:
@@ -1375,6 +1384,10 @@ class Inference:
 
 class _RefusedError(InferenceError):
     pass
+
+
+class _HeldError(InferenceError):
+    """Compute is paused (kill switch) or the deployment is in demo mode: hold, change nothing."""
 
 
 # ------------------------------------------------------------------------------ starting

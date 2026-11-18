@@ -56,6 +56,7 @@ from app.inference.engine import EngineError, build_engine
 from app.inference.service import Inference
 from app.ingest.figures import digitise_page
 from app.ingest.store import store_paper_structure
+from app.ops import service as ops
 from app.spec.extractor import MAX_RETRIES, extract
 from app.spec.store import store_extraction
 from app.studies.comparison import Comparison
@@ -82,6 +83,8 @@ _COMPARISON_STEPS: Final = (StudyStatus.COMPARING, StudyStatus.DIAGNOSING)
 # Stage 5: an inference runs whatever the earlier revision's execution_complete says.
 _INFERENCE_STEPS: Final = (StudyStatus.INFERRING,)
 _EXECUTION_STEPS: Final = (StudyStatus.PLANNING, StudyStatus.GENERATING, StudyStatus.EXECUTING)
+# Steps that start compute outside a run (sandbox parsing, the Coder's smoke runs).
+_COMPUTE_STARTING: Final = (StudyStatus.INGESTING, StudyStatus.PLANNING, StudyStatus.GENERATING)
 # Not steps, but while runs are active their sandboxes must still be polled (waiting) or
 # cancelled and settled (ended): never left running unpaid or unrecorded.
 _SETTLING: Final = (
@@ -299,6 +302,14 @@ class Pipeline:
                         return
                     await self.inference.step(study_id, token)
                     return
+                if status in _COMPUTE_STARTING and await self._compute_held():
+                    # Security audit M1: the kill switch (and demo mode) also stops the steps
+                    # that start Modal work outside a run: parsing in a sandbox and the Coder's
+                    # smoke runs. Nothing changes; the step is tried again on a later tick.
+                    logger.warning("compute_paused_step_held", study_id=str(study_id))
+                    async with self.sessions.begin() as session:
+                        self._release(await self._owned(session, study_id, token), None)
+                    return
                 if status in _EXECUTION_STEPS:
                     await self._execution_step(study_id, token, status)
                     return
@@ -422,6 +433,15 @@ class Pipeline:
                 "parsed_paper_unavailable", study_id=str(study_id), error=type(error).__name__
             )
         await comparison.run(study_id, token, parsed)
+
+    async def _compute_held(self) -> bool:
+        """Compute is paused by an admin, or the deployment serves stored Studies only."""
+        if self.execution is None:
+            return False
+        if self.execution.settings.demo_mode:
+            return True
+        async with self.sessions() as session:
+            return await ops.is_compute_paused(session)
 
     async def _execution_step(self, study_id: UUID, token: UUID, status: StudyStatus) -> None:
         if self.execution is None:

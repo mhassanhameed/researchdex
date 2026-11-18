@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 from uuid import UUID
 
 import numpy as np
@@ -41,6 +41,7 @@ from app.db.models import Verdict as VerdictRow
 from app.inference import analysis
 from app.inference.engine import FakeEngine
 from app.inference.service import Inference, InferenceError, _base_entries, _unknowns
+from app.ops import service as ops
 from app.studies.execution import Execution, decide_plan
 from app.studies.leases import LeaseLostError
 from app.studies.pipeline import Pipeline
@@ -594,3 +595,35 @@ async def test_an_experiment_also_missing_a_value_nobody_infers_is_never_simulat
             session, inference.revision_id, unknowns=_unknowns(inference), settings=settings
         )
     assert [b.experiment for b in both] == ["sir_single"]
+
+
+async def test_paused_compute_holds_the_inference_engine(
+    pipeline: Pipeline, settings: Settings, engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security audit M1 (Stage 7): the kill switch also holds inference engine runs; the
+    inference is not ended, and continues once compute resumes."""
+    study_id, owner = await _classified_cc1(pipeline, settings, "m1" * 32)
+    inference = await _start(pipeline, study_id, owner)
+    async with pipeline.sessions.begin() as session:
+        await ops.set_compute_pause(
+            session, actor_id=owner, role="admin", paused=True, reason="test"
+        )
+    calls: list[int] = []
+    real_run = engine.run
+
+    async def counted(job: dict[str, Any]) -> Any:
+        calls.append(1)
+        return await real_run(job)
+
+    monkeypatch.setattr(engine, "run", counted)
+    for _ in range(200):
+        await pipeline.advance(study_id)
+    row = await _decided(pipeline, inference.id)
+    assert row.decision is None and row.status != "decided"
+    assert calls == []  # the engine never ran while paused
+    async with pipeline.sessions.begin() as session:
+        await ops.set_compute_pause(
+            session, actor_id=owner, role="admin", paused=False, reason="test"
+        )
+    await _drive_inference(pipeline, study_id)
+    assert (await _decided(pipeline, inference.id)).status == "decided"
