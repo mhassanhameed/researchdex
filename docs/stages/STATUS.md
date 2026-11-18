@@ -30,8 +30,9 @@
 - **Modal spend log: run `5660c0b8` (CC4 attempt 2 seed 2, DONE, ledger $0.4117) lost its start
   line, so its end line was never written and the log-based stage cap never counted it.** Likely
   cause (mechanism shown, not reproduced): pre-commit stashes unstaged changes in tracked files
-  while its hooks run, then restores them; the live log is a tracked file, and commits ran at
-  01:40:27–29 UTC, when that line was written. Guard added: `submit` re-writes a missing start
+  while its hooks run, then restores them; the live log is a tracked file; seeds 0 and 1 wrote theirs at
+  01:40:42 and 01:41:43 UTC, so seed 2's was most likely written around 01:42:4x, when commit
+  `2550a3f` ran (01:42:42 UTC). Guard added: `submit` re-writes a missing start
   line (marked `restored`) before attaching. Root fix needs you (Needs Hassan 5).
 
 ## Paused here (18 Nov, ~07:45 PKT; laptop offline ~6 h)

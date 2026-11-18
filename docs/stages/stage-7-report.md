@@ -63,8 +63,8 @@ No faithful Study reached Strong or Approximate; two faithful papers were classi
 | Case | Kind | Status / class | Why |
 |---|---|---|---|
 | `s7_mlp_01`, `s7_mlp_02` | faithful (hidden learning rate) | INCONCLUSIVE | no primary target fails; the accuracy targets are undetermined (CIs too wide, e.g. `s7_mlp_01` d = 0.95, 90% CI [−1.00, 2.90]) |
-| `s7_mlp_03`, `s7_mlp_04` | faithful | **FAILED** | 16-unit accuracy not equivalent (d = 25.09 and 12.33 pp) |
-| `s7_mlp_09`, `s7_mlp_10` | negative control (fabricated result) | PARTIAL | the fabricated accuracies are not equivalent (`s7_mlp_09`: d = −3.77 and −7.21); the ordering claim is confirmed |
+| `s7_mlp_03`, `s7_mlp_04` | faithful (hidden learning rate, truth 3e-4, run at the ASSUMED 1e-3; no inference was run on them) | **FAILED** | 16-unit accuracy not equivalent (d = 25.09 and 12.33 pp) |
+| `s7_mlp_09`, `s7_mlp_10` | negative control (fabricated result) | PARTIAL | `s7_mlp_09`: both fabricated accuracies not equivalent (d = −3.77, −7.21); `s7_mlp_10`: 8-unit not equivalent (d = −9.08), 4-unit undetermined (d = 2.47, CI [−2.66, 7.60]); the ordering claim is confirmed |
 | `s7_sir_01`, `s7_sir_02` | faithful (hidden rates) | status BLOCKED, unclassified | the plan needs the unstated rates; approval refused |
 | `s7_sir_06`, `s7_sir_07` | negative control (structural mismatch) | status BLOCKED | as above: they never ran, so they test nothing |
 
@@ -74,10 +74,11 @@ stuck-EXECUTING bug, then ended BLOCKED after `aded752`), E3/E4 used `a94554c3`.
 **Inference decisions (E5).** `s7_mlp_01` rejected (no validation target improved); `s7_mlp_02`
 misspecified (predictive 26% < 80%, SBC failed); post hoc `s7_sir_01` rejected, `s7_sir_02`
 misspecified. No inference was accepted; every Study stays at its class. **E6 (held-out
-improvement):** 0 of 4 accepted (2 rejected, 2 misspecified); under v1.10, 0 of 2 with 2
-`engine_failed`. Inferences on a BLOCKED revision start from "not measured" on every validation
-target, so any equivalent result there counts as improved: they are reported apart from the
-others. **Behaviour change since v1.10:** with the M3 fix, a start with no experiment to simulate
+improvement), of record (v1.10):** 4 inferences started, 2 reached a decision (MLP: 1 rejected,
+1 misspecified), 2 `engine_failed` (SIR); 0 accepted. **Post hoc (v1.12), SIR only, reported
+apart:** 0 of 2 accepted (1 rejected, 1 misspecified). The SIR inferences ran on BLOCKED
+revisions, which start from "not measured" on every validation target, so any equivalent result
+there counts as improved; that is why they are kept apart. **Behaviour change since v1.10:** with the M3 fix, a start with no experiment to simulate
 is refused (nothing recorded) instead of recording an `engine_failed` inference; the v1.10
 records are unchanged.
 
@@ -152,9 +153,12 @@ nothing, and the run was invisible to the log-based Modal stage cap (about $0.41
 Its ledger amount had no start line to count from, so it counts from when the run was seen
 running: likely an under-count of at most about 72 s (about $0.03). **Likely cause** (mechanism shown, not reproduced): the live log is a file git tracks, and
 pre-commit stashes unstaged changes while its hooks run and then restores them, dropping a line
-appended in between; commits ran at 01:40:27–29 UTC, when that start line was written. **Guard
-added:** `submit` re-writes a missing start line (marked `restored`) before attaching, so the
+appended in between. The surviving start lines of seeds 0 and 1 are at 01:40:42 and 01:41:43
+UTC, about 60 s apart, so seed 2's was most likely written around 01:42:4x, when commit `2550a3f`
+ran (01:42:42 UTC). **Guard
+added (for future runs; the historical gap for `5660c0b8` stays):** `submit` re-writes a missing start line (marked `restored`) before attaching, so the
 run still counts towards the cap and gets its end line (2 tests, each mutation fails one).
+A restored line is dated at handback, so that run's charge would under-count the wait for Modal.
 Moving the live log out of git is a decision for you. Conservative upper bound: **about $4.40**. Nothing was over a cap.
 
 **Run times are not all measured from the same point.** Seed 1's 1411 s includes about 469 s
@@ -172,7 +176,7 @@ with Stage 6's 1017–1525 s with that in mind.
 | Auditor | Result | Fixed | Open |
 |---|---|---|---|
 | Security (Stage 7) | PASS (no CRITICAL/HIGH), 3 MEDIUM + 9 LOW | M1, M2, M3, L1 | L2–L9; the `sandbox` suite was not run by the auditor |
-| Science (Stage 7) | **FAIL** on the report and dashboard (1 HIGH, 4 MEDIUM; code passed, no rule weakened, every interval matches) | all five in this draft and the dashboard; disclosures added | re-audit of this draft |
+| Science (Stage 7) | **FAIL** on the report and dashboard (1 HIGH, 4 MEDIUM; code passed, no rule weakened, every interval matches) | all five in this draft and the dashboard; disclosures added | Round 2 **PASS**; its MEDIUM (the lost line's timeline) and LOWs fixed in this draft |
 | Reviewer | *before the stage PR* | | |
 
 ## Known issues and limitations
@@ -180,7 +184,7 @@ with Stage 6's 1017–1525 s with that in mind.
 - **Not deployed yet**; the public URL, the phone rehearsal and the VM restore drill are open.
 - **Open security items L2–L9.** L3 matters on the VM now: cron never loads
   `/opt/researchdex/.env`, so the off-site backup does not run.
-- **E2 tables MISSED under v1.10**; the fixes are post hoc only.
+- **E2 tables MISSED and E2 curves not met (74/80) under v1.10**; the fixes are post hoc only.
 - **E4 and E5 rest on tiny n.** No criterion is *supported* except E1 recall.
 - **E5 SIR was not measured under v1.10.** The post-hoc 6/6 is not independent evidence.
 - **CC4's frozen Stage 6 report** says "added by the owner"; reports are immutable, so CC4 stays

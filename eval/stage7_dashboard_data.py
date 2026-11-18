@@ -204,14 +204,15 @@ def main() -> None:
             "metrics": [
                 {
                     "label": "Accepted inferences",
-                    "value": "0 of 2 (v1.10); 0 of 4 post-hoc",
+                    "value": "0 accepted (v1.10)",
                     "rate": None,
                     "ci95": None,
                     "criterion": "reported",
                     "met": None,
-                    "note": "v1.10: 1 rejected, 1 misspecified, 2 engine_failed (SIR). Post-hoc "
-                    "v1.12: 2 rejected, 2 misspecified. Inferences on a BLOCKED revision start "
-                    "from 'not measured' and are reported apart",
+                    "note": "v1.10 (of record): 4 started, MLP 1 rejected and 1 misspecified, SIR 2 "
+                    "engine_failed. Post-hoc v1.12, SIR only, kept apart because a BLOCKED "
+                    "revision starts from 'not measured': 0 of 2 accepted (1 rejected, 1 "
+                    "misspecified)",
                 },
             ],
             "scope": "reported, no threshold",
