@@ -2,10 +2,12 @@ name: Release images
 
 # Stage 7 (ADR 0015): build the API and web images and push them to GHCR, tagged with the commit
 # sha. Deploying is a separate, manual step on the owner's machine: `make deploy tag=<sha>`.
-# Runs on main, and by hand for any branch (Actions → Release images → Run workflow).
+# Runs on main, by hand (Actions → Release images → Run workflow; GitHub offers this only once the
+# file is on the default branch), and for any commit by pushing a tag `images-<anything>` to it.
 on:
   push:
     branches: [main]
+    tags: ["images-*"]
   workflow_dispatch:
 
 concurrency:
