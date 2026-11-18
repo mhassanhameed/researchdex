@@ -68,7 +68,7 @@
   - **L8** `make e5-infer` without `out=` can still overwrite a result of record.
   - **L9** smaller items (login lockout by e-mail, rate limits fail open, IPv6 keying, etc.).
   - Not run by the auditor: the `sandbox` suite.
-- **Also for the VM now:** the deployed tag `bebf8d7` predates the L1 fix, so set
+- **(Superseded 19 Nov by the new tag in Needs Hassan 1.)** The deployed tag `bebf8d7` predates the L1 fix, so set
   `CORS_ORIGINS=https://<RDX_HOST>` in `/opt/researchdex/.env` for live updates (or deploy a newer
   tag once one is built).
 - **Next on resume:** M2, M3, L3, L8 (then the rest), full `make check`, the science review
@@ -120,8 +120,9 @@ STATUS, push `stage/7-deploy-eval`.
 
 1. **The VM: set up by you (18 Nov: East Asia, B2as_v2, Docker 29.10, compose v5.8, 4 GB swap,
    `/opt/researchdex`); you type the secrets; I never SSH in.** Images built and green for tag
-   **`bebf8d74ddb77a4c500d2af5932687e309ba2f6e`** (Release images run 44217724694); that commit
-   carries the RDX_ACME_EMAIL compose fix. Next (you): `make deploy tag=bebf8d74ddb77a4c500d2af5932687e309ba2f6e
+   **`157a9e265738336d406bde3b941399119d4e8624`** (Release images run 44399433181, 19 Nov; api and web green). It
+   carries L1, M1, M2, M3 (+ M3-b) and the spend-log guard, so `CORS_ORIGINS` no longer needs
+   setting by hand. Next (you): `make deploy tag=157a9e265738336d406bde3b941399119d4e8624
    DEPLOY_HOST=<vm> DEPLOY_USER=<user>`, then on the VM `/opt/researchdex/backup.sh` and
    `/opt/researchdex/restore_drill.sh <dir>` (RUNBOOK, "Restore drill").
 2. **Real-paper marks (D-S7-2):** you mark `docs/stages/real-papers-checklist.md` tonight (18 Nov).
