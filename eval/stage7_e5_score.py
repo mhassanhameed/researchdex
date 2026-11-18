@@ -33,6 +33,13 @@ PATHS: Final = {
     "beta": "model.transmission_rate",
     "gamma": "model.recovery_rate",
 }
+# v1.12 addendum (scorer bug found on the post-hoc run): the ledger path differs between papers
+# (`s7_sir_02` names them `simulation.*`), so the inferred parameter is found by its name.
+NAMES: Final = {
+    "learning_rate": "learning_rate",
+    "beta": "transmission_rate",
+    "gamma": "recovery_rate",
+}
 
 
 def _log_error(value: Any, truth: float) -> float | None:
@@ -55,7 +62,8 @@ def score_case(case: str, guesses: dict[str, Any], folder: str = "e5") -> dict[s
     rows = []
     for name, truth_value in key["hidden"].items():
         truth = float(truth_value)
-        ledger_path = PATHS[name]
+        by_name = {q.get("name"): q["path"] for q in summary.get("parameters", [])}
+        ledger_path = by_name.get(NAMES[name], PATHS[name])
         p = posterior.get(ledger_path) or {}
         guess = guesses.get(f"{case}:{name}", {}).get("guess")
         row: dict[str, Any] = {

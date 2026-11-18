@@ -1,0 +1,176 @@
+{
+ "plan": "EVALUATION_PLAN v1.12 (post-hoc: SIR cases re-run after a fix chosen on the v1.10 results; not the result of record)",
+ "criterion": "90% coverage within [0.8, 0.97]; beats the default and LLM-guess baselines on log error",
+ "cases": [
+  {
+   "case": "s7_mlp_01",
+   "ran": true,
+   "study_id": "ff5f5e04-6e52-4932-a3a7-eaab877c62d8",
+   "inference_study_id": "20bc8b33-a518-4005-8e60-16839c415c59",
+   "decision": "rejected",
+   "decision_reason": "no validation target improved",
+   "n_sims": 470,
+   "classes": [
+    "INCONCLUSIVE"
+   ],
+   "unknowns": [
+    {
+     "parameter": "optimization.learning_rate",
+     "truth": 0.0003,
+     "default": 0.001,
+     "default_log_error": 1.204,
+     "llm_guess": 0.001,
+     "llm_guess_log_error": 1.204,
+     "inferred": true,
+     "median": 0.0002719141296519701,
+     "q05": 0.00018007625714401711,
+     "q95": 0.0003076897150493822,
+     "inside_90": true,
+     "log_error": -0.0983,
+     "identifiability": "identified"
+    }
+   ]
+  },
+  {
+   "case": "s7_mlp_02",
+   "ran": true,
+   "study_id": "4761cf62-07a0-4538-ae96-e7c82772a27a",
+   "inference_study_id": "6de276ba-cf56-40dd-a6e0-369c4af71ed0",
+   "decision": "misspecified",
+   "decision_reason": "the posterior predictive check failed: 26% of the paper's calibration points lie inside the 90% band (needs 80%): the implementation may not be able to produce the paper's curves (misspecification), or the digitised curves may be biased; the check cannot tell these apart",
+   "n_sims": 470,
+   "classes": [
+    "INCONCLUSIVE"
+   ],
+   "unknowns": [
+    {
+     "parameter": "optimization.learning_rate",
+     "truth": 0.0003,
+     "default": 0.001,
+     "default_log_error": 1.204,
+     "llm_guess": 0.001,
+     "llm_guess_log_error": 1.204,
+     "inferred": true,
+     "median": 0.00026582369564777207,
+     "q05": 8.334383026381324e-05,
+     "q95": 0.00030617094204820743,
+     "inside_90": true,
+     "log_error": -0.1209,
+     "identifiability": "identified"
+    }
+   ]
+  },
+  {
+   "case": "s7_sir_01",
+   "ran": true,
+   "study_id": "3504cd11-ec6a-4ebc-b0d2-674f7a150866",
+   "inference_study_id": "4369425e-c4a9-4abc-94bf-76363b04cb27",
+   "decision": "rejected",
+   "decision_reason": "a validation target got worse: Peak number infected (undetermined -> not_equivalent); Day of the infection peak (undetermined -> not_equivalent)",
+   "n_sims": 470,
+   "classes": [
+    "BLOCKED"
+   ],
+   "unknowns": [
+    {
+     "parameter": "model.transmission_rate",
+     "truth": 0.4,
+     "default": null,
+     "default_log_error": null,
+     "llm_guess": 0.5,
+     "llm_guess_log_error": 0.2231,
+     "inferred": true,
+     "median": 0.47499363078081175,
+     "q05": 0.36553551719578153,
+     "q95": 0.6155218914252819,
+     "inside_90": true,
+     "log_error": 0.1718,
+     "identifiability": "identified"
+    },
+    {
+     "parameter": "model.recovery_rate",
+     "truth": 0.1,
+     "default": null,
+     "default_log_error": null,
+     "llm_guess": null,
+     "llm_guess_log_error": null,
+     "inferred": true,
+     "median": 0.09906882198426875,
+     "q05": 0.07862296346446146,
+     "q95": 0.11481048499391572,
+     "inside_90": true,
+     "log_error": -0.0094,
+     "identifiability": "identified"
+    }
+   ]
+  },
+  {
+   "case": "s7_sir_02",
+   "ran": true,
+   "study_id": "2936715e-0e79-4ee0-911a-c3a045122fee",
+   "inference_study_id": "6092efaf-c6a5-470a-a330-2fea65961de2",
+   "decision": "misspecified",
+   "decision_reason": "the posterior predictive check failed: 66% of the paper's calibration points lie inside the 90% band (needs 80%): the implementation may not be able to produce the paper's curves (misspecification), or the digitised curves may be biased; the check cannot tell these apart",
+   "n_sims": 470,
+   "classes": [
+    null
+   ],
+   "unknowns": [
+    {
+     "parameter": "simulation.transmission_rate",
+     "truth": 0.4,
+     "default": null,
+     "default_log_error": null,
+     "llm_guess": null,
+     "llm_guess_log_error": null,
+     "inferred": true,
+     "median": 0.3987279438735669,
+     "q05": 0.3847687990144537,
+     "q95": 0.4140133856547322,
+     "inside_90": true,
+     "log_error": -0.0032,
+     "identifiability": "identified"
+    },
+    {
+     "parameter": "simulation.recovery_rate",
+     "truth": 0.15,
+     "default": null,
+     "default_log_error": null,
+     "llm_guess": 0.2,
+     "llm_guess_log_error": 0.2877,
+     "inferred": true,
+     "median": 0.15623684101075147,
+     "q05": 0.14368263566186582,
+     "q95": 0.16814043412730043,
+     "inside_90": true,
+     "log_error": 0.0407,
+     "identifiability": "identified"
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "cases_run": 4,
+  "unknowns_hidden": 6,
+  "unknowns_inferred": 6,
+  "coverage_90": {
+   "k": 6,
+   "n": 6,
+   "rate": 1.0,
+   "wilson95": [
+    0.6097,
+    1.0
+   ]
+  },
+  "vs_default": {
+   "compared": 2,
+   "inference_closer": 2,
+   "baseline_closer_or_equal": 0
+  },
+  "vs_llm_guess": {
+   "compared": 4,
+   "inference_closer": 4,
+   "baseline_closer_or_equal": 0
+  }
+ }
+}

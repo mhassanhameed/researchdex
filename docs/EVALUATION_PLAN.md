@@ -596,3 +596,12 @@ Optuna TPE with the same simulation budget; ABC rejection.
   6. **Independence.** Not independent evidence of E5: the fix was designed after seeing these
      two failures. With at most 6 inferred values in total the coverage interval stays very wide,
      and this is stated with the result.
+  7. **Addendum (same day, written after the post-hoc re-run and after seeing its output).** The
+     scorer looked each hidden value up under a fixed ledger path (`model.transmission_rate`),
+     but `s7_sir_02`'s ledger names the rates `simulation.*`, so its posterior was reported as
+     "not inferred" although the inference produced one. Fixed: the scorer finds the inferred
+     parameter by its name in the summary's own parameter list. On the v1.10 data the fix changes
+     only the two `s7_sir_02` path labels and no number (checked by diff); the v1.10 file of
+     record is not rewritten. Observed while checking, not changed: the recorded LLM guess for
+     `s7_sir_01` β is 0.5 while its own rationale ends "Estimate beta≈0.32"; the baseline was
+     recorded before any inference and is scored as recorded.
