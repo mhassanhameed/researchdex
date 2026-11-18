@@ -175,7 +175,8 @@ with Stage 6's 1017–1525 s with that in mind.
 
 | Auditor | Result | Fixed | Open |
 |---|---|---|---|
-| Security (Stage 7) | PASS (no CRITICAL/HIGH), 3 MEDIUM + 9 LOW | M1, M2, M3, L1 | L2–L9; the `sandbox` suite was not run by the auditor |
+| Security (Stage 7) | PASS (no CRITICAL/HIGH), 3 MEDIUM + 9 LOW | M1, M2, M3, L1 | L2–L9; the `sandbox` suite was not run by the auditor (I ran it after the spend-log guard: 35 passed) |
+| Security re-audit of M3 and the spend-log guard | **FAIL**: M3-b (a denied plan's experiments, GPU included, could be simulated by inference without approval), LOW L-1 to L-3, S-1 to S-3 | M3-b (only approved or not-needing-approval plans are used; 1 test, mutation fails it); S-1 (the abandoned-create reaper restores a lost start line; 1 test, mutation fails it); L-1 (the estimate is no longer called an upper bound) | L-2 the preview uses the default roles (fails safe); L-3 base entries are recomputed at every phase (bounded by the budget and the GPU refusal); S-2 parser and engine sandboxes can still lose a start line (cents); S-3 the root cause (needs Hassan). Re-audit of the M3-b fix pending |
 | Science (Stage 7) | **FAIL** on the report and dashboard (1 HIGH, 4 MEDIUM; code passed, no rule weakened, every interval matches) | all five in this draft and the dashboard; disclosures added | Round 2 **PASS**; its MEDIUM (the lost line's timeline) and LOWs fixed in this draft |
 | Reviewer | *before the stage PR* | | |
 
@@ -191,7 +192,11 @@ with Stage 6's 1017–1525 s with that in mind.
   out of the offline demo.
 - **CC4 seed 0's failure cause is unknown.** Modal keeps no output after a sandbox ends; its
   1320 s is almost entirely the wait for Modal to hand the sandbox back.
-- **The Modal spend log can lose lines** (above); the ledger is the figure of record.
+- **The Modal spend log can lose lines** (above); the ledger is the figure of record. Parser and
+  engine sandboxes are not yet guarded (security S-2).
+- **The inference preview uses the code-assigned roles** (security L-2); with roles the user
+  changes, the start may refuse until the preview is re-read. **An inference's experiments are
+  re-derived at every phase** (L-3), bounded by the budget raised at start and the GPU refusal.
 - **Real papers (D-S7-2)** wait for your marks; until then E1/E2 have no real-paper part.
 
 ## Checks for Hassan

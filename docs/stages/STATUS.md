@@ -34,6 +34,12 @@
   01:40:42 and 01:41:43 UTC, so seed 2's was most likely written around 01:42:4x, when commit
   `2550a3f` ran (01:42:42 UTC). Guard added: `submit` re-writes a missing start
   line (marked `restored`) before attaching. Root fix needs you (Needs Hassan 5).
+- **Science re-audit round 2: PASS** (its MEDIUM, the lost line's timeline, fixed in `145fc69`).
+- **Security re-audit of M3 + guard: FAIL on M3-b**: inference used the latest plan whatever its
+  approval, so a denied plan's experiments (GPU included) could be simulated without approval.
+  Fixed (only approved / not-needing-approval plans), plus S-1 (the abandoned-create reaper
+  restores a lost start line) and the estimate's "upper bound" wording. Open LOWs: L-2, L-3,
+  S-2, S-3 (see the report's Audits).
 
 ## Paused here (18 Nov, ~07:45 PKT; laptop offline ~6 h)
 
