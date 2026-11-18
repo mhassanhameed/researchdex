@@ -1,4 +1,4 @@
-# Status (18 Nov 2026, third session: resumed after the network loss and restart)
+# Status (18 Nov 2026, fourth session: resumed after the laptop shutdown)
 
 ## Where things stand
 
@@ -17,9 +17,12 @@
   **L1** WebSocket same-origin (`7e42bd9`), **M1** kill switch/demo also hold parsing, code
   generation and engine runs (last commit; its tests pass, 4 paused-compute tests; full suite
   not yet re-run; mutation check per path not yet done). **Open:**
-  - **M2** daily compute quota is not a per-user ceiling (reserves only this Study's in-flight
-    runs; engine runs skip it; check-then-claim races). Fix: reserve across the owner's Studies,
-    per-owner advisory lock, include engine runs.
+  - ~~M2~~ **Fixed (`49fbaec`, 18 Nov evening):** the quota counts the owner's 24 h spend plus
+    the worst case of queued/running runs across **all** their Studies plus live engine
+    reservations; the PLANNED→QUEUED claim re-checks under a per-owner advisory lock in the same
+    transaction; engine runs are checked under that lock and reserve their worst case while
+    running. 4 integration tests, each fails without its part of the fix; execution, inference,
+    segments, hardening, Lab and stop-gate suites: 84 passed.
   - **M3** inference re-plans (`965b443`) run experiments outside any approved plan; the cost
     preview still raises for these Studies; phase estimates are CPU-only. Fix: preview passes the
     unknowns; price by hardware; require approval (or refuse) for GPU or over-threshold re-plans.
