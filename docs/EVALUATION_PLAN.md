@@ -555,3 +555,44 @@ Optuna TPE with the same simulation budget; ABC rejection.
      Re-running the post-hoc re-measure with the stricter rule gave byte-identical results, so
      the post-hoc numbers above stand. The per-paper list of changes is derivable from the two
      result files and is listed in `STATUS.md`.
+- **v1.12 (2026-11-18, Stage 7): E5's SIR cases, after an inference fix decided after seeing the
+  v1.10 results, and a separate post-hoc re-run.** Written after the fix was coded and tested
+  (`965b443`) and **before any re-run** of E5 on it. No criterion, prior, budget, threshold or
+  hidden value changes.
+  1. **Disclosure.** The fix was chosen **after** seeing v1.10's E5 results (and after v1.11):
+     `s7_sir_01` and `s7_sir_02` ended `engine_failed` ("the revision has no experiment to
+     simulate"), so their 4 hidden rates were not inferred. It is not pre-registered in the v1
+     sense. **v1.10's E5 result stays the result of record, exactly as committed
+     (`eval/results/stage7/e5_synth.json`, `a1c7ee1`): 2 of 6 hidden values inferred, the SIR
+     part NOT MEASURED.** The re-run below is reported next to it, labelled "post-hoc, after a
+     fix chosen on the v1.10 results", and never replaces it.
+  2. **Root cause.** Both papers state neither rate, so each Study's plan needs two values it does
+     not have; Revision 1 runs nothing (BLOCKED). Inference started from the revision's planned
+     runs only, so it had nothing to simulate. Stage 5 avoided this for CC2 with an
+     operator-declared probe (`simulate_probe`); v1.10 names no probe for these cases and none is
+     added now. **Fix (user's decision, 18 Nov, option (c)):** when a revision runs nothing,
+     inference plans its experiments again with its own unknowns supplied, using the planner's
+     existing rule that an experiment is planned only when everything that blocked it is
+     supplied. Every simulation still runs its own prior draw; the revision's own plan, runs
+     and class are unchanged. Two integration tests: a blocked CC2 is inferred (fails without the
+     fix with the E5 error), and with one rate left out the experiment is still not simulated.
+  3. **Post-hoc re-run.** `make e5-infer` on the **same two Studies** (`s7_sir_01`
+     `3504cd11`, `s7_sir_02` `2936715e`), one new inference each, local Docker, every LLM call
+     replayed, the same priors (library `epidemic_rate`, log-uniform [0.01, 2.0]), the same
+     budget and engine settings, no probe and no value added by hand. Summaries go to
+     `eval/results/stage7/e5_posthoc_v1_12/` (`out=` option, so the v1.10 summaries are never
+     overwritten). The MLP cases are **not** re-run (their plans ran; the fix does not touch them);
+     their v1.10 summaries are reused unchanged.
+  4. **Scoring.** `eval/stage7_e5_score.py --posthoc-v1-12`, the same scoring rules as v1.10 item 7
+     (truth inside the posterior 90% interval; log error of the median against the library
+     default and the LLM guess from `e5_llm_guess.json`, recorded before any inference). The SIR
+     rates have no default, so only the LLM-guess comparison exists for them; where the LLM guess
+     did not fit the schema (2 of 6 answers), no comparison is made. Output
+     `e5_synth_posthoc_v1_12.json`; reported with 95% Wilson intervals, every decision
+     (accepted, rejected, misspecified, not possible, engine failed), and all diagnostics (SBC,
+     predictive coverage), whatever they show.
+  5. **Stop rules.** One inference per case. An inference that fails for an infrastructure reason
+     may be re-run once, and that is reported; nothing is re-run to change a result.
+  6. **Independence.** Not independent evidence of E5: the fix was designed after seeing these
+     two failures. With at most 6 inferred values in total the coverage interval stays very wide,
+     and this is stated with the result.
