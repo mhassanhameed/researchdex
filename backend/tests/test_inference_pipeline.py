@@ -822,3 +822,32 @@ def test_simulation_entries_are_priced_at_their_hardware_gpu_included() -> None:
         return _entry(b, "k", {}, RunPurpose.SIMULATE, [0], 3600.0).est_cost_usd
 
     assert cost(gpu) - cost(cpu) == GPU_HOUR_USD["L4"]
+
+
+async def test_a_denied_plans_experiments_are_never_simulated(
+    pipeline: Pipeline, settings: Settings
+) -> None:
+    """Security re-audit M3-b: inference took the latest plan whatever its approval, so a
+    denied plan (GPU entries included) was simulated without any approval. Now a denied plan
+    is skipped; CC1's experiments are not blocked by the unknowns, so nothing is re-planned and
+    the start is refused."""
+    study_id, owner = await _classified_cc1(pipeline, settings, "m7" * 32)
+    async with pipeline.sessions.begin() as session:
+        plans = (
+            await session.scalars(
+                select(ExperimentPlan).where(
+                    ExperimentPlan.inference_study_id.is_(None),
+                    ExperimentPlan.revision_id
+                    == select(Revision.id).where(Revision.study_id == study_id).scalar_subquery(),
+                )
+            )
+        ).all()
+        assert plans
+        for plan in plans:
+            plan.approval_state = "denied"
+        study = await session.get(Study, study_id)
+        assert study is not None
+        study.status = "BLOCKED"
+    with pytest.raises(InferenceError, match="no experiment to simulate"):
+        await _start(pipeline, study_id, owner)
+    assert (await _get(pipeline, study_id)).status == "BLOCKED"

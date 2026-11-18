@@ -35,6 +35,7 @@ from app.compare.verdicts import Context, judge
 from app.compute.planner import CPU_CORE_HOUR_USD, run_cost
 from app.contracts.events import AgentName, Event, EventIn, EventType
 from app.contracts.execution import (
+    ApprovalState,
     ComputeBackendName,
     ConfigDiff,
     Fidelity,
@@ -1542,7 +1543,7 @@ async def start_inference(
 
     Security audit M3: when inference must plan the experiments itself (the revision runs
     nothing without the unknowns), nothing the user approved covers them, so on billed compute
-    the start is refused unless `budget_usd` approves at least the preview's worst case; a
+    the start is refused unless `budget_usd` approves at least the preview's estimate; a
     re-plan that needs a GPU is always refused."""
     # Two taps, one inference: lock the row and re-read it (it may be cached in this session).
     locked = await session.get(Study, study.id, with_for_update=True, populate_existing=True)
@@ -1716,6 +1717,11 @@ async def _base_entries(
             ExperimentPlan.revision_id == revision_id,
             ExperimentPlan.inference_study_id.is_(None),
             ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
+            # Security re-audit M3-b: never a denied or pending plan; its experiments were not
+            # approved, so they are simulated only through the re-plan, which asks for approval.
+            ExperimentPlan.approval_state.in_(
+                (ApprovalState.APPROVED.value, ApprovalState.NOT_NEEDED.value)
+            ),
         )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)
@@ -1823,7 +1829,7 @@ async def estimate_inference(
     unknowns: list[Unknown],
     points: int,
 ) -> InferenceEstimate:
-    """The worst-case compute an inference of `unknowns` costs, each experiment priced at its
+    """The estimated compute an inference of `unknowns` costs, each experiment priced at its
     own hardware (security audit M3: GPUs included). Raises InferenceError when there is no
     experiment to simulate, or a re-plan would need a GPU."""
     base = await _base_entries(session, revision_id, unknowns=unknowns, settings=settings)
@@ -1856,8 +1862,9 @@ async def estimate_inference(
         "They are planned by inference with the unknowns supplied and are in no plan you "
         "approved, so starting requires approving this amount"
         if replanned
-        else "upper bound: each time is the revision's measured run time (container start "
-        "included), else the planner's estimate"
+        else "an estimate: each time is the revision's measured run time (container start "
+        "included), else the planner's; engine runs, re-run failed points and slower "
+        "simulations are not included, and spending stays within the Study budget"
     )
     return InferenceEstimate(usd, basis, replanned)
 

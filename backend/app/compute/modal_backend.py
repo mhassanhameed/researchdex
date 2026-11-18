@@ -397,6 +397,8 @@ class _Creating:
     steps: list[ImageStep]
     directory: Path
     began: float = field(default_factory=time.monotonic)
+    hardware: Hardware | None = None  # to restore a lost spend-log start line when reaped
+    timeout_s: int = 0
 
 
 @dataclass
@@ -540,27 +542,39 @@ class ModalBackend:
 
         task = asyncio.ensure_future(timed())
         task.add_done_callback(lambda _: shutil.rmtree(directory, ignore_errors=True))
-        return _Creating(task=task, steps=steps, directory=directory)
+        return _Creating(
+            task=task,
+            steps=steps,
+            directory=directory,
+            hardware=spec.hardware,
+            timeout_s=spec.timeout_s,
+        )
 
     def _abandon(self, name: str, pending: _Creating) -> None:
         """Give up waiting, but never lose the sandbox: terminate and bill it when it appears."""
         self._creating.pop(name, None)
         self._abandoned.add(name)
         log.warning("modal_create_abandoned", name=name)
-        pending.task.add_done_callback(lambda task: self._reap_later(name, task))
+        pending.task.add_done_callback(lambda task: self._reap_later(name, task, pending))
 
-    def _reap_later(self, name: str, task: asyncio.Future[tuple[Any, float]]) -> None:
+    def _reap_later(
+        self, name: str, task: asyncio.Future[tuple[Any, float]], pending: _Creating
+    ) -> None:
         if task.cancelled() or task.exception() is not None:
             self._reaped[name] = None  # nothing was created: nothing to stop or charge
             return
-        reaper = asyncio.ensure_future(self._reap(name, *task.result()))
+        reaper = asyncio.ensure_future(self._reap(name, *task.result(), pending))
         self._reapers.add(reaper)
         reaper.add_done_callback(self._reapers.discard)
 
-    async def _reap(self, name: str, sandbox: Any, handed_back: float) -> None:
+    async def _reap(self, name: str, sandbox: Any, handed_back: float, pending: _Creating) -> None:
         ref = str(sandbox.object_id)
         stopped: ExitInfo | None = None
         try:
+            if pending.hardware is not None:  # security re-audit S-1: a lost start line too
+                self.spend.ensure_started(
+                    name=name, purpose="run", hardware=pending.hardware, timeout_s=pending.timeout_s
+                )
             self.spend.attach(name=name, ref=ref, at=handed_back)
             stopped = await self._stop_and_bill(ref)
         finally:  # security review L-A: an outcome is always recorded, so cancel can finish

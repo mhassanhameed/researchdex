@@ -622,3 +622,34 @@ async def test_submit_restores_a_missing_start_line_before_attaching(
     kinds = [(e["kind"], e.get("restored")) for e in backend.spend.entries()]
     assert kinds[:2] == [("start", True), ("attach", None)]
     assert backend.spend.stage_total() > 0
+
+
+async def test_an_abandoned_create_that_lost_its_start_line_is_still_billed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security re-audit S-1: the reaper of an abandoned create restores a lost start line too,
+    so the late sandbox is terminated, billed and counted towards the cap."""
+
+    async def gone(ref: str) -> Any:
+        raise ConnectionError("already gone")
+
+    monkeypatch.setattr(
+        "app.compute.modal_backend.modal.Sandbox",
+        SimpleNamespace(from_id=SimpleNamespace(aio=gone)),
+    )
+    settings = Settings(
+        app_env=Environment.TEST, compute_backend=ComputeBackendName.MODAL, _env_file=None
+    )
+    backend = ModalBackend(settings, ModalSpendLog(tmp_path / "m.jsonl", stage="s"))
+    done: asyncio.Future[tuple[Any, float]] = asyncio.get_running_loop().create_future()
+    pending = modal_backend._Creating(
+        task=done,
+        steps=[],
+        directory=tmp_path / "gone",
+        hardware=Hardware(cpu=4, memory_mb=16384, gpu="L4"),
+        timeout_s=1917,
+    )
+    await backend._reap("rdx-run-r", SimpleNamespace(object_id="sb-r"), time.time(), pending)
+    kinds = [(e["kind"], e.get("restored")) for e in backend.spend.entries()]
+    assert kinds == [("start", True), ("attach", None), ("end", None)]
+    assert backend._reaped["rdx-run-r"] is not None  # a wall time to charge
