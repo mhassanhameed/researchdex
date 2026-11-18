@@ -7,6 +7,39 @@
 | **Stage 6** | Merged (PR #9). Report: `docs/stages/stage-6-report.md` |
 | **Stage 7** | **In progress** on `stage/7-deploy-eval`. Plan: `docs/stages/stage-7-plan.md` (your decisions of 16 Nov are recorded at its top) |
 
+## Paused here (18 Nov, ~07:45 PKT; laptop offline ~6 h)
+
+- **Nothing is running.** CC4 attempt 2 is finished (no retry). The E5 post-hoc re-run (v1.12) is
+  **finished and committed** (`ecbeb46`); it was not interrupted. If any doubt remains on resume,
+  re-run it from the start (`make e5-infer ... out=stage7/e5_posthoc_v1_12` for both SIR cases)
+  rather than trust a partial result. The local worker is stopped on purpose.
+- **Security audit of Stage 7: PASS (no CRITICAL/HIGH), 3 MEDIUM + 9 LOW.** Fixed so far:
+  **L1** WebSocket same-origin (`7e42bd9`), **M1** kill switch/demo also hold parsing, code
+  generation and engine runs (last commit; its tests pass, 4 paused-compute tests; full suite
+  not yet re-run; mutation check per path not yet done). **Open:**
+  - **M2** daily compute quota is not a per-user ceiling (reserves only this Study's in-flight
+    runs; engine runs skip it; check-then-claim races). Fix: reserve across the owner's Studies,
+    per-owner advisory lock, include engine runs.
+  - **M3** inference re-plans (`965b443`) run experiments outside any approved plan; the cost
+    preview still raises for these Studies; phase estimates are CPU-only. Fix: preview passes the
+    unknowns; price by hardware; require approval (or refuse) for GPU or over-threshold re-plans.
+  - **L2** every backend container gets every secret (split env files; SAS URL out of containers).
+  - **L3** cron never loads `/opt/researchdex/.env`, so the offsite copy never runs; `worker-state`
+    (spend logs) not backed up. **Affects your VM now:** until fixed, the backup is local only.
+  - **L4** share tokens and `X-CSRF-Token` in Caddy's access log.
+  - **L5** actions pinned by tag not SHA; `deploy.sh` does not check image digests; protect `images-*` tags.
+  - **L6** restore drill passes the S3 secret on the `docker run` command line.
+  - **L7** `frontend/.dockerignore` lets a local build ship `public/demo/` (real papers).
+  - **L8** `make e5-infer` without `out=` can still overwrite a result of record.
+  - **L9** smaller items (login lockout by e-mail, rate limits fail open, IPv6 keying, etc.).
+  - Not run by the auditor: the `sandbox` suite.
+- **Also for the VM now:** the deployed tag `bebf8d7` predates the L1 fix, so set
+  `CORS_ORIGINS=https://<RDX_HOST>` in `/opt/researchdex/.env` for live updates (or deploy a newer
+  tag once one is built).
+- **Next on resume:** M2, M3, L3, L8 (then the rest), full `make check`, the science review
+  (including: `s7_sir_01` "undetermined → not_equivalent" counted as "got worse"; the LLM-guess
+  β 0.5 vs its rationale 0.32; the Modal spend log missing 2 end lines), then the Stage 7 report.
+
 ## Stage 7 progress
 
 | Step | State | Evidence |
