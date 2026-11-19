@@ -47,7 +47,30 @@ How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/
    GitHub Actions appears only once `images.yml` is on the default branch.) Wait for "Release
    images" to go green; its summary shows the image tag (the full commit sha).
 2. From your machine: `make deploy tag=<sha> DEPLOY_HOST=<vm> DEPLOY_USER=<user>`.
-3. The deploy stops at the first failed step and prints `DEPLOY FAILED at: <step>`.
+   - It first fetches, with `gh`, the image digests that the green "Release images" run recorded
+     for that commit (artifact `image-digests`), and the VM refuses any other image
+     (`DEPLOY FAILED at: verify`; security audit L5).
+   - A tag built before the digests were recorded (19 Nov, e.g. `157a9e2`) has none: add
+     `unverified=1` to deploy it anyway; the output then says the digests were NOT checked.
+3. The deploy stops at the first failed step. The last line of a failed deploy is always
+   `DEPLOY FAILED at: <step>` (`checks`, `pull`, `verify`, `migrate`, `up` or `smoke`); "deployed"
+   is printed only after every smoke check passed.
+   - The smoke step waits up to 2 minutes for HTTPS. On the very first deploy Caddy has no
+     certificate until Let's Encrypt issues one, so a few `waiting for https://…` lines with a TLS
+     error are normal; after 2 minutes it fails and names the Caddy log command.
+
+**Once (you): make `images-*` tags immutable** (security audit L5). The repository is private,
+so tag rulesets need GitHub Pro (included in the Student Pack). From your machine:
+
+```bash
+gh api -X POST repos/mhassanhameed/researchdex/rulesets --input - <<'JSON'
+{"name": "images tags are immutable", "target": "tag", "enforcement": "active",
+ "conditions": {"ref_name": {"include": ["refs/tags/images-*"], "exclude": []}},
+ "rules": [{"type": "update"}, {"type": "deletion"}, {"type": "non_fast_forward"}]}
+JSON
+```
+
+A 403 that mentions upgrading means the plan does not allow it; the digest check still holds.
 
 ## After the first deploy
 

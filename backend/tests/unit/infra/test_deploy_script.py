@@ -46,6 +46,24 @@ esac
 """.replace("__TLS_ERROR__", TLS_ERROR)
 
 
+API_DIGEST = "sha256:" + "a" * 64
+WEB_DIGEST = "sha256:" + "b" * 64
+# Fake docker: compose answers `config --images`; `image inspect` reports FAKE_<API|WEB>_GOT
+# (default: the expected digests) as the pulled image's RepoDigests.
+DOCKER = r"""#!/usr/bin/env bash
+echo "docker $*" >> "$FAKE_LOG"
+a=" $* "
+case "$a" in
+  *" config --images "*)
+    printf 'pgvector/pgvector:0.8.0-pg16\nghcr.io/x/researchdex-api:abc123\n'
+    printf 'ghcr.io/x/researchdex-web:abc123\n' ;;
+  *" image inspect "*researchdex-api*) echo "ghcr.io/x/researchdex-api@${FAKE_API_GOT}" ;;
+  *" image inspect "*researchdex-web*) echo "ghcr.io/x/researchdex-web@${FAKE_WEB_GOT}" ;;
+esac
+exit 0
+"""
+
+
 @dataclass(frozen=True)
 class Result:
     code: int
@@ -60,7 +78,7 @@ class Result:
 
 def _run(
     tmp_path: Path,
-    docker: str = '#!/usr/bin/env bash\necho "docker $*" >> "$FAKE_LOG"\n',
+    docker: str = DOCKER,
     **env: str,
 ) -> Result:
     bin_dir = tmp_path / "bin"
@@ -83,6 +101,10 @@ def _run(
         "RDX_TAG": "abc123",
         "FAKE_STATE": str(state),
         "FAKE_LOG": str(tmp_path / "log"),
+        "RDX_API_DIGEST": API_DIGEST,
+        "RDX_WEB_DIGEST": WEB_DIGEST,
+        "FAKE_API_GOT": API_DIGEST,
+        "FAKE_WEB_GOT": WEB_DIGEST,
         **env,
     }
     proc = subprocess.run(  # noqa: S603 - our own script, fake tools only
@@ -158,7 +180,51 @@ def test_a_quoted_host_with_a_carriage_return_is_cleaned(tmp_path: Path) -> None
 @pytest.mark.parametrize(("verb", "step"), [("pull", "pull"), ("run", "migrate"), ("up", "up")])
 def test_a_failed_step_before_smoke_is_named(tmp_path: Path, verb: str, step: str) -> None:
     docker = f'#!/usr/bin/env bash\ncase " $* " in *" {verb} "*) exit 1 ;; esac\nexit 0\n'
-    r = _run(tmp_path, docker=docker)
+    r = _run(
+        tmp_path, docker=docker, RDX_API_DIGEST="", RDX_WEB_DIGEST="", RDX_ALLOW_UNVERIFIED="1"
+    )
     assert r.code != 0
     assert r.last_line == f"DEPLOY FAILED at: {step}"
     assert r.curl_calls == 0
+
+
+# ---------------------------------------------------------------- L5: image digests
+def test_matching_digests_deploy(tmp_path: Path) -> None:
+    r = _run(tmp_path)
+    assert r.code == 0, r.out
+    assert f"researchdex-api {API_DIGEST}" in r.out
+    assert f"researchdex-web {WEB_DIGEST}" in r.out
+
+
+@pytest.mark.parametrize("which", ["FAKE_API_GOT", "FAKE_WEB_GOT"])
+def test_a_re_pushed_image_is_refused_before_migrating(tmp_path: Path, which: str) -> None:
+    r = _run(tmp_path, **{which: "sha256:" + "c" * 64})
+    assert r.code != 0
+    assert r.last_line == "DEPLOY FAILED at: verify"
+    assert "but the Release images run recorded" in r.out
+    assert " run --rm migrate" not in (tmp_path / "log").read_text()
+
+
+def test_no_digests_is_refused_unless_explicitly_unverified(tmp_path: Path) -> None:
+    r = _run(tmp_path, RDX_API_DIGEST="", RDX_WEB_DIGEST="")
+    assert r.code != 0
+    assert r.last_line == "DEPLOY FAILED at: verify"
+    assert "no expected image digests" in r.out
+
+
+def test_an_explicitly_unverified_deploy_warns(tmp_path: Path) -> None:
+    r = _run(tmp_path, RDX_API_DIGEST="", RDX_WEB_DIGEST="", RDX_ALLOW_UNVERIFIED="1")
+    assert r.code == 0, r.out
+    assert "WARNING: image digests NOT checked" in r.out
+
+
+@pytest.mark.parametrize("bad", ["sha256:short", "latest", "sha256:" + "A" * 64])
+def test_a_malformed_expected_digest_is_refused(tmp_path: Path, bad: str) -> None:
+    r = _run(tmp_path, RDX_API_DIGEST=bad)
+    assert r.last_line == "DEPLOY FAILED at: verify"
+    assert "malformed expected digest" in r.out
+
+
+def test_only_one_digest_given_is_refused(tmp_path: Path) -> None:
+    r = _run(tmp_path, RDX_WEB_DIGEST="")
+    assert r.last_line == "DEPLOY FAILED at: verify"

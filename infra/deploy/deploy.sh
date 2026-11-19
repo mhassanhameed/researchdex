@@ -47,6 +47,34 @@ if grep -q 'docker[.]sock' "$ROOT/compose.prod.yml"; then fail checks "compose.p
 step pull "$RDX_TAG"
 "${COMPOSE[@]}" pull --quiet api worker caddy migrate bucket-init || fail pull
 
+# Security audit L5: the pulled images must be the ones the Release images run built for this
+# commit (`make deploy` passes their digests); a tag re-pushed later cannot be deployed. A tag
+# built before L5 has no recorded digests: only RDX_ALLOW_UNVERIFIED=1 (make deploy unverified=1).
+step verify
+if [ -n "${RDX_API_DIGEST:-}${RDX_WEB_DIGEST:-}" ]; then
+  images=$("${COMPOSE[@]}" config --images) || fail verify "compose config --images"
+  for pair in "researchdex-api=${RDX_API_DIGEST:-}" "researchdex-web=${RDX_WEB_DIGEST:-}"; do
+    name=${pair%%=*}
+    want=${pair#*=}
+    [[ "$want" =~ ^sha256:[0-9a-f]{64}$ ]] || fail verify "$name: malformed expected digest '$want'"
+    ref=""
+    while read -r line; do
+      case "$line" in */"$name":*) ref=$line ;; esac
+    done <<<"$images"
+    [ -n "$ref" ] || fail verify "$name is not in compose.prod.yml"
+    got=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref") ||
+      fail verify "$name: $ref was not pulled"
+    case $'\n'"$got" in
+      *"@$want"*) printf '%s %s\n' "$name" "$want" ;;
+      *) fail verify "$name: $ref has digest(s) $(printf '%s' "$got" | tr '\n' ' ')but the Release images run recorded $want" ;;
+    esac
+  done
+elif [ "${RDX_ALLOW_UNVERIFIED:-}" = "1" ]; then
+  printf 'WARNING: image digests NOT checked (RDX_ALLOW_UNVERIFIED=1)\n'
+else
+  fail verify "no expected image digests (RDX_API_DIGEST, RDX_WEB_DIGEST): run make deploy, or unverified=1 for a tag built before they were recorded"
+fi
+
 step migrate
 "${COMPOSE[@]}" run --rm migrate || fail migrate
 

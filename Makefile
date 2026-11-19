@@ -226,15 +226,31 @@ images-prod: harness-wheel ## Build the production images locally as rdx/researc
 		--build-context infer=infer/src/rdx_infer --build-context images=infra/images backend
 	docker build -q -t rdx/researchdex-web:local --build-context caddy=infra/caddy frontend
 
-deploy: ## Deploy an image tag to the VM: make deploy tag=<sha> DEPLOY_HOST=<host> DEPLOY_USER=<user>
+deploy: ## Deploy an image tag to the VM (image digests checked): make deploy tag=<sha> DEPLOY_HOST=<host> DEPLOY_USER=<user> [unverified=1]
 	@test -n "$(tag)" && test -n "$(DEPLOY_HOST)" && test -n "$(DEPLOY_USER)" || \
-		{ echo "usage: make deploy tag=<git sha> DEPLOY_HOST=<host> DEPLOY_USER=<user>"; exit 2; }
+		{ echo "usage: make deploy tag=<git sha> DEPLOY_HOST=<host> DEPLOY_USER=<user> [unverified=1]"; exit 2; }
+	@mkdir -p .deploy && : > .deploy/digests.env
+	@# Security audit L5: the digests that the Release images run pushed for this commit; the VM
+	@# refuses any other image. A tag built before L5 has none: deploy it only with unverified=1.
+	@if [ -z "$(unverified)" ]; then \
+		run=$$(gh run list --workflow images.yml --commit "$(tag)" --status success --limit 1 \
+			--json databaseId --jq '.[0].databaseId'); \
+		[ -n "$$run" ] || { echo "no successful Release images run for $(tag) (or unverified=1)"; exit 1; }; \
+		dl=$$(mktemp -d .deploy/dl.XXXXXX); \
+		gh run download "$$run" -n image-digests -D "$$dl" || \
+			{ echo "run $$run has no image-digests (built before L5? then unverified=1)"; exit 1; }; \
+		grep -E '^RDX_(API|WEB)_DIGEST=sha256:[0-9a-f]{64}$$' "$$dl/digests.env" > .deploy/digests.env; \
+		[ "$$(wc -l < .deploy/digests.env)" = 2 ] || { echo "malformed digests in run $$run"; exit 1; }; \
+		echo "expected digests (Release images run $$run):"; cat .deploy/digests.env; \
+	else echo "WARNING: unverified=1: the VM will not check the image digests"; fi
 	@# The compose file and scripts come from the deployed commit, so a rollback uses its own.
-	@mkdir -p .deploy && for f in infra/compose.prod.yml infra/deploy/deploy.sh \
+	@for f in infra/compose.prod.yml infra/deploy/deploy.sh \
 		infra/backup/backup.sh infra/backup/restore_drill.sh infra/backup/table_fingerprints.sql; do \
 		git show "$(tag):$$f" > ".deploy/$$(basename $$f)" || exit 1; done && \
-		chmod +x .deploy/*.sh && scp -q .deploy/* "$(DEPLOY_USER)@$(DEPLOY_HOST):/opt/researchdex/"
-	ssh "$(DEPLOY_USER)@$(DEPLOY_HOST)" "RDX_TAG=$(tag) /opt/researchdex/deploy.sh"
+		chmod +x .deploy/*.sh && cd .deploy && scp -q compose.prod.yml deploy.sh backup.sh \
+		restore_drill.sh table_fingerprints.sql "$(DEPLOY_USER)@$(DEPLOY_HOST):/opt/researchdex/"
+	ssh "$(DEPLOY_USER)@$(DEPLOY_HOST)" "RDX_TAG=$(tag) $$(tr '\n' ' ' < .deploy/digests.env)\
+		$(if $(unverified),RDX_ALLOW_UNVERIFIED=1) /opt/researchdex/deploy.sh"
 
 backup-local: ## Back up the local dev stack into backups/<stamp> (the production script)
 	RDX_COMPOSE="docker compose -f docker-compose.yml" BACKUP_DIR=$(CURDIR)/backups infra/backup/backup.sh
