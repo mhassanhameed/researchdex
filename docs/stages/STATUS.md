@@ -18,7 +18,7 @@ figure of record; a dated snapshot is committed at stage end).
 |---|---|---|
 | 1. `deploy.sh` smoke | **Done** (`daa877a`) | Reproduced with fake `curl`: the old loop (30 tries, 60 s) printed curl's TLS error each try and printed "deployed" if the edge answered **within** the loop; a certificate that never came did fail; but a curl error in the `/metrics` check exited via `set -e` with **no** verdict line. Now: up to 120 s of retries (`RDX_SMOKE_TIMEOUT`), a TLS failure is named with the Caddy log command, the last line of every failure is `DEPLOY FAILED at: <step>` (EXIT trap for unexpected exits), "deployed" only after every check. 12 tests (`tests/unit/infra/test_deploy_script.py`); **all 12 fail on the old script, 12 pass**. **Applies only to a deploy of a tag at or after `daa877a`** (`make deploy` copies the script from the deployed tag); a new `images-*` tag is needed |
 | 2. Caddy certificate | Waiting for your Caddy log | |
-| 3. RUNBOOK "After the first deploy" | Next | |
+| 3. RUNBOOK "After the first deploy" | **Done** | Exact VM commands: invite, admin, backup, restore drill. **Found:** `compose.prod.yml` requires `RDX_TAG` and only `deploy.sh` sets it, so `backup.sh`, `restore_drill.sh`, any hand-typed `docker compose` and the nightly cron fail to load the file unless `.env` defines it; the RUNBOOK takes the tag from the running API container (root fix with L3). **Not dry-run here:** Docker was not reachable from WSL this session |
 | 4. Security L2–L9 + re-audit LOWs | Next | |
 | Spend log out of git | Next (with item 4) | |
 

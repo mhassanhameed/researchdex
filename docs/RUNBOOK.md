@@ -49,6 +49,71 @@ How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/
 2. From your machine: `make deploy tag=<sha> DEPLOY_HOST=<vm> DEPLOY_USER=<user>`.
 3. The deploy stops at the first failed step and prints `DEPLOY FAILED at: <step>`.
 
+## After the first deploy
+
+Run these **on the VM**, in order, after `make deploy` has started the containers and
+`https://<RDX_HOST>/` opens with a valid certificate. They work with the scripts that the deploy
+of `157a9e2` copied to `/opt/researchdex` (and with later ones).
+
+**0. Every new shell first (copy as one block).** `compose.prod.yml` refuses to load without
+`RDX_TAG`, and only `deploy.sh` sets it; these lines take it from the running API container, so
+they always match what is deployed:
+
+```bash
+cd /opt/researchdex
+export RDX_TAG=$(docker inspect --format '{{.Config.Image}}' researchdex-api-1 | sed 's/.*://')
+echo "deployed tag: $RDX_TAG"        # must print the 40-character sha, not an empty line
+dc() { docker compose -f /opt/researchdex/compose.prod.yml --env-file /opt/researchdex/.env "$@"; }
+```
+
+**1. Create an invite code** (single use, valid 7 days; prints only the code):
+
+```bash
+dc exec -T api python -m scripts.invite --days 7
+```
+
+Open `https://<RDX_HOST>/`, choose **Register**, paste the code and create your account.
+
+**2. Make your account admin** (Ops page, kill switch, no daily quotas). The account must exist
+first (step 1). Use the e-mail you registered with:
+
+```bash
+dc exec -T api python -m scripts.make_admin you@example.org
+# prints: you@example.org: role is now admin       ("no account with that email" → register first)
+```
+
+Log out and in again, then check that **Ops** appears in the menu. To undo:
+`dc exec -T api python -m scripts.make_admin you@example.org --revoke`.
+
+**3. Run a backup now:**
+
+```bash
+/opt/researchdex/backup.sh
+# last line: == backup 2026…T…Z done: <size>
+ls -l /var/backups/researchdex/                      # one folder per backup
+```
+
+Until security item L3 is deployed, the backup is **local only**: the script does not read
+`BACKUP_AZURE_SAS_URL` from `.env`, so nothing is copied to Azure Blob (the "== offsite" line is
+missing). The nightly cron line needs the same `RDX_TAG`; until the L3 fix is deployed, use this
+crontab line instead of the one in "One-time VM setup":
+
+```cron
+30 21 * * * cd /opt/researchdex && RDX_TAG=$(docker inspect --format '{{.Config.Image}}' researchdex-api-1 | sed 's/.*://') /opt/researchdex/backup.sh >> /var/backups/researchdex/backup.log 2>&1
+```
+
+**4. Run the restore drill on the newest backup** (reads the live data only; restores into a
+temporary database and object store, then removes them):
+
+```bash
+/opt/researchdex/restore_drill.sh "$(ls -d /var/backups/researchdex/2*/ | sort | tail -1)"
+# per-check lines: checksums PASS / postgres PASS / objects PASS, then: == restore drill: PASS
+cat "$(ls -d /var/backups/researchdex/2*/ | sort | tail -1)/drill.json"
+```
+
+Send me the drill's output (the PASS/FAIL lines and `drill.json`; neither contains a secret) and
+I record it as the DoD evidence. A FAIL prints the differing tables or objects; send those too.
+
 ## Roll back
 
 - Find the previous tag: `ssh <vm> tail /opt/researchdex/deployed_tags`.
