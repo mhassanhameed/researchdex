@@ -20,7 +20,10 @@
 	handle @api {
 		reverse_proxy api:8000 {
 			# Overwrite (never append to) what the client sent: the API trusts this header only
-			# from Caddy's fixed address (FORWARDED_ALLOW_IPS in infra/compose.prod.yml).
+			# from Caddy's fixed address (FORWARDED_ALLOW_IPS in infra/compose.prod.yml), and the
+			# rate limits key on it. Caddy logs "Unnecessary header_up X-Forwarded-For" because,
+			# with no trusted_proxies, it already does the same; the line stays on purpose so the
+			# anti-spoofing rule is explicit and survives a later trusted_proxies change.
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
@@ -51,8 +54,18 @@
 		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' wss://{$RDX_HOST:localhost}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
+	# Security audit L4: the access log never holds a share token or a CSRF token. Caddy
+	# already redacts Cookie and Authorization; share tokens are in the path (/r/<token>, the
+	# page; /api/v1/shared/<token>, its data) and the CSRF token is a custom header.
 	log {
 		output stdout
-		format json
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "^/(r|api/v1/shared)/[^/?#]+" "/${1}/REDACTED"
+				request>headers>X-Csrf-Token delete
+				request>headers>Referer delete
+			}
+		}
 	}
 }
