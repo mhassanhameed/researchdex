@@ -1,4 +1,4 @@
-# Status (19 Nov 2026, fifth session: resumed after connection drops during M3)
+# Status (19 Nov 2026, sixth session: first VM deploy follow-ups)
 
 ## Where things stand
 
@@ -6,6 +6,21 @@
 |---|---|
 | **Stage 6** | Merged (PR #9). Report: `docs/stages/stage-6-report.md` |
 | **Stage 7** | **In progress** on `stage/7-deploy-eval`. Plan: `docs/stages/stage-7-plan.md` (your decisions of 16 Nov are recorded at its top) |
+
+## Session of 19 Nov (sixth): after the first VM deploy
+
+Your first deploy of `157a9e2` pulled, migrated (0001→0017) and started every container; the
+smoke test met "tlsv1 alert internal error" (Caddy had no certificate yet), and "deployed" was
+printed. Your decisions: the live Modal spend log moves out of git (Postgres ledger stays the
+figure of record; a dated snapshot is committed at stage end).
+
+| Item | State | Evidence |
+|---|---|---|
+| 1. `deploy.sh` smoke | **Done** (`daa877a`) | Reproduced with fake `curl`: the old loop (30 tries, 60 s) printed curl's TLS error each try and printed "deployed" if the edge answered **within** the loop; a certificate that never came did fail; but a curl error in the `/metrics` check exited via `set -e` with **no** verdict line. Now: up to 120 s of retries (`RDX_SMOKE_TIMEOUT`), a TLS failure is named with the Caddy log command, the last line of every failure is `DEPLOY FAILED at: <step>` (EXIT trap for unexpected exits), "deployed" only after every check. 12 tests (`tests/unit/infra/test_deploy_script.py`); **all 12 fail on the old script, 12 pass**. **Applies only to a deploy of a tag at or after `daa877a`** (`make deploy` copies the script from the deployed tag); a new `images-*` tag is needed |
+| 2. Caddy certificate | Waiting for your Caddy log | |
+| 3. RUNBOOK "After the first deploy" | Next | |
+| 4. Security L2–L9 + re-audit LOWs | Next | |
+| Spend log out of git | Next (with item 4) | |
 
 ## Session of 19 Nov
 
