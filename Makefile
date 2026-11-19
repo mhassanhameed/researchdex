@@ -119,7 +119,7 @@ infer-dod: ## SPENDS MODAL CREDIT (Stage 5 cap $5.00). Inference DoD: make infer
 	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
 	COMPUTE_BACKEND=$(or $(backend),modal) COMPUTE_STAGE=stage-5 COMPUTE_STAGE_CAP_USD=5.00 LLM_MODE=replay $(UV) run python -m scripts.infer_dod $(case) $(args)
 
-e5-infer: ## E5 (EVALUATION_PLAN v1.10 item 7): inference on a SynthPaper Study, local Docker only ($0): make e5-infer case=s7_mlp_01 study=<id> [out=stage7/e5_posthoc_v1_12]
+e5-infer: ## E5 (v1.10 item 7): inference on a SynthPaper Study, local Docker only ($0); never overwrites a result: make e5-infer case=s7_mlp_01 study=<id> [out=<new folder>]
 	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
 	COMPUTE_BACKEND=docker COMPUTE_STAGE=stage-7 COMPUTE_STAGE_CAP_USD=1.00 LLM_MODE=replay $(UV) run python -m scripts.infer_dod $(case) --study $(study) $(if $(out),--results-dir $(out))
 

@@ -200,15 +200,32 @@ async def summary(
     say(f"  predictive: {json.dumps(inf.diagnostics.get('predictive', {}))}")
     for r in out["revisions"]:
         say(f"  revision {r['number']} ({r['reason']}): {r['classification']}")
-    # Stage 6 re-runs (EVALUATION_PLAN v1.7, D5) go to stage6/; Stage 7's E5 (v1.10 item 7) to
-    # stage7/e5/; Stage 5's results stay as reported.
-    folder = RESULTS_ROOT / (
-        results_dir
-        or {"stage-6": "stage6", "stage-7": "stage7/e5"}.get(get_settings().compute_stage, "stage5")
-    )
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{case}.json").write_text(json.dumps(out, indent=1, default=str) + "\n")
+    path = result_path(case, results_dir, get_settings().compute_stage)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # "x": never replace a result (security audit L8); `run` already refused before inferring.
+    with path.open("x") as handle:
+        handle.write(json.dumps(out, indent=1, default=str) + "\n")
     return out
+
+
+def result_path(
+    case: str, results_dir: str | None, stage: str, *, root: Path = RESULTS_ROOT
+) -> Path:
+    """Where a case's summary goes. Stage 6 re-runs (EVALUATION_PLAN v1.7, D5) go to stage6/;
+    Stage 7's E5 (v1.10 item 7) to stage7/e5/; Stage 5's results stay as reported.
+
+    Security audit L8: a result already written (the result of record, or an earlier post-hoc
+    run) is never overwritten, with or without `out=`; a re-run names a new folder."""
+    folder = results_dir or {"stage-6": "stage6", "stage-7": "stage7/e5"}.get(stage, "stage5")
+    path = (root / folder / f"{case}.json").resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise SystemExit("--results-dir must be a folder under eval/results")
+    if path.exists():
+        raise SystemExit(
+            f"{path.relative_to(root.resolve())} exists and is never overwritten "
+            "(it may be a result of record); pass out=<a new folder under eval/results>"
+        )
+    return path
 
 
 async def run(case: str, study: str | None, results_dir: str | None = None) -> None:
@@ -220,6 +237,7 @@ async def run(case: str, study: str | None, results_dir: str | None = None) -> N
         raise SystemExit("needs COMPUTE_BACKEND=modal or docker")
     if settings.llm_mode is not LlmModeName.REPLAY:
         raise SystemExit("DoD runs replay every LLM call; set LLM_MODE=replay")
+    result_path(case, results_dir, settings.compute_stage)  # refuse before anything runs (L8)
     spend = _spend(settings)
     before = spend.stage_total(include_open=False)
     try:
