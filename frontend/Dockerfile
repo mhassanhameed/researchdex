@@ -13,6 +13,8 @@ COPY . .
 ARG VITE_DEMO=""
 ENV VITE_DEMO=${VITE_DEMO}
 RUN pnpm build
+# Security audit L7: a second guard behind .dockerignore; the demo bundle holds real papers.
+RUN if [ -e dist/demo ]; then echo "dist/demo must not be in the image (real papers)" >&2; exit 1; fi
 
 # ---------------------------------------------------------------- serve
 FROM caddy:2.10.2-alpine AS web

@@ -4,3 +4,10 @@ test-results
 playwright-report
 .playwright-mcp
 *.tsbuildinfo
+# Security audit L7: the offline demo bundle holds real papers (make demo-export) and must never
+# reach an image; Vite would copy public/demo into dist and Caddy would serve it.
+public/demo
+dist-demo
+# Vite reads .env files from the build context.
+.env
+.env.*

@@ -22,6 +22,7 @@ figure of record; a dated snapshot is committed at stage end).
 | 4. Security L2–L9 + re-audit LOWs | Next | |
 | Spend log out of git (+ S-2, S-3) | **Done** (`ff9e8e5`) | Live log `backend/var/modal_spend.jsonl` (git-ignored); the tracked file is now `modal_spend_snapshot_2026-11-19.jsonl` (sha256 `dc869729…`, unchanged; stage-7 ended $3.7512, $3.9428 counting open starts at worst case); `make spend-snapshot` at stage end; a missing live log is seeded from the newest snapshot. S-2: parser and engine sandboxes restore a lost start line. 6 tests, each guard mutation fails its test. `make test-unit`: **1032 passed, 36 skipped** |
 | L8 `e5-infer` overwrite | **Fixed** | `infer_dod` refuses **before inferring** when the case's summary exists in the target folder (default or `out=`), keeps the path under `eval/results`, and writes with exclusive create. 7 tests (`tests/unit/scripts/test_infer_dod_results.py`, incl. the real v1.10 SIR file); removing the check fails 3 |
+| L7 demo bundle in the web image | **Fixed** | `frontend/.dockerignore` excludes `public/demo`, `dist-demo`, `.env*`; the Dockerfile fails the build if `dist/demo` exists. 3 tests (`test_web_image_context.py`); without the ignore lines 1 fails. **Not checked with a real `docker build`** (Docker not reachable this session; CI's image build will run it) |
 
 ## Session of 19 Nov
 
