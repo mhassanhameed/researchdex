@@ -101,7 +101,12 @@ class Settings(BaseSettings):
     compute_backend: ComputeBackendName | None = None
     # Unset: the workspace's default environment (no "dev" environment exists in it).
     modal_environment: str | None = None
-    compute_spend_log: Path = _BACKEND_DIR / "tests" / "recordings" / "modal_spend.jsonl"
+    # The LIVE Modal spend log: a runtime file, never tracked by git (Stage 7: a pre-commit stash
+    # of the tracked log dropped a line). The Postgres ledger is the figure of record; dated
+    # snapshots are committed at stage end (`make spend-snapshot`). When the live log is missing,
+    # it is seeded once from the newest committed snapshot, so the stage cap never restarts at $0.
+    compute_spend_log: Path = _BACKEND_DIR / "var" / "modal_spend.jsonl"
+    compute_spend_snapshots: Path = _BACKEND_DIR / "tests" / "recordings"
     compute_study_budget_usd: Decimal = Field(default=Decimal("2.00"), ge=0)
     # Security L-2: while a run is alive, a newer checkpoint is copied out at most this often.
     checkpoint_copy_interval_s: float = Field(default=300.0, ge=0)

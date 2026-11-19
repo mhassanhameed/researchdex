@@ -125,9 +125,24 @@ class ModalSpendLog:
     has started but not ended at its worst case (its whole timeout).
     """
 
+    SNAPSHOT_GLOB: Final = "modal_spend_snapshot_*.jsonl"
+
     def __init__(self, path: Path, *, stage: str) -> None:
         self._path = path
         self.stage = stage
+
+    @classmethod
+    def for_settings(cls, settings: Settings) -> ModalSpendLog:
+        """The live log. If it does not exist yet, it starts as a copy of the newest committed
+        snapshot (a fresh clone, a wiped `var/`), so the stage cap keeps counting what was spent."""
+        path = settings.compute_spend_log
+        if not path.exists():
+            snapshots = sorted(settings.compute_spend_snapshots.glob(cls.SNAPSHOT_GLOB))
+            if snapshots:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(snapshots[-1], path)
+                log.warning("modal_spend_log_seeded", source=snapshots[-1].name)
+        return cls(path, stage=settings.compute_stage)
 
     def entries(self) -> list[dict[str, Any]]:
         if not self._path.is_file():
@@ -829,9 +844,7 @@ class ModalRuntime:
         if settings.compute_backend is not ComputeBackendName.MODAL:
             raise ComputeUnavailableError("Modal is used only when COMPUTE_BACKEND=modal is set")
         self.settings = settings
-        self._backend = ModalBackend(
-            settings, ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
-        )
+        self._backend = ModalBackend(settings, ModalSpendLog.for_settings(settings))
         self._verified: dict[str, str] = {}
 
     @property
@@ -936,9 +949,7 @@ async def parse_pdf_in_modal(pdf: bytes, limits: ParserLimits, settings: Setting
 
     if len(pdf) > limits.max_bytes:
         raise PdfParseError("too_large")
-    backend = ModalBackend(
-        settings, ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
-    )
+    backend = ModalBackend(settings, ModalSpendLog.for_settings(settings))
     hardware = Hardware(cpu=1, memory_mb=max(512, limits.memory_bytes // 2**20 + 256))
     with tempfile.TemporaryDirectory(prefix="rdx-parse-") as directory:
         folder = Path(directory)
@@ -974,6 +985,10 @@ async def parse_pdf_in_modal(pdf: bytes, limits: ParserLimits, settings: Setting
             log.warning("modal_parser_not_started", error=type(error).__name__)
             raise PdfParseError("crashed") from error
     ref = str(sandbox.object_id)
+    # Security S-2: a start line lost meanwhile is restored, so the sandbox is billed and capped.
+    backend.spend.ensure_started(
+        name=name, purpose="pdf_parse", hardware=hardware, timeout_s=spec.timeout_s
+    )
     backend.spend.attach(name=name, ref=ref)
     try:
         await asyncio.wait_for(sandbox.wait.aio(), limits.wall_seconds + 60)

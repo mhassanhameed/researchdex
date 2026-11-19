@@ -170,9 +170,7 @@ class ModalEngine:
         from app.compute import modal_backend as mb
 
         settings = self._settings
-        backend = mb.ModalBackend(
-            settings, mb.ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
-        )
+        backend = mb.ModalBackend(settings, mb.ModalSpendLog.for_settings(settings))
         with tempfile.TemporaryDirectory(prefix="rdx-infer-") as directory:
             folder = Path(directory)
             _bundle(folder, job)
@@ -204,6 +202,10 @@ class ModalEngine:
                 ),
             )
         ref = str(sandbox.object_id)
+        # Security S-2: a start line lost meanwhile is restored, so it is still billed and capped.
+        backend.spend.ensure_started(
+            name=name, purpose="inference", hardware=ENGINE_HARDWARE, timeout_s=spec.timeout_s
+        )
         backend.spend.attach(name=name, ref=ref)
         cost = Decimal(0)
         try:

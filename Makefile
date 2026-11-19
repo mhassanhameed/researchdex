@@ -97,6 +97,13 @@ llm-batch: ## SPENDS MONEY at batch prices (half). Record extractions as one Mes
 coder-record: ## SPENDS MONEY. Record one Coder conversation (Stage 7 cap $3.50): make coder-record case=cc1_mlp
 	$(LLM_CAPS) LLM_MODE=live $(UV) run python -m scripts.coder_record $(case)
 
+spend-snapshot: ## Stage end: commit a dated copy of the live Modal spend log (backend/var; the Postgres ledger is the figure of record)
+	@src=backend/var/modal_spend.jsonl; dst=backend/tests/recordings/modal_spend_snapshot_$$(date -u +%F).jsonl; \
+	test -s "$$src" || { echo "no live spend log at $$src"; exit 1; }; \
+	test ! -e "$$dst" || { echo "$$dst exists; snapshots are never overwritten"; exit 1; }; \
+	cp "$$src" "$$dst" && sha256sum "$$src" "$$dst" && echo "now: git add $$dst"
+
+.PHONY: spend-snapshot
 modal-dod: ## SPENDS MODAL CREDIT (Stage 7 cap $10.00). DoD run: make modal-dod case=cc1_mlp|cc2_sir|cc3_adam|cc4_resnet|gpu_smoke|parser [args=--repeat]
 	rm -rf infra/images/base-cpu/dist && uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
 	$(MODAL_CAPS) COMPUTE_BACKEND=modal LLM_MODE=replay $(UV) run python -m scripts.modal_dod $(case) $(args)

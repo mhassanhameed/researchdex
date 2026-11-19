@@ -171,7 +171,7 @@ def say(text: str) -> None:
 
 
 def _spend(settings: Settings) -> ModalSpendLog:
-    return ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
+    return ModalSpendLog.for_settings(settings)
 
 
 async def gpu_smoke(settings: Settings) -> None:

@@ -119,9 +119,14 @@ cost or failure class.
   before production.
 - Study-budget reservations use a run's estimate, not its worst case at the full timeout.
 
-**Spend.** Every Modal sandbox has a `start` line in the committed
-`backend/tests/recordings/modal_spend.jsonl`, written before it is created, then `attach` and
-`end` lines.
+**Spend.** Every Modal sandbox has a `start` line in the Modal spend log, written before it is
+created, then `attach` and `end` lines.
+- **Amended 19 Nov 2026 (Stage 7, Hassan's decision):** the live log is a runtime file,
+  `backend/var/modal_spend.jsonl` (git-ignored; `COMPUTE_SPEND_LOG`), no longer the committed
+  `backend/tests/recordings/modal_spend.jsonl`: a pre-commit stash of the tracked file dropped a
+  start line. The Postgres ledger is the figure of record. A dated snapshot
+  (`modal_spend_snapshot_<date>.jsonl`) is committed at stage end with `make spend-snapshot`; a
+  missing live log is seeded from the newest snapshot so the stage cap never restarts at $0.
 - The stage cap counts open sandboxes at their worst case and refuses a create beyond it.
 - The database ledger has a row per run and per smoke run, filtered by stage.
 - The study budget reserves the estimates of runs in flight. The stage cap is a hard block that

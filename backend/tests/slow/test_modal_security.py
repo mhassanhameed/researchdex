@@ -23,9 +23,7 @@ SOCKET = "/".join(["", "var", "run", "docker" + ".sock"])
 @pytest.fixture(scope="module")
 def backend() -> ModalBackend:
     settings = Settings(app_env=Environment.LOCAL, compute_backend=ComputeBackendName.MODAL)
-    return ModalBackend(
-        settings, ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
-    )
+    return ModalBackend(settings, ModalSpendLog.for_settings(settings))
 
 
 async def _run(

@@ -14,7 +14,7 @@ blocking the work. Tick them off and note anything wrong next to the item.
 - [ ] **The cache label.** Re-run the same Study. Runs should show "reused from run … (date,
   hardware)", and the re-run button should start a fresh run.
 - [ ] **Modal dashboard against the ledger.** Compare the Modal dashboard's usage for
-  2026-11-11/12 with `backend/tests/recordings/modal_spend.jsonl`. The ledger's figures are
+  2026-11-11/12 with `backend/tests/recordings/modal_spend_snapshot_2026-11-19.jsonl` (the live log until 19 Nov). The ledger's figures are
   estimated from published rates, so they should be close to the dashboard but not equal.
 - [ ] **Approve and deny above a lowered threshold.** Set `COMPUTE_APPROVAL_USD=0.0001`, start
   a Study, and check that the plan waits. Approve one and deny another, and check the audit
@@ -48,7 +48,7 @@ blocking the work. Tick them off and note anything wrong next to the item.
       inference: the panel's "Calibration" list shows only Figure 1 (training loss).
 - [ ] On your phone, open the inference panel of any Study: no horizontal scroll; "reproduced"
       appears nowhere.
-- [ ] Compare the Modal dashboard for 12–13 Nov with `backend/tests/recordings/modal_spend.jsonl`
+- [ ] Compare the Modal dashboard for 12–13 Nov with `backend/tests/recordings/modal_spend_snapshot_2026-11-19.jsonl` (the live log until 19 Nov)
       (Stage 5 total $3.2291).
 - [ ] Decide on the local tool permissions (security audit M4): `modal *`, `uv run modal *`,
       `uv run alembic downgrade *`, `gh *`, `git merge *`, `git rebase *`, `docker compose down*`
@@ -83,7 +83,7 @@ Run in this order. Evidence and context: `docs/stages/stage-6-report.md`.
    stays. You may want to decide whether the v1 check needs a different v2 attempt in Stage 7.
 7. **Phone and desktop.** Look at the plan panel (pilot note, L2 manifest) and the target list
    (owner-added label) at 375 px and 1440 px. No Playwright MCP was available to me.
-8. **Modal dashboard against the spend log** (`backend/tests/recordings/modal_spend.jsonl`,
+8. **Modal dashboard against the spend log** (`backend/tests/recordings/modal_spend_snapshot_2026-11-19.jsonl` (the live log until 19 Nov),
    stage-6). Note the one probe sandbox of about $0.001 that is outside the log (U-S6-15).
 
 ## Stage 7: deployment, hardening, evaluation, demo readiness
