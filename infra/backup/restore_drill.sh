@@ -15,8 +15,16 @@ set -euo pipefail
 
 dir=${1:?usage: restore_drill.sh <backup folder>}
 dir=$(cd "$dir" && pwd)
-RDX_COMPOSE=${RDX_COMPOSE:-docker compose -f /opt/researchdex/compose.prod.yml --env-file /opt/researchdex/.env}
+RDX_ROOT=${RDX_ROOT:-/opt/researchdex}
+RDX_COMPOSE=${RDX_COMPOSE:-docker compose -f $RDX_ROOT/compose.prod.yml --env-file $RDX_ROOT/.env}
+RDX_PROJECT=${RDX_PROJECT:-researchdex}
 read -r -a COMPOSE <<<"$RDX_COMPOSE"
+# compose.prod.yml refuses to load without RDX_TAG: take it from the running API (security L3).
+if [ -z "${RDX_TAG:-}" ]; then
+  RDX_TAG=$(docker inspect --format '{{.Config.Image}}' "$RDX_PROJECT-api-1" 2>/dev/null |
+    sed 's/.*://') || RDX_TAG=""
+  if [ -n "$RDX_TAG" ]; then export RDX_TAG; fi
+fi
 here=$(cd "$(dirname "$0")" && pwd)
 drill_db=rdx_restore_drill
 tag=$$
@@ -75,8 +83,11 @@ bucket=$("${COMPOSE[@]}" exec -T api python -c \
 mkdir -p "$work/data"
 tar -xzf "$dir/objects.tgz" -C "$work/data"
 docker network create --internal "$network" >/dev/null
+# Security audit L6: the credentials reach the containers from this script's environment
+# (`-e NAME` without a value), never on a command line that `ps` shows.
+export AWS_ACCESS_KEY_ID="$key" AWS_SECRET_ACCESS_KEY="$secret" S3_ACCESS_KEY="$key" S3_SECRET_KEY="$secret"
 docker run -d --name "$seaweed" --network "$network" -v "$work/data":/data \
-  -e AWS_ACCESS_KEY_ID="$key" -e AWS_SECRET_ACCESS_KEY="$secret" \
+  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
   chrislusf/seaweedfs:4.52 server -dir=/data -ip.bind=0.0.0.0 -s3 -s3.port=8333 >/dev/null
 for _ in $(seq 1 60); do
   docker exec "$seaweed" wget -q -O /dev/null http://127.0.0.1:8333/healthz 2>/dev/null && break
@@ -84,7 +95,7 @@ for _ in $(seq 1 60); do
 done
 docker run --rm --network "$network" --read-only --tmpfs /tmp --cap-drop ALL \
   -e APP_ENV=local -e S3_ENDPOINT_URL="http://$seaweed:8333" -e S3_BUCKET="$bucket" \
-  -e S3_ACCESS_KEY="$key" -e S3_SECRET_KEY="$secret" \
+  -e S3_ACCESS_KEY -e S3_SECRET_KEY \
   "$api_image" python -m scripts.list_objects >"$work/objects.tsv"
 count=$(wc -l <"$dir/objects.tsv")
 bytes=$(awk -F'\t' '{s+=$2} END {print s+0}' "$dir/objects.tsv")
@@ -93,6 +104,17 @@ if diff -u "$dir/objects.tsv" "$work/objects.tsv" >"$work/objects.diff"; then
 else
   record objects FAIL "differs: $(grep -c '^[-+][^-+]' "$work/objects.diff") lines"
   head -20 "$work/objects.diff"
+fi
+
+# ---------------------------------------------------------------- 4. worker-state (spend logs)
+if [ -f "$dir/worker-state.tgz" ]; then
+  if listing=$(tar -tzf "$dir/worker-state.tgz" 2>&1); then
+    record worker-state PASS "$(printf '%s\n' "$listing" | grep -c '[^/]$') files readable"
+  else
+    record worker-state FAIL "the archive does not unpack"
+  fi
+else
+  record worker-state SKIP "not in this backup (dev stack, or taken before the L3 fix)"
 fi
 
 # ---------------------------------------------------------------- result

@@ -93,14 +93,26 @@ Log out and in again, then check that **Ops** appears in the menu. To undo:
 ls -l /var/backups/researchdex/                      # one folder per backup
 ```
 
-Until security item L3 is deployed, the backup is **local only**: the script does not read
-`BACKUP_AZURE_SAS_URL` from `.env`, so nothing is copied to Azure Blob (the "== offsite" line is
-missing). The nightly cron line needs the same `RDX_TAG`; until the L3 fix is deployed, use this
-crontab line instead of the one in "One-time VM setup":
+**With the scripts of `157a9e2`** (the first deploy) the backup is **local only** (the script
+never reads `BACKUP_AZURE_SAS_URL` under cron) and the nightly cron line needs `RDX_TAG`, so use
+this crontab line until a newer tag is deployed:
 
 ```cron
 30 21 * * * cd /opt/researchdex && RDX_TAG=$(docker inspect --format '{{.Config.Image}}' researchdex-api-1 | sed 's/.*://') /opt/researchdex/backup.sh >> /var/backups/researchdex/backup.log 2>&1
 ```
+
+**From a tag that includes the L3 fix** (`fix(backup)` on 19 Nov), `backup.sh` and
+`restore_drill.sh` find `RDX_TAG` themselves, archive `worker-state` (the spend logs) too, and
+read the offsite SAS URL from a host-only file that no container sees:
+
+```bash
+install -m 600 /dev/null /opt/researchdex/backup.env
+nano /opt/researchdex/backup.env        # one line: BACKUP_AZURE_SAS_URL=https://<account>.blob.core.windows.net/<container>?<sas>
+# then delete any BACKUP_AZURE_SAS_URL line from /opt/researchdex/.env (it reaches every container)
+```
+
+and the crontab line in "One-time VM setup" works as written. A backup then ends with
+`== offsite: 6 files copied`.
 
 **4. Run the restore drill on the newest backup** (reads the live data only; restores into a
 temporary database and object store, then removes them):
@@ -139,7 +151,10 @@ I record it as the DoD evidence. A FAIL prints the differing tables or objects; 
   - `objects.tgz`;
   - `objects.tsv`;
   - `SHA256SUMS`.
-- It keeps 7 days, and copies each backup to Azure Blob when `BACKUP_AZURE_SAS_URL` is set.
+  - `worker-state.tgz` (the spend logs; production only);
+- It keeps 7 days, and copies each backup to Azure Blob when `BACKUP_AZURE_SAS_URL` is set in
+  `/opt/researchdex/backup.env` (mode 600, read by the host script only; the URL goes to curl on
+  stdin, never on a command line).
 - The object store is paused for the copy (seconds). Reads and writes wait, then continue.
 
 ## Restore drill (DoD)
