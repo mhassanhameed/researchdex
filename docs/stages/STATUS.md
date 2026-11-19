@@ -7,6 +7,21 @@
 | **Stage 6** | Merged (PR #9). Report: `docs/stages/stage-6-report.md` |
 | **Stage 7** | **In progress** on `stage/7-deploy-eval`. Plan: `docs/stages/stage-7-plan.md` (your decisions of 16 Nov are recorded at its top) |
 
+## Paused here (19 Nov, evening): moved to after your usage reset (23 Nov evening)
+
+Your instruction (19 Nov): no scope cut; these move to **after the reset, 23 Nov evening**:
+- **L9** (login lockout keyed by e-mail, rate limits failing open, IPv6 keying, and the rest of
+  the auditor's "smaller items"; the full text of L9 is not in the repository, so I rebuild it
+  from the code);
+- the security re-audit's open LOWs **L-2** (the inference preview uses the default roles) and
+  **L-3** (base entries recomputed at every phase), and the pending re-audit of the M3-b fix;
+- the final **security-auditor** (once, over L2–L9 and S-2/S-3), plus reviewer and science-auditor;
+- the **stage report**.
+
+Already done this session, before your reorder: items 1 and 3, the spend-log move (+ S-2, S-3),
+**L2, L3, L4, L5, L6, L7, L8** (rows below). Not yet confirmed: the CI run of the L4 Caddy-log
+check and the L2 `docker compose config` (both run in CI on the tag below).
+
 ## Session of 19 Nov (sixth): after the first VM deploy
 
 Your first deploy of `157a9e2` pulled, migrated (0001→0017) and started every container; the

@@ -108,41 +108,42 @@ dc exec -T api python -m scripts.make_admin you@example.org
 Log out and in again, then check that **Ops** appears in the menu. To undo:
 `dc exec -T api python -m scripts.make_admin you@example.org --revoke`.
 
-**3. Run a backup now:**
+**3. Put the offsite SAS URL in the host-only file** (needs a tag built on 19 Nov or later; the
+scripts of `157a9e2` cannot read it). No container sees this file; `backup.sh` reads it:
+
+```bash
+install -m 600 /dev/null /opt/researchdex/backup.env
+nano /opt/researchdex/backup.env
+# one line, no quotes needed:
+# BACKUP_AZURE_SAS_URL=https://<account>.blob.core.windows.net/<container>?<sas token>
+grep -n BACKUP_AZURE_SAS_URL /opt/researchdex/.env   # if this prints a line, delete that line from .env
+stat -c %a /opt/researchdex/backup.env                # must print 600
+```
+
+**4. Run a backup now:**
 
 ```bash
 /opt/researchdex/backup.sh
-# last line: == backup 2026…T…Z done: <size>
-ls -l /var/backups/researchdex/                      # one folder per backup
+# lines: == postgres, == objects, == worker-state, == offsite (Azure Blob),
+#        == offsite: 6 files copied, == backup 2026…T…Z done: <size>
+ls -l /var/backups/researchdex/
 ```
 
-**With the scripts of `157a9e2`** (the first deploy) the backup is **local only** (the script
-never reads `BACKUP_AZURE_SAS_URL` under cron) and the nightly cron line needs `RDX_TAG`, so use
-this crontab line until a newer tag is deployed:
+No "== offsite" lines means `backup.env` is missing or empty (the backup is then local only).
+The crontab line in "One-time VM setup" works as written from this tag on (the scripts find
+`RDX_TAG` and `backup.env` themselves). Still on `157a9e2`? Then use this line instead, and the
+backup stays local:
 
 ```cron
 30 21 * * * cd /opt/researchdex && RDX_TAG=$(docker inspect --format '{{.Config.Image}}' researchdex-api-1 | sed 's/.*://') /opt/researchdex/backup.sh >> /var/backups/researchdex/backup.log 2>&1
 ```
 
-**From a tag that includes the L3 fix** (`fix(backup)` on 19 Nov), `backup.sh` and
-`restore_drill.sh` find `RDX_TAG` themselves, archive `worker-state` (the spend logs) too, and
-read the offsite SAS URL from a host-only file that no container sees:
-
-```bash
-install -m 600 /dev/null /opt/researchdex/backup.env
-nano /opt/researchdex/backup.env        # one line: BACKUP_AZURE_SAS_URL=https://<account>.blob.core.windows.net/<container>?<sas>
-# then delete any BACKUP_AZURE_SAS_URL line from /opt/researchdex/.env (it reaches every container)
-```
-
-and the crontab line in "One-time VM setup" works as written. A backup then ends with
-`== offsite: 6 files copied`.
-
-**4. Run the restore drill on the newest backup** (reads the live data only; restores into a
+**5. Run the restore drill on the newest backup** (reads the live data only; restores into a
 temporary database and object store, then removes them):
 
 ```bash
 /opt/researchdex/restore_drill.sh "$(ls -d /var/backups/researchdex/2*/ | sort | tail -1)"
-# per-check lines: checksums PASS / postgres PASS / objects PASS, then: == restore drill: PASS
+# lines: checksums PASS / postgres PASS / objects PASS / worker-state PASS, then: == restore drill: PASS
 cat "$(ls -d /var/backups/researchdex/2*/ | sort | tail -1)/drill.json"
 ```
 
