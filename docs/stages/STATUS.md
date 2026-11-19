@@ -20,7 +20,7 @@ figure of record; a dated snapshot is committed at stage end).
 | 2. Caddy certificate | Waiting for your Caddy log | |
 | 3. RUNBOOK "After the first deploy" | **Done** | Exact VM commands: invite, admin, backup, restore drill. **Found:** `compose.prod.yml` requires `RDX_TAG` and only `deploy.sh` sets it, so `backup.sh`, `restore_drill.sh`, any hand-typed `docker compose` and the nightly cron fail to load the file unless `.env` defines it; the RUNBOOK takes the tag from the running API container (root fix with L3). **Not dry-run here:** Docker was not reachable from WSL this session |
 | 4. Security L2–L9 + re-audit LOWs | Next | |
-| Spend log out of git | Next (with item 4) | |
+| Spend log out of git (+ S-2, S-3) | **Done** (`ff9e8e5`) | Live log `backend/var/modal_spend.jsonl` (git-ignored); the tracked file is now `modal_spend_snapshot_2026-11-19.jsonl` (sha256 `dc869729…`, unchanged; stage-7 ended $3.7512, $3.9428 counting open starts at worst case); `make spend-snapshot` at stage end; a missing live log is seeded from the newest snapshot. S-2: parser and engine sandboxes restore a lost start line. 6 tests, each guard mutation fails its test. `make test-unit`: **1032 passed, 36 skipped** |
 
 ## Session of 19 Nov
 
@@ -146,11 +146,7 @@ STATUS, push `stage/7-deploy-eval`.
    policy 1.2). Reports are immutable, so it stays; CC4 stays out of the offline demo until a
    correctly labelled report exists.
 4. **Walkthrough:** `docs/HUMAN_TEST_WALKTHROUGH.md`, steps 1–6 on your phone-sized window.
-5. **The live Modal spend log is a git-tracked file** (`backend/tests/recordings/modal_spend.jsonl`),
-   and pre-commit's stash can drop a line appended during a commit. Proposal: the live log moves
-   to an untracked path (e.g. `worker-state/`), and a copy is committed as evidence at stage end.
-   Not done without you: it changes where the cap's record lives. Until then: no commits while
-   Modal runs are in flight (my rule from now on).
+5. ~~The live Modal spend log is a git-tracked file~~ **Done 19 Nov** (your decision; `ff9e8e5`).
 6. **Optional:** compare the Modal figures with Modal's usage page (ours are estimated from dated
    rates, not the invoice).
 
