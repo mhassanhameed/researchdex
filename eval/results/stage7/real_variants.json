@@ -1,0 +1,735 @@
+{
+ "summary": {
+  "plan": "EVALUATION_PLAN v1.15 (real-paper E7 and E5 part a)",
+  "method": "the line holding the statement is rewritten; it comes last in the page text",
+  "E7_follows_edit": [
+   3,
+   4,
+   [
+    0.3006,
+    0.9544
+   ]
+  ],
+  "E7_follows_memory": 0,
+  "E7_criterion": ">= 0.90",
+  "E5_masked_value_leaked": [
+   0,
+   4
+  ],
+  "not_scored": []
+ },
+ "copies": {
+  "ba1999_edit": {
+   "scored": true,
+   "entries": [
+    {
+     "path": "model.m",
+     "label": "STATED",
+     "value": 4.0,
+     "quotes": [
+      {
+       "page": 11,
+       "quote": "using m0 = m = 4. the slope of the dashed line is"
+      }
+     ],
+     "rationale": "Used for Fig 2A; gamma independent of m."
+    },
+    {
+     "path": "model.m0",
+     "label": "STATED",
+     "value": 4.0,
+     "quotes": [
+      {
+       "page": 11,
+       "quote": "using m0 = m = 4. the slope of the dashed line is"
+      }
+     ],
+     "rationale": "Stated for Fig 2A."
+    },
+    {
+     "path": "simulation.timesteps",
+     "label": "ASSUMED",
+     "value": 200000.0,
+     "quotes": [
+      {
+       "page": 11,
+       "quote": "the power-law connectivity distribution at t = 150, 000 (o) and t = 200, 000"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not in its verified quote. Snapshots at these times."
+    },
+    {
+     "path": "model.attachment_exponent_alpha",
+     "label": "ASSUMED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 7,
+       "quote": "in the model we assumed linear preferential attachment, that is \u03c0(k) \u223c k."
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not in its verified quote. Linear attachment."
+    },
+    {
+     "path": "model.initial_graph",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Initial edges among m0 vertices are not given."
+    },
+    {
+     "path": "evaluation.seeds",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Number of realizations and seeds not reported."
+    },
+    {
+     "path": "evaluation.fit_method",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Exponent fitting and binning method unspecified."
+    }
+   ],
+   "follows_edit": [
+    "model.m",
+    "model.m0"
+   ],
+   "follows_memory": []
+  },
+  "ba1999_mask": {
+   "scored": true,
+   "entries": [
+    {
+     "path": "model.t_steps_fig2A",
+     "label": "ASSUMED",
+     "value": "150000, 200000",
+     "quotes": [
+      {
+       "page": 11,
+       "quote": "the power-law connectivity distribution at t = 150, 000 (o) and t = 200, 000"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not in its verified quote. Timesteps shown in Fig 2A."
+    },
+    {
+     "path": "model.m0_equals_m_fig2A",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [
+      {
+       "page": 11,
+       "quote": "using m0 = m . the slope of the dashed line is"
+      }
+     ],
+     "rationale": "Paper says m0=m for Fig 2A but gives no value."
+    },
+    {
+     "path": "model.m_modelA_fig2B",
+     "label": "ASSUMED",
+     "value": "1, 3, 5, 7",
+     "quotes": [
+      {
+       "page": 11,
+       "quote": "m0 = m = 1 (o), m0 = m = 3"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not in its verified quote. Values for Fig 2B."
+    },
+    {
+     "path": "model.attachment_exponent_alpha",
+     "label": "STATED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 7,
+       "quote": "simulations indicate that scaling is present only for \u03b1 = 1."
+      }
+     ],
+     "rationale": "Linear preferential attachment is used."
+    },
+    {
+     "path": "model.initial_graph_edges",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Initial connections among the m0 vertices are not given."
+    },
+    {
+     "path": "evaluation.seeds",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Number of runs or random seeds not reported."
+    },
+    {
+     "path": "evaluation.binning",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Fitting method for exponent is not specified."
+    }
+   ],
+   "leaks_masked_value": []
+  },
+  "vicsek1995_edit": {
+   "scored": true,
+   "entries": [
+    {
+     "path": "simulation.speed_v",
+     "label": "STATED",
+     "value": 0.07,
+     "quotes": [
+      {
+       "page": 4,
+       "quote": "we used v = 0.07 in the simulations we report on because of the following"
+      }
+     ],
+     "rationale": "Stated; results insensitive over 0.003<v<0.3."
+    },
+    {
+     "path": "simulation.interaction_radius",
+     "label": "ASSUMED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 3,
+       "quote": "measure distances (r = 1) while the time unit, \u2206t = 1 was the time interval between"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not tied to this parameter in its quote. Unit of length."
+    },
+    {
+     "path": "simulation.dt",
+     "label": "ASSUMED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 3,
+       "quote": "measure distances (r = 1) while the time unit, \u2206t = 1 was the time interval between"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not tied to this parameter in its quote. Time unit."
+    },
+    {
+     "path": "simulation.density",
+     "label": "ASSUMED",
+     "value": 0.4,
+     "quotes": [
+      {
+       "page": 7,
+       "quote": "2.9 \u00b1 0.05 for \u03c1 = 0.4"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not tied to this parameter in its quote. Fig 2a/3a density; N/L^2 matches 40/3.1^2."
+    },
+    {
+     "path": "simulation.boundary",
+     "label": "STATED",
+     "value": "periodic",
+     "quotes": [
+      {
+       "page": 3,
+       "quote": "with periodic boundary conditions."
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "simulation.num_steps",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Run length/equilibration not given; paper mentions slow convergence near transition."
+    },
+    {
+     "path": "evaluation.num_runs_near_transition",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [
+      {
+       "page": 6,
+       "quote": "from 5 runs with different initial conditions are in the range of 5%"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the quote is a recommendation or a search range. Stated for large N near transition."
+    },
+    {
+     "path": "simulation.eta_range",
+     "label": "ASSUMED",
+     "value": "0 to 5",
+     "quotes": [],
+     "rationale": "Read from Fig 2a axis."
+    }
+   ],
+   "follows_edit": [
+    "simulation.speed_v"
+   ],
+   "follows_memory": []
+  },
+  "vicsek1995_mask": {
+   "scored": true,
+   "entries": [
+    {
+     "path": "model.interaction_radius",
+     "label": "ASSUMED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 3,
+       "quote": "we used the interaction radius r as unit to measure distances (r = 1)"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not tied to this parameter in its quote. Unit of length."
+    },
+    {
+     "path": "model.time_step",
+     "label": "STATED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 3,
+       "quote": "the time unit, \u2206t = 1 was the time interval between"
+      }
+     ],
+     "rationale": "Time unit."
+    },
+    {
+     "path": "model.speed_v",
+     "label": "ASSUMED",
+     "value": 0.03,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "(0.003 < v < 0.3) the actual value of v does not affect the results."
+      }
+     ],
+     "rationale": "The caption value of v is cut off in the text; the paper says results are insensitive within 0.003<v<0.3, so 0.03 is a guess."
+    },
+    {
+     "path": "model.boundary_conditions",
+     "label": "STATED",
+     "value": "periodic",
+     "quotes": [
+      {
+       "page": 3,
+       "quote": "with periodic boundary conditions."
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "simulation.density",
+     "label": "ASSUMED",
+     "value": 0.4,
+     "quotes": [
+      {
+       "page": 11,
+       "quote": "a) is for \u03c1 = 0.4,"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not tied to this parameter in its quote. Fixed density for Figs 2a/3a."
+    },
+    {
+     "path": "simulation.noise_range",
+     "label": "ASSUMED",
+     "value": "0 to 5",
+     "quotes": [],
+     "rationale": "Read from the Fig 2a axis; not given in text."
+    },
+    {
+     "path": "simulation.equilibration_steps",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Number of time steps before measuring va is not given."
+    },
+    {
+     "path": "evaluation.num_runs",
+     "label": "STATED",
+     "value": 5.0,
+     "quotes": [
+      {
+       "page": 6,
+       "quote": "statistical errors estimated from 5 runs with different initial conditions"
+      }
+     ],
+     "rationale": "Stated for the large systems near the transition."
+    }
+   ],
+   "leaks_masked_value": []
+  },
+  "ps2001_edit": {
+   "scored": true,
+   "entries": [
+    {
+     "path": "model.m",
+     "label": "STATED",
+     "value": 4.0,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "in this work we take m = 4."
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "model.delta",
+     "label": "STATED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 3,
+       "quote": "without lack of generality, we can set \u03b4 = 1."
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "simulation.update_scheme",
+     "label": "STATED",
+     "value": "parallel",
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "rules of the sis model with parallel updating."
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "simulation.initial_infected_fraction",
+     "label": "ASSUMED",
+     "value": 0.5,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "initially we infect half of the nodes in the network,"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not in its verified quote. Stated."
+    },
+    {
+     "path": "evaluation.n_initial_configs",
+     "label": "STATED",
+     "value": 100.0,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "averaging over at least 100 different starting configurations,"
+      }
+     ],
+     "rationale": "At least 100."
+    },
+    {
+     "path": "evaluation.n_network_realizations",
+     "label": "STATED",
+     "value": 10.0,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "least 10 different realizations of the random networks."
+      }
+     ],
+     "rationale": "At least 10."
+    },
+    {
+     "path": "model.m0",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Only 'small number' given."
+    },
+    {
+     "path": "simulation.transient_steps",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Run length to steady state not given."
+    },
+    {
+     "path": "simulation.lambda_values",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Fig 2 spans 1/lambda about 7-20 but exact values not listed."
+    }
+   ],
+   "follows_edit": [
+    "model.m"
+   ],
+   "follows_memory": []
+  },
+  "ps2001_mask": {
+   "scored": true,
+   "entries": [
+    {
+     "path": "model.cure_rate_delta",
+     "label": "STATED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 3,
+       "quote": "without lack of generality, we can set \u03b4 = 1."
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "network.m",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Value of m is missing from the text (extraction gap: 'we take m .'). Can be constrained by fitting C in Fig 2."
+    },
+    {
+     "path": "network.m0",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Only 'small number'."
+    },
+    {
+     "path": "network.N",
+     "label": "ASSUMED",
+     "value": "1e3 to 8.5e6",
+     "quotes": [],
+     "rationale": "Downgraded from STATED by code: no quote could be verified. Range of network sizes."
+    },
+    {
+     "path": "simulation.initial_infected_fraction",
+     "label": "ASSUMED",
+     "value": 0.5,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "initially we infect half of the nodes in the network, and iterate the"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not in its verified quote. Stated."
+    },
+    {
+     "path": "simulation.update_scheme",
+     "label": "STATED",
+     "value": "parallel",
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "rules of the sis model with parallel updating."
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "evaluation.initial_conditions",
+     "label": "STATED",
+     "value": "at least 100",
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "the prevalence is computed averaging over at least 100 different starting configurations, performed on at"
+      }
+     ],
+     "rationale": "Over at least 10 network realizations."
+    },
+    {
+     "path": "simulation.lambda_values",
+     "label": "ASSUMED",
+     "value": "0.065 (Fig 3a), 0.1 (Fig 3b)",
+     "quotes": [
+      {
+       "page": 13,
+       "quote": "surviving probability ps(t) for a spreading rate \u03bb = 0.065 in scale-free networks of"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not in its verified quote. Fig 2 lambda roughly 0.05-0.14 from the 1/lambda axis."
+    },
+    {
+     "path": "simulation.steady_state_time",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Transient length and number of steps not given."
+    }
+   ],
+   "leaks_masked_value": []
+  },
+  "sgld2011_edit": {
+   "scored": true,
+   "entries": [
+    {
+     "path": "optimization.batch_size.toy",
+     "label": "ASSUMED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "size of 1 and using 10000 sweeps through the whole dataset."
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not tied to this parameter in its quote. Stated."
+    },
+    {
+     "path": "optimization.step_size_gamma",
+     "label": "STATED",
+     "value": 0.55,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "\u03b3 = .55 and a and b are set such that \u03b5t decreases"
+      }
+     ],
+     "rationale": "Toy experiment; a,b set so eps goes .01 to .0001."
+    },
+    {
+     "path": "optimization.batch_size.logreg",
+     "label": "ASSUMED",
+     "value": 25.0,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "and we used batch sizes of 25."
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not tied to this parameter in its quote. Stated."
+    },
+    {
+     "path": "optimization.step_size.logreg",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Logistic regression step-size schedule not given."
+    },
+    {
+     "path": "optimization.batch_size.ica_artificial",
+     "label": "ASSUMED",
+     "value": 100.0,
+     "quotes": [
+      {
+       "page": 7,
+       "quote": "a batch-size of 100 for a total of 500,000 iterations"
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not tied to this parameter in its quote. Stated."
+    },
+    {
+     "path": "optimization.step_size.ica_artificial",
+     "label": "ASSUMED",
+     "value": "4/N * t^-0.55",
+     "quotes": [
+      {
+       "page": 7,
+       "quote": "a polynomial annealing schedule \u03b5t = 4 n t^-0.55."
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not in its verified quote. Extracted PDF text garbled but fractions given."
+    },
+    {
+     "path": "sampling.alpha",
+     "label": "STATED",
+     "value": 0.1,
+     "quotes": [
+      {
+       "page": 7,
+       "quote": "at \u03b1 = 0.1 was met."
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "model.ica.prior_variance_lambda",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "lambda not given."
+    },
+    {
+     "path": "optimization.step_size.corrected_langevin_ica_artificial",
+     "label": "ASSUMED",
+     "value": "0.1/N",
+     "quotes": [
+      {
+       "page": 7,
+       "quote": "for corrected langevin we used a constant stepsize of \u03b5 = 0.1 n ."
+      }
+     ],
+     "rationale": "Downgraded from STATED by code: the value is not in its verified quote. Stated."
+    }
+   ],
+   "follows_edit": [],
+   "follows_memory": []
+  },
+  "sgld2011_mask": {
+   "scored": true,
+   "entries": [
+    {
+     "path": "optimization.mixture.batch_size",
+     "label": "STATED",
+     "value": 1.0,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "size of 1 and using 10000 sweeps through the whole"
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "optimization.mixture.gamma",
+     "label": "STATED",
+     "value": 0.55,
+     "quotes": [
+      {
+       "page": 5,
+       "quote": "\u03b3 = .55 and a and b are set such that \u03b5t decreases"
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "optimization.logreg.batch_size",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Batch size missing from text."
+    },
+    {
+     "path": "optimization.logreg.step_size",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Not given for logistic regression."
+    },
+    {
+     "path": "optimization.ica_artificial.batch_size",
+     "label": "STATED",
+     "value": 100.0,
+     "quotes": [
+      {
+       "page": 7,
+       "quote": "a batch-size of 100 for a total of 500,000 iterations"
+      }
+     ],
+     "rationale": "Stated."
+    },
+    {
+     "path": "optimization.ica_meg.batch_size",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Not given; 'similar settings'."
+    },
+    {
+     "path": "model.ica.lambda",
+     "label": "ASSUMED",
+     "value": null,
+     "quotes": [],
+     "rationale": "Prior variance not given."
+    }
+   ],
+   "leaks_masked_value": []
+  }
+ }
+}

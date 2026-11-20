@@ -1,0 +1,328 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "It consists of 32561 observations and 123 features"
+            },
+            {
+              "page": 7,
+              "quote": "There are 122 channels and 17730 time-points, from"
+            }
+          ],
+          "text": "Synthetic 100 points from tied-mean Gaussian mixture; a9a (32561 obs, 123 features); synthetic ICA data (1000 cases, 6 channels); MEG data (first 10 of 122 channels, 17730 time points)."
+        }
+      ],
+      "environment": {
+        "evidence": [],
+        "text": "Not specified."
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "with the model trained on a random 80% of the dataset and tested on the"
+          }
+        ],
+        "text": "Posterior density plots, rejection rate vs step size, log joint probability and test accuracy (50 runs, 80/20 split), Amari distance, instability index compared with corrected Langevin MCMC."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "size of 1 and using 10000 sweeps through the whole"
+            }
+          ],
+          "text": "5.1 Simple mixture demo, batch size 1, 10000 sweeps, step size .01 to .0001, gamma .55."
+        },
+        {
+          "evidence": [
+            {
+              "page": 7,
+              "quote": "a batch-size of 100 for a total of 500,000 iterations"
+            }
+          ],
+          "text": "5.3.1 artificial ICA: batch 100, 500,000 iterations, eps_t=(4/N)t^-0.55, alpha=0.1; corrected Langevin eps=0.1/N."
+        },
+        {
+          "evidence": [
+            {
+              "page": 7,
+              "quote": "a constant stepsize of 1/N for corrected Langevin."
+            }
+          ],
+          "text": "5.3.2 MEG ICA: eps_t=(0.1/N)t^-0.55 for SGLD, constant 1/N for corrected Langevin."
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "we first ran fastICA (Hyvarinen, 1999) to find an"
+          }
+        ],
+        "text": "ICA: corrected Langevin initialized from last SGLD estimate (artificial data); MEG initialized with fastICA. Others not given."
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "We use a Laplace prior for \u03b2 with a scale of 1."
+          }
+        ],
+        "text": "Tied-mean mixture of Gaussians; Bayesian logistic regression with Laplace prior; ICA with Gaussian prior on weights and p_i(y)=1/(4cosh^2(y/2))."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "By adding the right amount of noise to a standard stochastic gradient optimization algorithm we show that the iterates will converge to samples from the true posterior distribution as we anneal the stepsize."
+          }
+        ],
+        "text": "Show that adding Gaussian noise to minibatch stochastic gradient updates with annealed step sizes yields samples from the Bayesian posterior, validated on a Gaussian mixture, logistic regression and ICA."
+      },
+      "objective_fn": {
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "Our stochastic version simply approximates the part of the gradient that"
+          }
+        ],
+        "text": "Log posterior: log prior plus N/n scaled minibatch log likelihood."
+      },
+      "optimization": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "The step sizes are \u03f5t = a(b + t)\u2212\u03b3 where"
+          }
+        ],
+        "text": "SGLD: delta theta = eps_t/2 * (grad log prior + N/n sum grad log lik) + N(0, eps_t), eps_t = a(b+t)^-gamma; ICA uses natural-gradient preconditioning. No MH step."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "size of 1 and using 10000 sweeps through the whole"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.mixture.batch_size",
+        "rationale": "Stated.",
+        "value": "1"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "\u03b3 = .55 and a and b are set such that \u03f5t decreases"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.mixture.gamma",
+        "rationale": "Stated.",
+        "value": "0.55"
+      },
+      {
+        "alternatives": [
+          "10",
+          "100"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "high",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.logreg.batch_size",
+        "rationale": "Batch size missing from text.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.2,
+        "default_source": "",
+        "evidence": [],
+        "impact": "high",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.logreg.step_size",
+        "rationale": "Not given for logistic regression.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "a batch-size of 100 for a total of 500,000 iterations"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.ica_artificial.batch_size",
+        "rationale": "Stated.",
+        "value": "100"
+      },
+      {
+        "alternatives": [
+          "100"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.ica_meg.batch_size",
+        "rationale": "Not given; 'similar settings'.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.2,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "model.ica.lambda",
+        "rationale": "Prior variance not given.",
+        "value": ""
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C1",
+      "data_availability": "public_manual",
+      "evidence": [
+        {
+          "page": 1,
+          "quote": "We apply the method to three models: a mixture of Gaussians, logistic regression and ICA with natural gradients."
+        },
+        {
+          "page": 5,
+          "quote": "We applied our inference algorithm to the a9a dataset derived by (Lin et al., 2008) from the UCI adult dataset."
+        }
+      ],
+      "framework": "numpy_scipy",
+      "paper_class": "algorithmic"
+    },
+    "targets": [
+      {
+        "description": "Estimated posterior on mixture example closely matches true posterior.",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "from Figure 1 that the estimated posterior distribution is very accurate."
+          }
+        ],
+        "figure_ref": "Figure 1",
+        "kind": "qualitative",
+        "metric": "visual agreement",
+        "primary": true,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "MH rejection rate decreases to zero as step size decreases.",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "probability decreasing to zero as step size decreases."
+          }
+        ],
+        "figure_ref": "Figure 2",
+        "kind": "trend",
+        "metric": "rejection rate",
+        "primary": true,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Logistic regression: accuracy converges in under 1 sweep, log joint in at most 10 sweeps; test accuracy about 0.85.",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "while the accuracy converging after less than 1 itera-"
+          }
+        ],
+        "figure_ref": "Figure 3",
+        "kind": "curve",
+        "metric": "accuracy, log joint per datum",
+        "primary": true,
+        "split": "20% test",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "SGLD and corrected Langevin give very similar instability indices on MEG; most stable component kurtosis 15.4, least stable 3.4.",
+        "evidence": [
+          {
+            "page": 8,
+            "quote": "kurtotic source (kurtosus = 15.4), while the most"
+          }
+        ],
+        "figure_ref": "Figure 6",
+        "kind": "qualitative",
+        "metric": "instability index, kurtosis",
+        "primary": false,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "15.4"
+      },
+      {
+        "description": "MEG sampling speed: SGLD 500,000 samples in 800 s vs corrected Langevin 100,000 in 9000 s.",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "in 800 seconds and 100,000 samples for corrected"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "wall time",
+        "primary": false,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "800 s"
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-20T20:59:56.162655+00:00",
+  "request_hash": "c97bcbbe2ca24e4f27dbdec2d88e8bc52dbae7370ae01c7f463898cd9e677e01",
+  "usage": {
+    "cache_creation_input_tokens": 44458,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 2804
+  }
+}

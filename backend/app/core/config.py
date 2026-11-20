@@ -101,8 +101,15 @@ class Settings(BaseSettings):
     compute_backend: ComputeBackendName | None = None
     # Unset: the workspace's default environment (no "dev" environment exists in it).
     modal_environment: str | None = None
-    compute_spend_log: Path = _BACKEND_DIR / "tests" / "recordings" / "modal_spend.jsonl"
+    # The LIVE Modal spend log: a runtime file, never tracked by git (Stage 7: a pre-commit stash
+    # of the tracked log dropped a line). The Postgres ledger is the figure of record; dated
+    # snapshots are committed at stage end (`make spend-snapshot`). When the live log is missing,
+    # it is seeded once from the newest committed snapshot, so the stage cap never restarts at $0.
+    compute_spend_log: Path = _BACKEND_DIR / "var" / "modal_spend.jsonl"
+    compute_spend_snapshots: Path = _BACKEND_DIR / "tests" / "recordings"
     compute_study_budget_usd: Decimal = Field(default=Decimal("2.00"), ge=0)
+    # Security L-2: while a run is alive, a newer checkpoint is copied out at most this often.
+    checkpoint_copy_interval_s: float = Field(default=300.0, ge=0)
     compute_approval_usd: Decimal = Field(default=Decimal("0.50"), ge=0)
     compute_approval_gpu_min: float = Field(default=30.0, ge=0)
     # Stage 6: GPU types a C2+ plan pilots (L1) before its full runs; the full runs then use the
@@ -133,6 +140,23 @@ class Settings(BaseSettings):
     cookie_secure: bool = (
         False  # off for plain HTTP on a LAN; outside local, test and ci it is always on
     )
+
+    # ---- public deployment (Stage 7): burst limits on Redis, daily quotas in Postgres.
+    # 0 turns a limit off. Admins are exempt from the daily quotas, never from the burst limits.
+    # Burst limits are on outside local, test and ci unless set; tests turn them on explicitly.
+    rate_limits_enabled: bool | None = None
+    rate_login_per_15min: int = Field(default=10, ge=0)  # per address, and per address + email
+    # Failed logins per account from all addresses (L9): larger, so a stranger cannot lock an
+    # owner out with a few tries, but it still caps a distributed guess.
+    rate_login_failures_per_email_15min: int = Field(default=50, ge=0)
+    rate_register_per_hour: int = Field(default=5, ge=0)  # per client address
+    rate_upload_per_hour: int = Field(default=10, ge=0)  # per user, PDF and arXiv together
+    rate_package_per_hour: int = Field(default=6, ge=0)  # per user
+    rate_share_per_hour: int = Field(default=20, ge=0)  # per user
+    rate_lab_per_hour: int = Field(default=20, ge=0)  # per user: Lab runs started
+    quota_studies_per_day: int = Field(default=5, ge=0)
+    quota_llm_tokens_per_day: int = Field(default=1_500_000, ge=0)
+    quota_compute_usd_per_day: Decimal = Field(default=Decimal("3.00"), ge=0)
 
     # ---- event streaming
     ws_heartbeat_s: float = Field(default=15.0, gt=0, le=120)
@@ -184,6 +208,12 @@ class Settings(BaseSettings):
         return self.cookie_secure or self.app_env not in DEVELOPER_ENVIRONMENTS
 
     @property
+    def rate_limits_active(self) -> bool:
+        if self.rate_limits_enabled is not None:
+            return self.rate_limits_enabled
+        return self.app_env not in DEVELOPER_ENVIRONMENTS
+
+    @property
     def dev_endpoints_enabled(self) -> bool:
         """Developer-only routes (e.g. the fake run) exist only on developer machines and CI."""
         return self.app_env in DEVELOPER_ENVIRONMENTS
@@ -220,6 +250,20 @@ class Settings(BaseSettings):
             ComputeBackendName.FAKE,
         }:
             raise ValueError("COMPUTE_BACKEND=docker or fake is only allowed in local, test and ci")
+        return self
+
+    @model_validator(mode="after")
+    def _cors_explicit_https_when_deployed(self) -> Settings:
+        """Stage 7: credentials are allowed cross-origin, so a deployment lists exact HTTPS
+        origins (normally none: Caddy serves the app and the API on one origin)."""
+        if self.app_env not in DEVELOPER_ENVIRONMENTS:
+            if "cors_origins" not in self.model_fields_set:
+                self.cors_origins = []  # the dev server's default does not apply when deployed
+            for origin in self.cors_origins:
+                if origin == "*" or not origin.startswith("https://") or "*" in origin:
+                    raise ValueError(
+                        f"CORS_ORIGINS outside development must be exact https origins: {origin!r}"
+                    )
         return self
 
     @model_validator(mode="after")

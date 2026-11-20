@@ -54,6 +54,22 @@ export function latestStatus(events: StudyEvent[]): string | null {
   return null;
 }
 
+/**
+ * The status to show. While the WebSocket is still replaying history, the latest replayed
+ * transition is an old status (a classified Study passes through UPLOADED … INFERRING again), so
+ * the page hid its report and Lab until the replay caught up. Live, the server's status is shown
+ * until the replay completes. The offline demo replays a Study's progress on purpose, so it
+ * follows the replayed events from the start.
+ */
+export function displayedStatus(
+  live: { events: StudyEvent[]; replayed: boolean },
+  serverStatus: string,
+  followReplay: boolean,
+): string {
+  if (!live.replayed && !followReplay) return serverStatus;
+  return latestStatus(live.events) ?? serverStatus;
+}
+
 export function isTerminal(status: string | null): boolean {
   return status !== null && ["CLASSIFIED", "FAILED", "BLOCKED", "CANCELLED"].includes(status);
 }

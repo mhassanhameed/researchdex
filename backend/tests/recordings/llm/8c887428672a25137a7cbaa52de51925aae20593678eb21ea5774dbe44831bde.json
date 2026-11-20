@@ -1,0 +1,16 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "rationale": "Use SIR relations. Attack rate 91.2% gives R0 from final size: ln(S\u221e/N)=-R0(1-S\u221e/N). S\u221e=0.088, ln=-2.43, so R0=2.43/0.912\u22482.67. Peak infected fraction = 1-(1+ln R0)/R0 = 1-(1+0.98)/2.67=0.258, matching 257.5. Peak at day 30 starting from 1 infected: growth rate r=beta-gamma=gamma(R0-1)=1.67gamma. Time to reach peak from I0=1 is roughly ln(~100-200 growth factor)/r, with logistic-like ramp-up of about 5-6 e-folds to 257 and a bit more near peak, ~7 e-folds total, so r\u22487/30\u22480.23 and gamma\u22480.14. Accounting for slowing near the peak, estimate gamma\u22480.14-0.2. Choose 0.15.",
+    "value": 0.2
+  },
+  "purpose": "baseline_llm_guess",
+  "recorded_at": "2026-11-16T22:41:40.631299+00:00",
+  "request_hash": "8c887428672a25137a7cbaa52de51925aae20593678eb21ea5774dbe44831bde",
+  "usage": {
+    "cache_creation_input_tokens": 797,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 24,
+    "output_tokens": 335
+  }
+}

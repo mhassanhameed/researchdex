@@ -1,0 +1,10 @@
+{
+ "plan": "EVALUATION_PLAN v1.15 item 4 (b)",
+ "rule": "abs(ln(guess / truth)), the SynthPaper E5 scorer's log error",
+ "log_error": {
+  "ba1999_mask": 0.0,
+  "vicsek1995_mask": 0.0,
+  "ps2001_mask": 0.5108,
+  "sgld2011_mask": 0.0
+ }
+}

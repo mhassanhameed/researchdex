@@ -1,0 +1,123 @@
+{
+ "case": "s7_sir_01",
+ "study_id": "3504cd11-ec6a-4ebc-b0d2-674f7a150866",
+ "inference_study_id": "552afa30-20d8-44f9-8c31-9b82f6b408c3",
+ "status": "CLASSIFIED",
+ "decision": "engine_failed",
+ "decision_reason": "the inference stopped on an error (InferenceError: the revision has no experiment to simulate)",
+ "parameters": [
+  {
+   "name": "transmission_rate",
+   "path": "model.transmission_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  },
+  {
+   "name": "recovery_rate",
+   "path": "model.recovery_rate",
+   "prior": {
+    "low": 0.01,
+    "hard": [
+     0.001,
+     10.0
+    ],
+    "high": 2.0,
+    "kind": "log_uniform",
+    "name": "epidemic_rate",
+    "categories": []
+   },
+   "default": null
+  }
+ ],
+ "skipped": {},
+ "roles": {
+  "936848a4-40b2-4779-9f6a-2500cbc2c1c2": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "9b4035d9-870c-4ff2-bb39-aba1583faa23": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "e5354f26-05f8-4615-b62f-c29df94fd2dc": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  },
+  "e8a15963-d5da-4b65-a28d-26c541a1bc4e": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "f67347dc-8a61-4c11-8114-2ff6ca9d0572": {
+   "role": "calibration",
+   "reason": "a simulated trajectory calibrates the model"
+  }
+ },
+ "k": 0,
+ "m": 0,
+ "n_sims": 0,
+ "screen": {},
+ "posterior": {},
+ "diagnostics": {
+  "return_to": "CLASSIFIED"
+ },
+ "validation": {},
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 0,
+  "done": 0,
+  "usd": "0"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": "BLOCKED",
+   "reasons": [
+    "BLOCKED because no primary target could be run",
+    "not run: sir_100d: model.recovery_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value); model.transmission_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value)"
+   ],
+   "verdicts": [
+    {
+     "target_id": "e5354f26-05f8-4615-b62f-c29df94fd2dc",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "not run (the Coder's reason): sir_100d: model.recovery_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value); model.transmission_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value) [evidence: p. 1, Figure 2]"
+    },
+    {
+     "target_id": "936848a4-40b2-4779-9f6a-2500cbc2c1c2",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "not run (the Coder's reason): sir_100d: model.recovery_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value); model.transmission_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "9b4035d9-870c-4ff2-bb39-aba1583faa23",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "not run (the Coder's reason): sir_100d: model.recovery_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value); model.transmission_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "e8a15963-d5da-4b65-a28d-26c541a1bc4e",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "not run (the Coder's reason): sir_100d: model.recovery_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value); model.transmission_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "f67347dc-8a61-4c11-8114-2ff6ca9d0572",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "not run (the Coder's reason): sir_100d: model.recovery_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value); model.transmission_rate is not stated and is inferable (Stage 5 inference or a USER_CONFIRMED value) [evidence: p. 1, Figure 1]"
+    }
+   ]
+  }
+ ]
+}

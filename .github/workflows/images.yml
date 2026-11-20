@@ -1,0 +1,105 @@
+name: Release images
+
+# Stage 7 (ADR 0015): build the API and web images and push them to GHCR, tagged with the commit
+# sha. Deploying is a separate, manual step on the owner's machine: `make deploy tag=<sha>`.
+# Runs on main, by hand (Actions → Release images → Run workflow; GitHub offers this only once the
+# file is on the default branch), and for any commit by pushing a tag `images-<anything>` to it.
+on:
+  push:
+    branches: [main]
+    tags: ["images-*"]
+  workflow_dispatch:
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  push:
+    name: Build and push (api, web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Lower-case registry owner (GHCR requires it)
+        run: echo "REGISTRY=${REGISTRY,,}" >> "$GITHUB_ENV"
+
+      - name: Validate the production compose file
+        run: |
+          RDX_TAG=x POSTGRES_PASSWORD=x S3_ACCESS_KEY=x S3_SECRET_KEY=x RDX_HOST=x RDX_TLS=x \
+          RDX_ENV_FILE=/dev/null docker compose -f infra/compose.prod.yml config --quiet
+          ! grep -n 'docker[.]sock' infra/compose.prod.yml
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: Build the harness wheel (Modal images install it)
+        run: uv --directory harness build -q --wheel -o ../infra/images/base-cpu/dist
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: API image
+        id: api
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: backend
+          build-contexts: |
+            infer=infer/src/rdx_infer
+            images=infra/images
+          target: runtime
+          push: true
+          tags: ${{ env.REGISTRY }}/researchdex-api:${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - name: Web image
+        id: web
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: frontend
+          build-contexts: caddy=infra/caddy
+          push: true
+          tags: ${{ env.REGISTRY }}/researchdex-web:${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      # Security audit L5: `make deploy` fetches these digests from this run and the VM refuses
+      # images whose digest differs (a tag re-pushed after this build cannot be deployed).
+      - name: Record the image digests
+        env:
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
+        run: |
+          mkdir -p digests
+          printf 'RDX_API_DIGEST=%s\nRDX_WEB_DIGEST=%s\n' "$API_DIGEST" "$WEB_DIGEST" > digests/digests.env
+          grep -qE '^RDX_API_DIGEST=sha256:[0-9a-f]{64}$' digests/digests.env
+          grep -qE '^RDX_WEB_DIGEST=sha256:[0-9a-f]{64}$' digests/digests.env
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-digests
+          path: digests/digests.env
+          retention-days: 90
+
+      - name: Summary
+        env:
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
+        run: |
+          {
+            echo "### Images pushed"
+            echo "- \`$REGISTRY/researchdex-api:${{ github.sha }}\` (\`$API_DIGEST\`)"
+            echo "- \`$REGISTRY/researchdex-web:${{ github.sha }}\` (\`$WEB_DIGEST\`)"
+            echo
+            echo "Deploy: \`make deploy tag=${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

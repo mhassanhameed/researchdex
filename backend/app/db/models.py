@@ -54,7 +54,7 @@ RUN_STATUSES: Final = (
     "PLANNED", "AWAITING_APPROVAL", "QUEUED", "PREPARING", "RUNNING", "COLLECTING", "DONE",
     "PAUSED", "FAILED", "CANCELLED",
 )  # fmt: skip
-RUN_PURPOSES: Final = ("reproduce", "simulate", "validate", "sweep", "smoke", "pilot")
+RUN_PURPOSES: Final = ("reproduce", "simulate", "validate", "sweep", "smoke", "pilot", "lab")
 FIDELITIES: Final = ("L0", "L1", "L2", "L3")
 # How a run failed (blueprint §13); decides retries and what the UI says.
 FAILURE_CLASSES: Final = (
@@ -106,7 +106,10 @@ INFERENCE_DECISIONS: Final = (
 
 
 # Stage 6: who put a target or a ledger value there (the owner's additions are checked by code).
-ORIGINS: Final = ("extracted", "user")
+# "operator": added by an agent operating the owner's account (automation), never a person's
+# confirmation (Stage 7, U-S6-5 decision).
+ORIGINS: Final = ("extracted", "user", "operator")
+ADDED_ORIGINS: Final = ("user", "operator")  # added from the paper on the owner's account
 
 
 def one_of(column: str, values: tuple[str, ...]) -> str:
@@ -170,6 +173,22 @@ class AuditLog(Base):
     target: Mapped[str | None] = mapped_column(Text)
     data: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
     created_at: Mapped[datetime] = created_at()
+
+
+class SystemFlag(Base):
+    """Operator switches for the whole deployment (Stage 7), e.g. `compute_paused`.
+
+    The current value only; every change is also written to `audit_log`.
+    """
+
+    __tablename__ = "system_flags"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    updated_at: Mapped[datetime] = updated_at()
 
 
 # --------------------------------------------------------------------------- papers
@@ -265,6 +284,9 @@ class Study(Base):
     run_scope: Mapped[str | None] = mapped_column(Text)
     simulate_probe: Mapped[dict[str, Any] | None] = mapped_column()
     execution_complete: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    # Stage 7 (U-S6-17): a declared post-pilot stop gate {full_runs_max_usd, stage_reserve_usd}.
+    # When set, full runs never start before an approval that code refuses if the gate fails.
+    stop_gate: Mapped[dict[str, Any] | None] = mapped_column()
     spent_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
     # use_alter: studies and revisions reference each other.
     current_revision_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -299,6 +321,10 @@ class Revision(Base):
             f"classification IS NULL OR {one_of('classification', CLASSIFICATIONS)}",
             name="classification",
         ),
+        CheckConstraint(
+            f"scoped_classification IS NULL OR {one_of('scoped_classification', CLASSIFICATIONS)}",
+            name="scoped_classification",
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -311,6 +337,11 @@ class Revision(Base):
     status: Mapped[str] = mapped_column(Text, server_default=sql_text("'in_progress'"))
     classification: Mapped[str | None] = mapped_column(Text)
     reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    # Stage 7 (verdict policy 1.3): the class within a scope approved before any result, with the
+    # excluded targets. NULL when no scope applies. `classification` stays the whole-paper class.
+    scoped_classification: Mapped[str | None] = mapped_column(Text)
+    scoped_reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    scope_excluded: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
     # What this revision runs (§15.2). Set by PLANNING and GENERATING.
     spec_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("method_specs.id", ondelete="SET NULL")
@@ -466,6 +497,9 @@ class Target(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Stage 7: who confirmed on the owner's account: NULL for the owner in person, else the
+    # operator's name (a script or agent id). An operator's confirmation is never the user's.
+    confirmed_actor: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
 
 
@@ -537,12 +571,17 @@ class ExperimentPlan(Base):
     est_cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=sql_text("0"))
     approval_state: Mapped[str] = mapped_column(Text, server_default=sql_text("'not_needed'"))
     approval_reasons: Mapped[list[Any]] = mapped_column(server_default=sql_text("'[]'::jsonb"))
+    # Stage 7: the post-pilot stop gate of a Study that declares one: {state: pending|passed,
+    # checked_at, full_runs_usd, stage_usd, reason}. Full runs start only once it is "passed".
+    stop_gate_state: Mapped[dict[str, Any] | None] = mapped_column()
     approved_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set for an inference study's simulation and validation plans (Stage 5); NULL for the
     # revision's own reproduction plan.
+    # Stage 7 (F22): an exploratory Lab plan. Never the Study's plan, never compared.
+    lab: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     inference_study_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("inference_studies.id", ondelete="CASCADE"), index=True
     )
@@ -800,6 +839,9 @@ class InferenceStudy(Base):
     k: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     m: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     screen: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    # Security L-3: the experiments every simulation runs, frozen at start (the ones priced and
+    # approved). NULL only for inferences started before this column existed.
+    base_entries: Mapped[list[Any] | None] = mapped_column(nullable=True)
     posterior: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
     diagnostics: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
     validation: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))

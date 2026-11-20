@@ -57,6 +57,22 @@ def test_every_figure_is_found_with_the_right_scale(case: str) -> None:
         assert figures[figure["name"]].page == figure["page"]
 
 
+S7 = sorted(path.stem for path in (OUT / "s7").glob("s7_*.pdf"))
+
+
+@pytest.mark.parametrize("case", S7)
+def test_the_stage7_batch_figures_have_the_right_scale(case: str) -> None:
+    """EVALUATION_PLAN v1.11: in s7_mlp_04, 05 and 10 the wide labels "4 x 10^-1" started just
+    outside the label window while their raised exponents fell inside and were read as tick
+    labels of -1, which forced a linear fit of a log axis. Every s7 figure is checked."""
+    key = json.loads((OUT / "s7" / f"{case}.answer_key.json").read_text())
+    paper = ParsedPaper.model_validate(parse_pdf(str(OUT / "s7" / f"{case}.pdf"), max_pages=20))
+    figures = {f.reference: f for page in paper.pages for f in digitise_page(page)}
+    for figure in key["figures"]:
+        assert figure["name"] in figures, figure["name"]
+        assert figures[figure["name"]].y_axis.scale == figure["yscale"], figure["name"]
+
+
 @pytest.mark.parametrize("case", CASES)
 def test_series_are_within_half_a_percent_of_each_axis(case: str) -> None:
     figures = _figures(case)
@@ -144,3 +160,19 @@ def test_the_table_in_a_real_paper_is_found() -> None:
     key = _key("cc1_mlp")
     values = {n.value for table in tables for n in table_numbers(table)}
     assert key["reported_accuracy"]["64"] in values
+
+
+def test_a_raised_exponent_without_its_base_is_never_a_tick_label() -> None:
+    """EVALUATION_PLAN v1.11, second guard: tick labels share one size; an exponent is smaller."""
+    from app.contracts.parsed import ParsedSpan
+    from app.ingest.figures import _with_exponents
+
+    spans = [
+        ParsedSpan(text="10", bbox=[183.5, 373.1, 195.0, 383.6], size=9.0, font="F"),
+        ParsedSpan(text="0", bbox=[195.1, 371.9, 199.1, 379.3], size=6.3, font="F"),
+        ParsedSpan(text="2 \u00d7 10", bbox=[168.1, 329.6, 196.3, 340.1], size=9.0, font="F"),
+        ParsedSpan(text="0", bbox=[196.4, 328.4, 200.4, 335.8], size=6.3, font="F"),
+        # the exponent of a "4 x 10" whose base was not selected
+        ParsedSpan(text="\u22121", bbox=[191.4, 429.3, 200.7, 436.7], size=6.3, font="F"),
+    ]
+    assert sorted(value for value, _, _ in _with_exponents(spans)) == [1.0, 2.0]

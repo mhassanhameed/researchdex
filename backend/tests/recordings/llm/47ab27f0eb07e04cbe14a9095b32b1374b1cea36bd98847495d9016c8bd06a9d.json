@@ -1,0 +1,370 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [
+        {
+          "evidence": [
+            {
+              "page": 11,
+              "quote": "The 814 different viruses analyzed have"
+            }
+          ],
+          "text": "Virus Bulletin prevalence data, Feb 1996 to Mar 2000, 814 viruses grouped into boot, file and macro strains."
+        },
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "number of nodes ranging from N = 103 to N = 8.5 \u00d7 106"
+            }
+          ],
+          "text": "Synthetic Barabasi-Albert scale-free networks, N from 10^3 to 8.5x10^6, m=4."
+        }
+      ],
+      "environment": {
+        "evidence": [],
+        "text": "Not specified."
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "The prevalence is computed averaging over at least 100 different starting configurations"
+          }
+        ],
+        "text": "Steady-state prevalence rho vs 1/lambda fit to exp(-C/lambda); surviving probability Ps(t) exponential tail; rho_k vs k compared with Eq. 2."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 12,
+              "quote": "Persistence \u03c1 as a function of 1/\u03bb for different network sizes"
+            }
+          ],
+          "text": "Fig 2: prevalence rho vs 1/lambda for N=1e5 to 8.5e6."
+        },
+        {
+          "evidence": [
+            {
+              "page": 13,
+              "quote": "Surviving probability Ps(t) for a spreading rate \u03bb = 0.065 in scale-free networks of"
+            }
+          ],
+          "text": "Fig 3a: Ps(t) at lambda=0.065 for four network sizes; Fig 3b: rho_k vs 1/k at N=5e5, lambda=0.1."
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "Initially we infect half of the nodes in the network, and iterate the"
+          }
+        ],
+        "text": "Half of the nodes infected initially; localized source for spreading from single node runs."
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "every time step a new"
+          }
+        ],
+        "text": "SIS model on BA scale-free graph: healthy nodes infected with rate nu if connected to an infected node, infected nodes cured with rate delta=1; lambda=nu/delta. Graph built by preferential attachment with m links per new node."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "We find the absence of an epidemic threshold and its associated critical"
+          }
+        ],
+        "text": "Show that SIS epidemic spreading on scale-free (Barabasi-Albert) networks has no epidemic threshold (lambda_c = 0), with prevalence rho ~ exp(-C/lambda), and compare with computer virus survival data."
+      },
+      "objective_fn": {
+        "evidence": [],
+        "text": "Not applicable (no training objective); mean-field equations for rho_k(t) used analytically."
+      },
+      "optimization": {
+        "evidence": [],
+        "text": "Not applicable."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "In this work we take m = 4."
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.m",
+        "rationale": "Stated.",
+        "value": "4"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Without lack of generality, we can set \u03b4 = 1."
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.delta",
+        "rationale": "Stated.",
+        "value": "1"
+      },
+      {
+        "alternatives": [
+          "sequential"
+        ],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "rules of the SIS model with parallel updating"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.update_scheme",
+        "rationale": "Stated.",
+        "value": "parallel"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "Initially we infect half of the nodes in the network"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.initial_infected_fraction",
+        "rationale": "Stated.",
+        "value": "0.5"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.8,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "averaging over at least 100 different starting configurations"
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "evaluation.n_initial_configs",
+        "rationale": "At least 100.",
+        "value": "100"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.8,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "least 10 different realizations of the random networks"
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "evaluation.n_network_realizations",
+        "rationale": "At least 10.",
+        "value": "10"
+      },
+      {
+        "alternatives": [
+          "m",
+          "4"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "low",
+        "inferable": false,
+        "label": "ASSUMED",
+        "path": "model.m0",
+        "rationale": "Only 'small number' given.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "simulation.transient_steps",
+        "rationale": "Run length to steady state not given.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "simulation.lambda_values",
+        "rationale": "Fig 2 spans 1/lambda about 7-20 but exact values not listed.",
+        "value": ""
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C3",
+      "data_availability": "public_manual",
+      "evidence": [
+        {
+          "page": 2,
+          "quote": "we study by large scale simulations and analytical methods the susceptible-infected-susceptible [11]"
+        },
+        {
+          "page": 3,
+          "quote": "we have analyzed the prevalence data reported by the Virus Bulletin [16] from February 1996 to March 2000"
+        }
+      ],
+      "framework": "other",
+      "paper_class": "scientific_simulation"
+    },
+    "targets": [
+      {
+        "description": "Characteristic lifetime of boot and macro viruses",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "\u03c4 \u2243 14 months for boot and macro viruses"
+          }
+        ],
+        "figure_ref": "Figure 1",
+        "kind": "scalar",
+        "metric": "tau (months)",
+        "primary": true,
+        "split": "Virus Bulletin data",
+        "testable": true,
+        "uncertainty": "",
+        "value": "14"
+      },
+      {
+        "description": "Characteristic lifetime of file viruses",
+        "evidence": [
+          {
+            "page": 11,
+            "quote": "\u03c4 \u2243 7 months for"
+          }
+        ],
+        "figure_ref": "Figure 1",
+        "kind": "scalar",
+        "metric": "tau (months)",
+        "primary": false,
+        "split": "Virus Bulletin data",
+        "testable": true,
+        "uncertainty": "",
+        "value": "7"
+      },
+      {
+        "description": "Steady-state prevalence decays as exp(-C/lambda) with no size scaling, so lambda_c=0",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "decays with decreasing \u03bb as \u03c1 \u223cexp(\u2212C/\u03bb), where C is a constant"
+          }
+        ],
+        "figure_ref": "Figure 2",
+        "kind": "curve",
+        "metric": "rho vs 1/lambda",
+        "primary": true,
+        "split": "SF networks",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Analytical prevalence at lowest order in lambda",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "\u03c1 = 2e\u22121/m\u03bb + h.o. ."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "rho",
+        "primary": true,
+        "split": "mean-field",
+        "testable": true,
+        "uncertainty": "",
+        "value": "2exp(-1/(m lambda))"
+      },
+      {
+        "description": "Surviving probability Ps(t) shows exponential tail after sharp initial drop, lifetime grows with N",
+        "evidence": [
+          {
+            "page": 13,
+            "quote": "The exponential behavior, following a sharp initial drop, is compatible with the data analysis of Fig. 1."
+          }
+        ],
+        "figure_ref": "Figure 3a",
+        "kind": "curve",
+        "metric": "Ps(t)",
+        "primary": false,
+        "split": "lambda=0.065",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "rho_k follows k lambda Theta/(1+k lambda Theta), 1/rho_k linear in 1/k",
+        "evidence": [
+          {
+            "page": 13,
+            "quote": "The plot recovers the form predicted in Eq.(2)."
+          }
+        ],
+        "figure_ref": "Figure 3b",
+        "kind": "trend",
+        "metric": "1/rho_k vs 1/k",
+        "primary": false,
+        "split": "N=5e5, lambda=0.1",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-20T20:59:56.162655+00:00",
+  "request_hash": "47ab27f0eb07e04cbe14a9095b32b1374b1cea36bd98847495d9016c8bd06a9d",
+  "usage": {
+    "cache_creation_input_tokens": 39534,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 2882
+  }
+}

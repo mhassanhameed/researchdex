@@ -27,6 +27,7 @@ from app.contracts.execution import (
     NotRun,
     PlanEntry,
     PlanOut,
+    RepositoryOut,
     ReusedFrom,
     RunDetailOut,
     RunOut,
@@ -145,6 +146,7 @@ async def load_execution(session: AsyncSession, *, owner_id: UUID, study_id: UUI
             .where(
                 ExperimentPlan.revision_id == study.current_revision_id,
                 ExperimentPlan.inference_study_id.is_(None),  # not an inference plan
+                ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
             )
             .order_by(ExperimentPlan.created_at.desc())
             .limit(1)
@@ -205,6 +207,19 @@ def _implementation_out(
         )
         if environment is not None
         else None,
+        repository=repository_of(row),
+    )
+
+
+def repository_of(row: Implementation) -> RepositoryOut | None:
+    """What a repository-mode implementation records about its source (Stage 6), or None."""
+    repo = row.generator.get("repository")
+    if not isinstance(repo, dict) or not repo.get("name"):
+        return None
+    return RepositoryOut(
+        name=str(repo["name"]),
+        source=str(repo.get("source") or ""),
+        readme_notes=[str(n) for n in repo.get("readme_notes") or []],
     )
 
 
@@ -291,7 +306,10 @@ async def rerun(
         raise NotFoundError("run not found")
     current = await session.scalar(
         select(ExperimentPlan.id)
-        .where(ExperimentPlan.revision_id == study.current_revision_id)
+        .where(
+            ExperimentPlan.revision_id == study.current_revision_id,
+            ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
+        )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)
     )

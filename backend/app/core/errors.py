@@ -46,6 +46,11 @@ class CsrfError(AppError):
     code = "csrf_failed"
 
 
+class ForbiddenError(AppError):
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "forbidden"
+
+
 class NotFoundError(AppError):
     status_code = status.HTTP_404_NOT_FOUND
     code = "not_found"
@@ -69,6 +74,28 @@ class UnsupportedMediaError(AppError):
 class BudgetExceededError(AppError):
     status_code = status.HTTP_402_PAYMENT_REQUIRED
     code = "llm_budget_exceeded"
+
+
+class RateLimitedError(AppError):
+    """Too many requests in a window, or a daily quota is used up. Sends `Retry-After`."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "rate_limited"
+
+    def __init__(self, message: str, *, retry_after_s: int, details: Any = None) -> None:
+        super().__init__(message, details=details)
+        self.retry_after_s = max(1, int(retry_after_s))
+
+
+class QuotaExceededError(RateLimitedError):
+    code = "quota_exceeded"
+
+
+class ServiceUnavailableError(AppError):
+    """A guard the request needs is down, so the request is refused (fail closed)."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "service_unavailable"
 
 
 class UpstreamError(AppError):
@@ -98,13 +125,16 @@ def _envelope(
 async def _handle_app_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)  # noqa: S101  (narrowing for mypy)
     logger.info("app_error", code=exc.code, status=exc.status_code, message=exc.message)
-    return _envelope(
+    response = _envelope(
         request,
         status_code=exc.status_code,
         code=exc.code,
         message=exc.message,
         details=exc.details,
     )
+    if isinstance(exc, RateLimitedError):
+        response.headers["Retry-After"] = str(exc.retry_after_s)
+    return response
 
 
 async def _handle_http_error(request: Request, exc: Exception) -> JSONResponse:

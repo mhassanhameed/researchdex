@@ -49,7 +49,13 @@ class TargetOut(Contract):
     role: str | None
     evidence_id: UUID
     confirmed_at: datetime | None
-    origin: str = "extracted"  # Stage 6: "user" when the owner added it from the paper
+    # Stage 6: "user" when the owner added it from the paper; Stage 7: "operator" when an
+    # automation agent did so on the owner's account.
+    origin: str = "extracted"
+    confirmed_actor: str | None = Field(
+        default=None,
+        description="The operator that confirmed it on the owner's account; null: the owner.",
+    )
 
 
 class SeriesOut(Contract):
@@ -111,6 +117,16 @@ class AddTargetRequest(Contract):
     page: Annotated[int, Field(ge=1, le=2000)]
     quote: Annotated[str, Field(min_length=8, max_length=600)]
     primary: bool = True
+
+
+class AddDeviationRequest(Contract):
+    """Stage 7: a way the reproduction knowingly differs from the paper, recorded as ASSUMED with
+    its reason (e.g. CC4: batch-norm statistics over one GPU, where the paper used two). Never
+    STATED, never quoted: it is a decision about the reproduction, not a fact from the paper."""
+
+    path: Annotated[str, Field(pattern=r"^deviation\.[a-z0-9_]+(\.[a-z0-9_]+)*$", max_length=120)]
+    value: Annotated[str, Field(min_length=1, max_length=120)]
+    rationale: Annotated[str, Field(min_length=20, max_length=600)]
 
 
 class AddParameterRequest(Contract):

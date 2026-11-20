@@ -538,6 +538,19 @@
     "TargetOut": {
       "additionalProperties": false,
       "properties": {
+        "confirmed_actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The operator that confirmed it on the owner's account; null: the owner.",
+          "title": "Confirmed Actor"
+        },
         "confirmed_at": {
           "anyOf": [
             {
@@ -649,13 +662,14 @@
         "role",
         "evidence_id",
         "confirmed_at",
-        "origin"
+        "origin",
+        "confirmed_actor"
       ],
       "title": "TargetOut",
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.18.0/study_understanding.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.24.0/study_understanding.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Empty until extraction has finished.",
@@ -730,5 +744,5 @@
   ],
   "title": "StudyUnderstanding",
   "type": "object",
-  "x-schema-version": "0.18.0"
+  "x-schema-version": "0.24.0"
 }

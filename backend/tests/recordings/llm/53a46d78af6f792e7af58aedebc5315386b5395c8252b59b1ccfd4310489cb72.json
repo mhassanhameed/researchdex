@@ -1,0 +1,357 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [],
+      "environment": {
+        "evidence": [],
+        "text": "Not specified."
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "P(k) is independent of time (and, subsequently, independent of the system size m0 + t),"
+          }
+        ],
+        "text": "Measure degree distribution P(k) on log-log axes and estimate slope; check time independence; compare with model A (uniform attachment) and model B (fixed N); check k_i(t) ~ t^0.5."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 11,
+              "quote": "using m0 = m = 4. The slope of the dashed line is"
+            }
+          ],
+          "text": "Fig 2A: model with m0=m=4, P(k) at t=150,000 and t=200,000, slope 2.9."
+        },
+        {
+          "evidence": [
+            {
+              "page": 11,
+              "quote": "The exponential connectivity distribution for model A, in the case of m0 = m = 1 (o), m0 = m = 3"
+            }
+          ],
+          "text": "Model A (no preferential attachment) with m0=m=1,3,5,7 gives exponential distribution."
+        },
+        {
+          "evidence": [
+            {
+              "page": 11,
+              "quote": "vertices added to the system at t1 = 5 and t2 = 95. The dashed line has slope 0.5."
+            }
+          ],
+          "text": "Connectivity of two vertices added at t1=5 and t2=95 over time, slope 0.5."
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "starting\nwith a small number (m0) of vertices"
+          }
+        ],
+        "text": "Start with a small number m0 of vertices; the initial wiring is not specified."
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "at every timestep we add a new vertex with m(\u2264 m0)"
+          }
+        ],
+        "text": "Barabasi-Albert growth model: start with m0 vertices, at each timestep add a new vertex with m (<= m0) edges to m different existing vertices chosen with preferential attachment."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "We next show that a model based on these two ingredients naturally leads to the observed"
+          }
+        ],
+        "text": "Show that growth plus linear preferential attachment yields a stationary scale-free degree distribution P(k) ~ k^-gamma, with gamma about 2.9 in simulation and 3 analytically."
+      },
+      "objective_fn": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "\u03a0(ki) = ki/"
+          }
+        ],
+        "text": "Attachment probability Pi(k_i) = k_i / sum_j k_j."
+      },
+      "optimization": {
+        "evidence": [],
+        "text": "None; stochastic network growth simulation."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [
+          "1",
+          "3",
+          "5",
+          "7"
+        ],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 11,
+            "quote": "using m0 = m = 4. The slope of the dashed line is"
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.m",
+        "rationale": "Used for Fig 2A; gamma independent of m.",
+        "value": "4"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 11,
+            "quote": "using m0 = m = 4. The slope of the dashed line is"
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.m0",
+        "rationale": "Stated for Fig 2A.",
+        "value": "4"
+      },
+      {
+        "alternatives": [
+          "150000"
+        ],
+        "confidence": 0.85,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 11,
+            "quote": "The power-law connectivity distribution at t = 150, 000 (o) and t = 200, 000"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.timesteps",
+        "rationale": "Snapshots at these times.",
+        "value": "200000"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.8,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "in the model we assumed\nlinear preferential attachment, that is \u03a0(k) \u223c k."
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.attachment_exponent_alpha",
+        "rationale": "Linear attachment.",
+        "value": "1"
+      },
+      {
+        "alternatives": [
+          "complete graph",
+          "random graph",
+          "isolated vertices"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "model.initial_graph",
+        "rationale": "Initial edges among m0 vertices are not given.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "low",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "evaluation.seeds",
+        "rationale": "Number of realizations and seeds not reported.",
+        "value": ""
+      },
+      {
+        "alternatives": [
+          "log-log linear fit",
+          "MLE"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "evaluation.fit_method",
+        "rationale": "Exponent fitting and binning method unspecified.",
+        "value": ""
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C1",
+      "data_availability": "none_needed",
+      "evidence": [
+        {
+          "page": 5,
+          "quote": "at every timestep we add a new vertex with m(\u2264 m0)"
+        },
+        {
+          "page": 5,
+          "quote": "This network evolves into a scale-invariant state with the probability"
+        }
+      ],
+      "framework": "numpy_scipy",
+      "paper_class": "scientific_simulation"
+    },
+    "targets": [
+      {
+        "description": "Model power-law exponent from simulation with m0=m=4",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "\u03b3model = 2.9\u00b10.1 (Fig. 2A)"
+          }
+        ],
+        "figure_ref": "Figure 2A",
+        "kind": "scalar",
+        "metric": "gamma_model",
+        "primary": true,
+        "split": "",
+        "testable": true,
+        "uncertainty": "0.1",
+        "value": "2.9"
+      },
+      {
+        "description": "Analytic stationary exponent, independent of m",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "giving \u03b3 = 3, independent of m."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "gamma",
+        "primary": true,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "3"
+      },
+      {
+        "description": "P(k) is stationary and independent of time/system size in the full model",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "P(k) is independent of time (and, subsequently, independent of the system size m0 + t),"
+          }
+        ],
+        "figure_ref": "Figure 2A",
+        "kind": "trend",
+        "metric": "P(k) at t=150000 vs 200000",
+        "primary": true,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Model A (no preferential attachment) gives exponential P(k), not scale-free",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "leads to P(k) \u223c exp(\u2212\u03b2k),"
+          }
+        ],
+        "figure_ref": "Figure 2B",
+        "kind": "qualitative",
+        "metric": "P(k) form",
+        "primary": true,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Vertex connectivity grows as k_i(t)=m(t/t_i)^0.5",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "which gives ki(t) = m(t/ti)0.5"
+          }
+        ],
+        "figure_ref": "Figure 2C",
+        "kind": "trend",
+        "metric": "slope of k_i vs t",
+        "primary": false,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "0.5"
+      },
+      {
+        "description": "Actor network exponent",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "where \u03b3actor = 2.3 \u00b1 0.1 (Fig. 1A)"
+          }
+        ],
+        "figure_ref": "Figure 1A",
+        "kind": "scalar",
+        "metric": "gamma_actor",
+        "primary": false,
+        "split": "",
+        "testable": false,
+        "uncertainty": "0.1",
+        "value": "2.3"
+      },
+      {
+        "description": "WWW exponent",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "\u03b3www = 2.1 \u00b1 0.1 ( Fig. 1B) (9)"
+          }
+        ],
+        "figure_ref": "Figure 1B",
+        "kind": "scalar",
+        "metric": "gamma_www",
+        "primary": false,
+        "split": "",
+        "testable": false,
+        "uncertainty": "0.1",
+        "value": "2.1"
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-20T20:59:56.162655+00:00",
+  "request_hash": "53a46d78af6f792e7af58aedebc5315386b5395c8252b59b1ccfd4310489cb72",
+  "usage": {
+    "cache_creation_input_tokens": 34698,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 2692
+  }
+}

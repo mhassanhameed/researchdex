@@ -3,6 +3,56 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.24.0 (2026-11-17)
+
+Additions only, so a minor bump.
+
+- `ImplementationOut.repository` (`RepositoryOut`): a repository-mode implementation's pinned source
+  and its README's own notes on reproducing the paper, verbatim (a Stage 6 known issue).
+
+## 0.23.0 (2026-11-17)
+
+Additions only, so a minor bump.
+
+- `AddDeviationRequest` and `POST /studies/{id}/deviations` (Stage 7): a known deviation of the
+  reproduction from the paper, recorded as ASSUMED with its reason under `deviation.*`.
+
+## 0.22.0 (2026-11-16)
+
+Additions only, so a minor bump.
+
+- The Lab (Stage 7, F22): `LabOut`, `LabParameterOut`, `LabExperimentOut`, `LabRunOut`,
+  `LabRunRequest`; run purpose `lab` (exploratory, never comparable).
+- Error code `demo_mode` (HTTP 503) when `DEMO_MODE=true`.
+
+## 0.21.0 (2026-11-16)
+
+Additions only, so a minor bump.
+
+- `app/contracts/ops.py` (Stage 7, admin-only Ops page): `OpsSummaryOut` (runs and Studies by
+  status, queued jobs, spend per day and per Study over 7 days, recent failures) and the compute
+  kill switch `ComputePauseOut` / `ComputePauseRequest`.
+- Error codes `rate_limited` and `quota_exceeded` (HTTP 429 with `Retry-After`), and `forbidden`
+  (403).
+
+## 0.20.0 (2026-11-14)
+
+Additions only, so a minor bump.
+
+- `ComparisonOut.scoped` (`ScopedClassOut`, `ExcludedTargetOut`) and
+  `RevisionSummary.scoped_classification`: verdict policy 1.3's class within a scope approved
+  before any run, shown as "<class> within approved scope" with every excluded target, next to
+  the whole-paper class (never instead of it). Decided after Stage 6's CC4 result (disclosed).
+
+## 0.19.0 (2026-11-14)
+
+Additions only, so a minor bump.
+
+- `TargetOut.origin` gains `operator`: a target added from the paper by an agent operating the
+  owner's account (automation), never presented as the owner's (Stage 7, U-S6-5 decision).
+- `TargetOut.confirmed_actor`: the operator that confirmed a target on the owner's account;
+  null when the owner confirmed it in person.
+
 ## 0.18.0 (2026-11-14)
 
 Additions only, so a minor bump.

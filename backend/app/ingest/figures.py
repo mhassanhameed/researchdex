@@ -172,10 +172,18 @@ def _with_exponents(spans: list[ParsedSpan]) -> list[tuple[float, ParsedSpan, bo
             if power is not None:
                 exponents.append(exponent)
                 labels.append((mantissa * 10.0**power, span, True))
+    # A raised exponent whose base was not selected is not a tick label (EVALUATION_PLAN v1.11:
+    # "-1" read as a label forced a linear fit of a log axis): tick labels share one font size,
+    # and an exponent is set clearly smaller.
+    sizes = [span.size for span in spans if _number(span.text) is not None or span in exponents]
+    sizes += [span.size for _, span, _ in labels]
+    largest = max(sizes, default=0.0)
     for span in spans:
         value = _number(span.text)
         is_power_base = any(label[1] is span for label in labels)
-        if value is not None and not is_power_base and not any(span is e for e in exponents):
+        smaller = span.size < largest * 0.9
+        raised = any(span is e for e in exponents)
+        if value is not None and not is_power_base and not raised and not smaller:
             labels.append((value, span, False))
     return labels
 
@@ -325,11 +333,12 @@ def digitise_page(page: ParsedPage) -> list[DigitisedFigure]:
             if frame.y1 < span.bbox[1] <= frame.y1 + _LABEL_REACH
             and frame.x0 - 10 <= span.bbox[0] <= frame.x1 + 10
         ]
+        # By the edge next to the axis (EVALUATION_PLAN v1.11): a wide label such as "4 x 10^-1"
+        # starts far from the frame, and selecting by its left edge kept only its exponent.
         beside = [
             span
             for span in page.spans
-            if frame.x0 - _LABEL_REACH <= span.bbox[0]
-            and span.bbox[2] <= frame.x0
+            if frame.x0 - _LABEL_REACH <= span.bbox[2] <= frame.x0
             and frame.y0 - 10 <= span.bbox[1] <= frame.y1 + 10
         ]
         if len(under) > _MAX_LABELS or len(beside) > _MAX_LABELS:

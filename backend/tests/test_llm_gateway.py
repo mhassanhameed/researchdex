@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import LlmModeName
-from app.core.errors import AppError, BudgetExceededError
+from app.core.errors import AppError, BudgetExceededError, QuotaExceededError
 from app.core.llm import (
     LlmGateway,
     LlmRefusedError,
@@ -293,3 +294,132 @@ async def test_a_study_cannot_pass_its_token_budget(
         await gateway.call(_request(study_id=study_id, feedback="again"))
 
     assert client.parse_calls == 1
+
+
+async def test_an_owner_cannot_pass_the_daily_token_quota_across_studies(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    """Stage 7: the quota counts every Study of the owner over 24 hours; admins are exempt."""
+    async with sessions.begin() as session:
+        user = User(email="q@example.org", password_hash="x")
+        admin = User(email="a@example.org", password_hash="x", role="admin")
+        paper = Paper(filename="p.pdf", object_key="k", sha256="q" * 64)
+        session.add_all([user, admin, paper])
+        await session.flush()
+        first = Study(owner_id=user.id, paper_id=paper.id, title="one")
+        second = Study(owner_id=user.id, paper_id=paper.id, title="two")
+        theirs = Study(owner_id=admin.id, paper_id=paper.id, title="admin")
+        session.add_all([first, second, theirs])
+    client = FakeClient()
+    gateway = _gateway(sessions, tmp_path, client)
+    gateway._owner_tokens_per_day = 17_500  # one call fits, a second one does not
+
+    await gateway.call(_request(study_id=first.id))
+    with pytest.raises(QuotaExceededError, match="daily model token quota") as refused:
+        await gateway.call(_request(study_id=second.id, feedback="other study"))
+    assert refused.value.status_code == 429
+    await gateway.call(_request(study_id=theirs.id, feedback="admin"))
+    await gateway.call(_request(study_id=theirs.id, feedback="admin again"))
+    assert client.parse_calls == 3
+
+
+# ---------------------------------------------------------------- Message Batches (Stage 7)
+class FakeBatchClient(FakeClient):
+    """Answers every batched request; one of them can come back cut off or errored."""
+
+    def __init__(self, *, cut_off: int = -1, errored: int = -1) -> None:
+        super().__init__()
+        self.cut_off, self.errored = cut_off, errored
+        self.batches: list[list[tuple[str, dict[str, Any]]]] = []
+        self.polls = 0
+
+    async def batch_submit(self, requests: list[tuple[str, dict[str, Any]]]) -> str:
+        self.batches.append(requests)
+        return f"batch-{len(self.batches)}"
+
+    async def batch_status(self, batch_id: str) -> str:
+        self.polls += 1
+        return "ended" if self.polls % 2 == 0 else "in_progress"
+
+    async def batch_results(self, batch_id: str) -> dict[str, ProviderResponse | str]:
+        out: dict[str, ProviderResponse | str] = {}
+        for i, (key, _) in enumerate(self.batches[-1]):
+            if i == self.errored:
+                out[key] = "errored"
+                continue
+            stop = "max_tokens" if i == self.cut_off else "end_turn"
+            out[key] = ProviderResponse({"value": i}, Usage(100, 1000, 900, 0), stop)
+        return out
+
+
+async def _no_wait(_: float) -> None:
+    return None
+
+
+async def test_collected_calls_go_out_as_one_batch_at_half_price_then_replay(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    from app.core.llm.gateway import BatchCollector, PendingBatchCall, flush_batch
+
+    client = FakeBatchClient(cut_off=2)
+    gateway = _gateway(sessions, tmp_path, client)
+    gateway._collector = BatchCollector()
+    requests = [_request(feedback=f"paper {i}") for i in range(3)]
+    for request in requests:
+        with pytest.raises(PendingBatchCall):
+            await gateway.call(request)
+    with pytest.raises(PendingBatchCall):
+        await gateway.call(requests[0])  # asked again: queued once
+    assert len(gateway._collector.pending) == 3 and client.parse_calls == 0
+
+    report = await flush_batch(gateway, client, poll_s=1, sleep=_no_wait)
+
+    assert report is not None and len(client.batches) == 1 and len(client.batches[0]) == 3
+    params = client.batches[0][0][1]
+    assert params["output_config"]["format"]["type"] == "json_schema"
+    assert report.succeeded == 2 and list(report.failed.values()) == ["llm_truncated"]
+    full = Usage(100, 1000, 900, 0).cost_usd
+    assert report.cost_usd == 3 * full / 2  # all three billed, at half price
+    lines = [json.loads(line) for line in (tmp_path / "spend.jsonl").read_text().splitlines()]
+    assert [line["mode"] for line in lines] == ["batch"] * 3
+    assert gateway._collector.pending == {}
+    # The workload runs again: the two answers replay, the cut-off one is asked again.
+    assert (await gateway.call(requests[0])).output.value == 0
+    assert (await gateway.call(requests[1])).output.value == 1
+    with pytest.raises(PendingBatchCall):
+        await gateway.call(requests[2])
+    assert client.parse_calls == 0  # nothing ever went out as a direct call
+
+
+async def test_collect_mode_counts_queued_calls_against_the_cap(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    from app.core.llm.gateway import BatchCollector, PendingBatchCall
+    from app.core.llm.pricing import worst_case_cost
+
+    one = worst_case_cost(1000, _request().max_tokens, batch=True)
+    assert one == worst_case_cost(1000, _request().max_tokens) / 2
+    client = FakeBatchClient()
+    gateway = _gateway(sessions, tmp_path, client, cap=str(one * 2 + one / 2))
+    gateway._collector = BatchCollector()
+    for i in range(2):
+        with pytest.raises(PendingBatchCall):
+            await gateway.call(_request(feedback=f"p{i}"))
+    with pytest.raises(SpendCapExceededError):
+        await gateway.call(_request(feedback="p2"))  # two queued worst cases + this one > cap
+    assert len(gateway._collector.pending) == 2
+
+
+async def test_an_errored_batch_request_is_not_billed_or_recorded(
+    sessions: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    from app.core.llm.gateway import BatchCollector, PendingBatchCall, flush_batch
+
+    client = FakeBatchClient(errored=0)
+    gateway = _gateway(sessions, tmp_path, client)
+    gateway._collector = BatchCollector()
+    with pytest.raises(PendingBatchCall):
+        await gateway.call(_request())
+    report = await flush_batch(gateway, client, poll_s=1, sleep=_no_wait)
+    assert report is not None and report.failed and report.cost_usd == 0
+    assert not (tmp_path / "spend.jsonl").exists()

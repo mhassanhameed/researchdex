@@ -1,0 +1,65 @@
+{
+ "case": "ba1999_mask",
+ "study_id": "6442b837-074b-40d5-9417-dd46778ff7bd",
+ "inference_study_id": "f9930346-369a-4f8a-a527-c8ce11320cd7",
+ "status": "BLOCKED",
+ "decision": "not_possible",
+ "decision_reason": "no inferable unstated parameter has a prior in the library",
+ "parameters": [],
+ "skipped": {
+  "evaluation.seeds": "no prior in the library",
+  "evaluation.binning": "no prior in the library",
+  "model.m0_equals_m_fig2A": "no prior in the library",
+  "model.initial_graph_edges": "no prior in the library"
+ },
+ "roles": {
+  "11c4b37e-4e63-48d2-9f2c-fdfbbc51e7fe": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "4f8f51a5-f453-478f-aec0-b3613ff2d5f2": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "715c6e15-6944-476e-85fb-ad1f34c5714b": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "899e35dd-0df6-4515-84a9-673dac78540d": {
+   "role": "display",
+   "reason": "not testable by a run"
+  },
+  "c029af9c-ffc7-495c-bb22-d289faac9fc7": {
+   "role": "display",
+   "reason": "not testable by a run"
+  },
+  "d10752eb-9864-4e62-a493-aab98b870eb6": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  }
+ },
+ "k": 0,
+ "m": 0,
+ "n_sims": 0,
+ "screen": {},
+ "posterior": {},
+ "diagnostics": {
+  "return_to": "BLOCKED"
+ },
+ "validation": {},
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 0,
+  "done": 0,
+  "usd": "0"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": null,
+   "reasons": [],
+   "verdicts": []
+  }
+ ]
+}

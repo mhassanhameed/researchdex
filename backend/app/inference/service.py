@@ -21,7 +21,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
 from typing import Any, Final
 from uuid import UUID
 
@@ -32,9 +32,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.compare.mapping import ExperimentData, RunData, Series, TargetData
 from app.compare.policy import load_policy
 from app.compare.verdicts import Context, judge
-from app.compute.planner import CPU_CORE_HOUR_USD
+from app.compute.planner import CPU_CORE_HOUR_USD, run_cost
 from app.contracts.events import AgentName, Event, EventIn, EventType
 from app.contracts.execution import (
+    ApprovalState,
+    ComputeBackendName,
     ConfigDiff,
     Fidelity,
     Hardware,
@@ -77,8 +79,18 @@ from app.inference.roles import (
     calibration_ids,
     validation_ids,
 )
+from app.ops import service as ops
 from app.studies.comparison import _load, fitted_in_lineage, paper_seed_count
-from app.studies.execution import CAP_REFUSED, Execution, event, transition
+from app.studies.execution import (
+    CAP_REFUSED,
+    ENGINE_RESERVATION,
+    Execution,
+    event,
+    lock_owner_quota,
+    owner_quota_refusal,
+    replan,
+    transition,
+)
 from app.studies.leases import LeaseLostError
 from app.studies.states import StudyStatus
 
@@ -91,6 +103,7 @@ ROUND0: Final = 200
 ROUND1: Final = 150
 HELDOUT: Final = 100
 PREDICTIVE: Final = 20
+SIMULATIONS: Final = ROUND0 + ROUND1 + HELDOUT + PREDICTIVE  # the most points one inference runs
 POSTERIOR_SAMPLES: Final = 4000
 KEPT_SAMPLES: Final = 1000
 SBC_SAMPLES: Final = 100
@@ -102,6 +115,7 @@ POLL: Final = timedelta(seconds=5)
 TERMINAL_RUNS: Final = {"DONE", "FAILED", "CANCELLED"}
 ENDED: Final = ("decided", "failed")  # an inference that will take no further step
 HARNESS_MAX_BATCH: Final = 1024  # rdx_harness.run.MAX_BATCH
+ENGINE_GRACE_S: Final = 600  # an engine reservation outlives its timeout by this much
 _SIM_NAME: Final = re.compile(
     r"sim/(\d{1,7})/(\d{1,10})/(.+)"
 )  # an inference that will take no further step
@@ -139,6 +153,50 @@ class BaseEntry:
     est_seconds: float
     fidelity: Fidelity
     config_diff: list[ConfigDiff]
+    # Security audit M3: planned by inference with the unknowns supplied, so it is in no plan
+    # the user approved; it never needs a GPU (refused) and its cost is approved at start.
+    replanned: bool = False
+
+
+def _dump_base(entry: BaseEntry) -> dict[str, Any]:
+    return {
+        "experiment": entry.experiment,
+        "params": entry.params,
+        "seeds": entry.seeds,
+        "hardware": entry.hardware.model_dump(mode="json"),
+        "timeout_s": entry.timeout_s,
+        "est_seconds": entry.est_seconds,
+        "fidelity": entry.fidelity.value,
+        "config_diff": [d.model_dump(mode="json") for d in entry.config_diff],
+        "replanned": entry.replanned,
+    }
+
+
+def _load_base(data: dict[str, Any]) -> BaseEntry:
+    return BaseEntry(
+        data["experiment"],
+        dict(data["params"]),
+        list(data["seeds"]),
+        Hardware.model_validate(data["hardware"]),
+        int(data["timeout_s"]),
+        float(data["est_seconds"]),
+        Fidelity(data["fidelity"]),
+        [ConfigDiff.model_validate(d) for d in data["config_diff"]],
+        bool(data["replanned"]),
+    )
+
+
+async def _frozen_base(
+    session: AsyncSession, inference: InferenceStudy, settings: Settings
+) -> list[BaseEntry]:
+    """Security L-3: every phase simulates the experiments frozen at start, never a plan that
+    changed since (a newer plan, or a re-plan with other code). Inferences started before the
+    freeze recompute them, as they always did."""
+    if inference.base_entries is not None:
+        return [_load_base(e) for e in inference.base_entries]
+    return await _base_entries(
+        session, inference.revision_id, unknowns=_unknowns(inference), settings=settings
+    )
 
 
 def _prior_of(data: dict[str, Any]) -> Prior:
@@ -209,6 +267,7 @@ class Inference:
             self.execution.events,
             study,
             user_id=user_id,
+            settings=self.settings,
             roles=roles,
             budget_usd=budget_usd,
         )
@@ -227,6 +286,9 @@ class Inference:
             return
         try:
             again = await self._advance(study_id, token, inference_id)
+        except _HeldError:  # paused or demo: nothing changes; tried again on a later tick
+            await self._release(study_id, token, again=True)
+            return
         except _RefusedError as refused:
             await self._end(
                 study_id, token, inference_id, InferenceDecision.NOT_POSSIBLE, refused.message
@@ -734,7 +796,7 @@ class Inference:
             assert revision is not None and revision.implementation_id is not None  # noqa: S101
             implementation = await session.get(Implementation, revision.implementation_id)
             assert implementation is not None  # noqa: S101
-            base = await _base_entries(session, inference.revision_id)
+            base = await _frozen_base(session, inference, self.settings)
             parameters = list(
                 (
                     await session.scalars(
@@ -1013,7 +1075,7 @@ class Inference:
             assert inference is not None  # noqa: S101
             loaded = await _load(session, study_id, inference.revision_id)
             calibration = {str(t) for t in inference.calibration_target_ids}
-            base = await _base_entries(session, inference.revision_id)
+            base = await _frozen_base(session, inference, self.settings)
         targets = [t for t in loaded[0] if t.id in calibration]  # validation never gets here
         experiments = [ExperimentData(b.experiment, b.params, frozenset(), ()) for b in base]
         frozen = inference.screen.get("channels")
@@ -1099,6 +1161,12 @@ class Inference:
     ) -> EngineResult:
         if len(job["theta"]) < 20:
             raise EngineError("fewer than 20 simulations finished; the posterior cannot be trained")
+        async with self.sessions() as session:
+            held = self.settings.demo_mode or await ops.is_compute_paused(session)
+        if held:  # security audit M1: the kill switch stops engine runs too
+            log.warning("compute_paused_engine_held", study_id=str(study_id))
+            raise _HeldError("compute is paused")
+        reserved = False
         if self.execution.runtime.bills:  # the engine's worst case must fit the budget too
             from app.compute.inference_engine import ENGINE_HARDWARE, ENGINE_TIMEOUT_S
 
@@ -1108,19 +1176,62 @@ class Inference:
                 * CPU_CORE_HOUR_USD
                 * Decimal(str(ENGINE_HARDWARE.cpu))
             )
-            async with self.sessions() as session:
-                study = await session.get(Study, study_id)
-                refusal = await self._unaffordable(session, study, worst) if study else None
-            if refusal is not None:
-                raise _RefusedError(refusal.replace("simulations", "inference engine run"))
+            await self._reserve_engine(study_id, inference_id, worst, ENGINE_TIMEOUT_S)
+            reserved = True
         try:
-            result = await self.engine.run(job)
-        except EngineError as error:
-            await self._charge(study_id, inference_id, error.cost_usd)
-            raise
-        _check_shapes(result, job)
-        await self._charge(study_id, inference_id, result.cost_usd)
-        return result
+            try:
+                result = await self.engine.run(job)
+            except EngineError as error:
+                await self._charge(study_id, inference_id, error.cost_usd)
+                raise
+            _check_shapes(result, job)
+            await self._charge(study_id, inference_id, result.cost_usd)
+            return result
+        finally:
+            if reserved:
+                await self._release_engine(inference_id)
+
+    async def _reserve_engine(
+        self, study_id: UUID, inference_id: UUID, worst: Decimal, timeout_s: float
+    ) -> None:
+        """Security audit M2 (Stage 7): an engine run counts against the owner's daily compute
+        quota like any run. Checked under the owner's lock; while it runs, its worst case is
+        reserved on the InferenceStudy (so parallel claims see it) until `_release_engine`, or
+        until its timeout has passed if the worker died."""
+        async with self.sessions.begin() as session:
+            study = await session.get(Study, study_id)
+            inference = await session.get(InferenceStudy, inference_id, with_for_update=True)
+            if study is None or inference is None:
+                raise _RefusedError("the Study or its inference no longer exists")
+            refusal = await self._unaffordable(session, study, worst)
+            if refusal is None:
+                await lock_owner_quota(session, study.owner_id)
+                refusal = await owner_quota_refusal(
+                    session,
+                    study.owner_id,
+                    worst,
+                    limit=self.settings.quota_compute_usd_per_day,
+                    exclude_inference=inference_id,
+                )
+            if refusal is not None:
+                raise _RefusedError(
+                    refusal.replace("simulations", "inference engine run").replace(
+                        "the next run", "the inference engine run"
+                    )
+                )
+            until = datetime.now(UTC) + timedelta(seconds=timeout_s + ENGINE_GRACE_S)
+            inference.diagnostics = {
+                **inference.diagnostics,
+                ENGINE_RESERVATION: {"usd": str(worst), "until": until.isoformat()},
+            }
+
+    async def _release_engine(self, inference_id: UUID) -> None:
+        async with self.sessions.begin() as session:
+            inference = await session.get(InferenceStudy, inference_id, with_for_update=True)
+            if inference is not None and ENGINE_RESERVATION in inference.diagnostics:
+                inference.diagnostics = {
+                    k: v for k, v in inference.diagnostics.items() if k != ENGINE_RESERVATION
+                }
 
     async def _charge(self, study_id: UUID, inference_id: UUID, cost: Decimal) -> None:
         """Every Modal engine run is in the ledger, even when it failed."""
@@ -1367,6 +1478,10 @@ class _RefusedError(InferenceError):
     pass
 
 
+class _HeldError(InferenceError):
+    """Compute is paused (kill switch) or the deployment is in demo mode: hold, change nothing."""
+
+
 # ------------------------------------------------------------------------------ starting
 @dataclass(frozen=True)
 class Proposal:
@@ -1451,10 +1566,16 @@ async def start_inference(
     study: Study,
     *,
     user_id: UUID | None,
+    settings: Settings,
     roles: dict[str, str] | None = None,
     budget_usd: Decimal | None = None,
 ) -> tuple[InferenceStudy, list[Event]]:
-    """Freeze the unknowns and the roles, then INFERRING (or a recorded "not possible")."""
+    """Freeze the unknowns and the roles, then INFERRING (or a recorded "not possible").
+
+    Security audit M3: when inference must plan the experiments itself (the revision runs
+    nothing without the unknowns), nothing the user approved covers them, so on billed compute
+    the start is refused unless `budget_usd` approves at least the preview's estimate; a
+    re-plan that needs a GPU is always refused."""
     # Two taps, one inference: lock the row and re-read it (it may be cached in this session).
     locked = await session.get(Study, study.id, with_for_update=True, populate_existing=True)
     if locked is not None:
@@ -1493,6 +1614,23 @@ async def start_inference(
         _decide(inference, InferenceDecision.NOT_POSSIBLE, proposal.why_not)
         stored = [await events.append_in_session(session, _decided_event(study, inference, None))]
         return inference, stored
+    # Security audit L-d: one set of experiments is priced and frozen, never two computations.
+    base = await _base_entries(
+        session, proposal.revision.id, unknowns=proposal.unknowns, settings=settings
+    )
+    estimate = await estimate_inference(
+        session, settings, proposal.revision.id, proposal.unknowns, SIMULATIONS, base=base
+    )
+    if (
+        estimate.replanned
+        and estimate.usd > 0
+        and (budget_usd is None or budget_usd < estimate.usd)
+    ):
+        raise InferenceError(
+            f"this inference plans experiments that are in no approved plan; approve at least "
+            f"${estimate.usd:.2f} (the preview's estimate) to start it"
+        )
+    inference.base_entries = [_dump_base(b) for b in base]  # L-3: what was priced runs
     if budget_usd is not None:  # the user approved this much more spending for the inference
         study.budget_usd = max(
             Decimal(study.budget_usd), Decimal(study.spent_usd) + Decimal(budget_usd)
@@ -1595,13 +1733,31 @@ def _ci(stats: dict[str, Any] | None) -> tuple[float, float] | None:
     return None
 
 
-async def _base_entries(session: AsyncSession, revision_id: UUID) -> list[BaseEntry]:
-    """One entry per experiment: the revision's L3 reproduce entries, else its simulate ones."""
+async def _base_entries(
+    session: AsyncSession,
+    revision_id: UUID,
+    *,
+    unknowns: list[Unknown] | None = None,
+    settings: Settings | None = None,
+) -> list[BaseEntry]:
+    """One entry per experiment: the revision's L3 reproduce entries, else its simulate ones.
+
+    Stage 7 (E5, Hassan's decision of 18 Nov): when the revision runs nothing because its plan
+    needs values that are exactly this inference's unknowns (CC2-like: the paper never states
+    the rates), the experiments are planned again with the unknowns supplied. Each simulation
+    then overwrites them with its own draw. Only experiments blocked by nothing but the
+    unknowns qualify; the revision's own plan, runs and class are untouched."""
     plan = await session.scalar(
         select(ExperimentPlan)
         .where(
             ExperimentPlan.revision_id == revision_id,
             ExperimentPlan.inference_study_id.is_(None),
+            ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
+            # Security re-audit M3-b: never a denied or pending plan; its experiments were not
+            # approved, so they are simulated only through the re-plan, which asks for approval.
+            ExperimentPlan.approval_state.in_(
+                (ApprovalState.APPROVED.value, ApprovalState.NOT_NEEDED.value)
+            ),
         )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)
@@ -1616,6 +1772,10 @@ async def _base_entries(session: AsyncSession, revision_id: UUID) -> list[BaseEn
                 chosen[e.experiment] = e
         if chosen:
             break
+    replanned = False
+    if not chosen and unknowns and settings is not None:
+        chosen = await _entries_needing_unknowns(session, revision_id, unknowns, settings)
+        replanned = bool(chosen)
     if not chosen:
         raise InferenceError("the revision has no experiment to simulate")
     # Seconds per simulation before any is measured: this revision's own measured run time
@@ -1626,6 +1786,7 @@ async def _base_entries(session: AsyncSession, revision_id: UUID) -> list[BaseEn
             select(Run.entry_key, Run.wall_s).where(
                 Run.revision_id == revision_id,
                 Run.inference_study_id.is_(None),
+                Run.purpose != RunPurpose.LAB.value,  # other values, other run times
                 Run.status == RunStatus.DONE.value,
                 Run.wall_s.is_not(None),
             )
@@ -1643,9 +1804,112 @@ async def _base_entries(session: AsyncSession, revision_id: UUID) -> list[BaseEn
             measured.get(e.experiment, e.est_seconds_per_run),
             Fidelity.L3,
             list(e.config_diff),
+            replanned,
         )
         for e in chosen.values()
     ]
+
+
+async def _entries_needing_unknowns(
+    session: AsyncSession, revision_id: UUID, unknowns: list[Unknown], settings: Settings
+) -> dict[str, PlanEntry]:
+    """The revision's experiments re-planned with every unknown given a placeholder value.
+
+    The planner plans an experiment with a supplied value only when everything that blocked it
+    is supplied (its `simulate_probe` rule), so an experiment that also lacks a value nobody
+    infers stays not run. The placeholder (the prior's centre) is never run: every simulation
+    replaces it with its own draw, and the placeholder's config-diff lines are dropped."""
+    revision = await session.get(Revision, revision_id)
+    if revision is None or revision.implementation_id is None:
+        return {}
+    implementation = await session.get(Implementation, revision.implementation_id)
+    if implementation is None:
+        return {}
+    placeholder: dict[str, Any] = {}
+    for u in unknowns:
+        values = analysis.run_values([u.prior], np.asarray([_default_theta(u)]))
+        placeholder[u.name] = values[0]
+    planning = {**implementation.experiments, "simulate_probe": placeholder}
+    plan = replan(planning, {}, settings)
+    names = set(placeholder)
+    chosen: dict[str, PlanEntry] = {}
+    for e in plan.entries.entries:
+        if e.purpose is RunPurpose.SIMULATE and e.experiment not in chosen:
+            if e.hardware.gpu:  # security audit M3: no approved plan ever priced this GPU
+                raise InferenceError(
+                    f"experiment {e.experiment!r} would need a GPU ({e.hardware.gpu}) to be "
+                    "simulated, and no approved plan covers it; inference refuses to plan it"
+                )
+            kept = [d for d in e.config_diff if d.run_label != "SIMULATE_PROBE"]
+            chosen[e.experiment] = e.model_copy(update={"config_diff": kept})
+    log.info(
+        "inference_planned_unknowns",
+        revision_id=str(revision_id),
+        unknowns=sorted(names),
+        experiments=sorted(chosen),
+    )
+    return chosen
+
+
+@dataclass(frozen=True)
+class InferenceEstimate:
+    usd: Decimal  # rounded up to the cent; see `basis` for what it rests on
+    basis: str
+    replanned: bool  # experiments planned by inference, in no plan the user approved
+
+
+async def estimate_inference(
+    session: AsyncSession,
+    settings: Settings,
+    revision_id: UUID,
+    unknowns: list[Unknown],
+    points: int,
+    base: list[BaseEntry] | None = None,
+) -> InferenceEstimate:
+    """The estimated compute an inference of `unknowns` costs, each experiment priced at its
+    own hardware (security audit M3: GPUs included). Raises InferenceError when there is no
+    experiment to simulate, or a re-plan would need a GPU."""
+    if base is None:
+        base = await _base_entries(session, revision_id, unknowns=unknowns, settings=settings)
+    replanned = any(b.replanned for b in base)
+    if settings.resolved_compute_backend is not ComputeBackendName.MODAL:
+        return InferenceEstimate(Decimal(0), "local or fake compute: no charge", replanned)
+    revision = await session.get(Revision, revision_id)
+    parameters = (
+        list(
+            (
+                await session.scalars(
+                    select(Parameter).where(Parameter.set_id == revision.parameter_set_id)
+                )
+            ).all()
+        )
+        if revision is not None and revision.parameter_set_id
+        else []
+    )
+    n_p = paper_seed_count(parameters) or DEFAULT_PAPER_SEEDS
+    per_experiment = points * n_p + 3 * 5  # simulations + the validation runs (3 points x 5)
+    usd = sum(
+        (run_cost(per_experiment * b.est_seconds, b.hardware, bills=True) for b in base),
+        Decimal(0),
+    ).quantize(Decimal("0.01"), rounding=ROUND_UP)
+    hardware = ", ".join(sorted({_describe(b.hardware) for b in base}))
+    seconds = ", ".join(f"{b.experiment} {b.est_seconds:.0f} s" for b in base)
+    basis = f"{per_experiment} simulations per experiment x ({seconds}) on {hardware}; " + (
+        "an estimate, not an upper bound: no run of these experiments was measured, so "
+        "the time is the planner's and a run may take up to 3x it before timing out. "
+        "They are planned by inference with the unknowns supplied and are in no plan you "
+        "approved, so starting requires approving this amount"
+        if replanned
+        else "an estimate: each time is the revision's measured run time (container start "
+        "included), else the planner's; engine runs, re-run failed points and slower "
+        "simulations are not included, and spending stays within the Study budget"
+    )
+    return InferenceEstimate(usd, basis, replanned)
+
+
+def _describe(hardware: Hardware) -> str:
+    cpu = f"{hardware.cpu:g} CPU cores at ${CPU_CORE_HOUR_USD} per core-hour"
+    return f"{cpu} + {hardware.gpu} at its hourly rate" if hardware.gpu else cpu
 
 
 def _entry(
@@ -1657,9 +1921,7 @@ def _entry(
     seconds: float,
 ) -> PlanEntry:
     timeout = int(min(max(seconds * 3 + 120, b.timeout_s), 6 * 3600))
-    cost = (
-        Decimal(str(seconds * len(seeds))) / 3600 * CPU_CORE_HOUR_USD * Decimal(str(b.hardware.cpu))
-    )
+    cost = run_cost(seconds * len(seeds), b.hardware, bills=True)  # M3: GPU priced too
     return PlanEntry(
         key=key[:120],
         experiment=b.experiment,

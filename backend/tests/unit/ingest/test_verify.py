@@ -233,6 +233,14 @@ def test_a_negation_ending_the_previous_sentence_does_not_count() -> None:
     assert verify_quote("these models are trained with a mini-batch of 128", page).verified
 
 
+def test_a_fuzzy_match_starting_on_a_space_does_not_swallow_the_previous_word() -> None:
+    """Stage 7 (He et al., p. 7 again): the quote ends at a line-break hyphen ("mini-"), so it
+    is matched fuzzily; the match began on the space after "dropout." and growing it to whole
+    words took in "dropout.", which put "no" just before the quote."""
+    page = _one_line("bn but with no dropout. these models are trained with a minibatch size")
+    assert verify_quote("These models are trained with a mini-", page).verified
+
+
 def test_a_negation_just_before_the_quote_is_seen() -> None:
     page = _one_line("we did not use a learning rate of 0.1 in our final runs")
     match = verify_quote("use a learning rate of 0.1 in our final runs", page)

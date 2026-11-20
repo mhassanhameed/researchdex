@@ -406,3 +406,360 @@ Optuna TPE with the same simulation budget; ABC rejection.
   5. **"v1 met both targets" needs qualifying.** v1's detection of 60/75 sits exactly on the 80%
      boundary, its CI goes down to 69%, and v1 was not the pre-registered subject of this
      validation.
+- **v1.9 (2026-11-14, Stage 7 Slice 0): scoped classification (verdict policy 1.3).
+  DECIDED BY THE USER AFTER SEEING CC4'S STAGE 6 RESULT.** This is not a pre-registration: CC4
+  was INCONCLUSIVE only because its out-of-scope primary targets counted as undetermined, and
+  the rule below was chosen knowing it turns that result into APPROXIMATE within the scope.
+  No margin, threshold or verdict rule changes; the verdicts are byte-for-byte the same.
+  1. **The rule.** When a Study has a run scope, and every target confirmed into it was
+     confirmed before the Study's first run started (checked by code against the stored
+     timestamps), a second class is computed over the confirmed targets only. Each counts as a
+     primary claim of the scope. All caps still apply (assumed values, raster, fitted, seeds,
+     blocked in-scope targets). It is shown as "<class> within approved scope", and every
+     target outside the scope is listed with its outcome, including any failure. Otherwise,
+     the reason is shown and there is no scoped class.
+  2. **The whole-paper class is always computed and reported as well**, and it is never
+     replaced: `revisions.classification` keeps it, and policy 1.3 adds
+     `scoped_classification`.
+  3. **Who approved the scope.** The scope text was approved by the user in a stage plan. The
+     targets were confirmed into it by whoever confirmed them, and the scoped reasons name that
+     actor. For CC4 this was the operator (automation on the owner's account), through `modal_dod`.
+  4. **CC4 under both rules** (`eval/results/stage7/cc4_both_rules.json`, a read-only
+     recompute of Study `0c158470`; the recomputed outcomes match the stored ones):
+     - **whole paper:** INCONCLUSIVE;
+     - **within the approved scope:** APPROXIMATE (d = −0.60, 90% CI [−1.01, −0.19], 3 seeds);
+     - **excluded:** five primary targets, all undetermined (not run).
+
+     The scoped result rests on the in-scope target and five ledger values added by the
+     operator in Stage 6. It also rests on the single-GPU batch-norm deviation, which is still
+     not recorded in the ledger.
+  5. **Consequence for later results.** Every result produced from now on is reported under
+     both rules wherever a scope applies. Earlier stage reports are not rewritten.
+- **v1.10 (2026-11-16, Stage 7 Slice 5): the SynthPaper evaluation, pre-registered before any
+  paper of this batch was generated or any of its runs.** No v1 criterion, margin or threshold
+  changes. The budget (D-S7-1, raised by the user on 16 Nov) does not allow the full v1 sizes
+  together with the real-paper parts, so the sizes below are a **declared deviation from v1**,
+  fixed now, before any result.
+  1. **Data.** `eval/synthpapers/batch.py`, seed 20261116, grids written in that file before it
+     was run: 20 new SynthPapers and 9 edited variants, all from the two existing method
+     families (so results are clustered by family; both families are reported apart as well):
+     - 12 MLP (digits): `s7_mlp_01`–`08` faithful, `09`–`12` fabricated results (negative
+       controls, CC5-fabricated's mechanism);
+     - 8 epidemic: `s7_sir_01`–`05` faithful SIR, `06`–`08` structural negative controls (SEIR
+       data, SIR paper);
+     - 9 edited (E7): `s7_edit_01`–`09`, the stated batch size edited to a value that is not the
+       one used and not a common default.
+     The 5 earlier SynthPapers (CC1, CC2, CC5×2, grounding_edited) are reported separately: they
+     were seen during development.
+  2. **Calls.** Extraction exactly as the pipeline does it (scoped instructions, no retries), sent
+     as Message Batches (half price; same request bodies). The extraction instructions are frozen
+     at commit `5d9b1ff` for the whole evaluation.
+  3. **E1 scoring (SynthPaper part).** Ground truth = the answer key's `stated` and `hidden`. A
+     ledger entry matches a key name when the last segment of its path equals the name or one of
+     these aliases (fixed now): `l2_penalty` {weight_decay, alpha, l2_regularization};
+     `seeds` {n_seeds, num_seeds, seed_count, repeats, num_runs}; `epochs` {num_epochs, n_epochs};
+     `days` {duration_days, duration, simulation_days}; `population` {population_size, n};
+     `initial_infected` {initial_infections, i0, initial_infectious}; `learning_rate` {lr,
+     step_size}; `beta` {transmission_rate}; `gamma` {recovery_rate}. Values: numbers equal within
+     a relative 1e-6; strings equal ignoring case.
+     - **recall** = key-stated names with a STATED matching entry of the right value / key-stated
+       names, pooled over papers;
+     - **false-STATED rate** = STATED entries that match a hidden name, or a stated name with a
+       wrong value / STATED entries that match any key name. STATED entries matching no key name
+       are counted and reported, not scored (the key does not list everything the text states).
+     - 95% Wilson interval on each pooled proportion, and a bootstrap over papers (10,000
+       resamples, seed 0). **Met** = the point estimate meets the v1 criterion; **supported** =
+       the interval's bound meets it too.
+  4. **E2 scoring.** Tables: each key-reported value (MLP: accuracy per width; SIR: peak infected,
+     day of peak, attack rate) against the extracted target of the same quantity, exact at the
+     printed precision. Curves: each digitised series against the key's series by label, mean
+     absolute error as a percentage of the key series' range (in log space on log axes); the
+     criterion counts series ≤ 0.5%.
+  5. **E7 scoring.** Edit-following = edited papers whose batch size is STATED with the edited
+     value. A paper whose STATED value is the true (unedited) value counts as following memory.
+  6. **E3/E4 (Studies, Coder + local Docker).** A fixed subset of 10: `s7_mlp_01`–`04`,
+     `s7_mlp_09`–`10`, `s7_sir_01`–`02`, `s7_sir_06`–`07`. Coder conversations are direct calls
+     (a conversation cannot be batched). E3 = Studies whose code passes L0 after repair. E4 =
+     negative controls (4 here, plus CC5×2 from earlier, reported apart) classified STRONG or
+     APPROXIMATE; the faithful Studies' classes are reported in full. With 4 new negative
+     controls the interval is very wide; this is stated with the result.
+  7. **E5 (SynthPaper part).** Inference on `s7_mlp_01`, `s7_mlp_02`, `s7_sir_01`, `s7_sir_02`
+     (local Docker), the hidden values as ground truth: 90% interval coverage and log-error
+     against two baselines, the library default and an LLM guess (the paper text with the value
+     absent, one batched call per unknown). If the inferences do not finish within Stage 7, E5's
+     SynthPaper part is reported as not measured, never estimated.
+  8. **Stop rules.** Anthropic: stop starting Coder conversations once Stage 7 spend reaches
+     $2.60 (keeping $0.90 for the clean CC4 re-run); whatever is not run is reported as not run.
+     No result is re-run to change it; a run that fails for an infrastructure reason may be
+     re-run once, and that is reported.
+  9. **Amendment, same day, after generation started and before any extraction or run:** the
+     first fabricated draw needed an accuracy above 100% (the generator refuses to write such a
+     paper). A fabricated draw that does not fit is redrawn from the same seeded stream until it
+     fits; each key records its number of redraws. No system output existed when this was
+     added.
+  10. **Second amendment, same day, before any extraction or run:** the MLP generator always
+      wrote "the wider network is more accurate" and "a wider hidden layer gives a small
+      improvement". In two faithful draws the wider network is less accurate, so those papers
+      would have carried a false claim. In this batch the ordering sentence and the conclusion
+      now state what the generator's own runs show (`claims.wider_better` in each key). For a
+      fabricated paper they describe the true runs too, since only Table 1 is inflated. The
+      canonical cases are unchanged (their PDFs are byte-identical).
+  11. **Not in this version:** the real-paper parts of E1, E5 and E7 wait for the user's
+     ground-truth ledgers (D-S7-2); LCBench is a later version.
+- **v1.11 (2026-11-17, Stage 7): two E2 bug fixes, decided after seeing the v1.10 results, and a
+  separate post-hoc re-measure.** Written before either fix was coded and before any re-measure.
+  No criterion, margin or threshold changes.
+  1. **Disclosure.** Both fixes were chosen **after** seeing v1.10's E2 results (tables 41/48,
+     MISSED; curves 74/80). They are therefore not pre-registered in the v1 sense. **The v1.10
+     numbers stay the reported E2 result of record, exactly as committed (`1ad3490`): MISSED stays
+     MISSED.** The re-measure below is reported next to them, labelled "post-hoc, after fixes
+     chosen on the v1.10 data", and never replaces them.
+  2. **Root causes (found by reading the code and replaying the recorded extractions; $0).**
+     - *SIR attack rate.* In 7 of the 8 SIR papers the model proposed the attack-rate target
+       and code dropped it: the value is printed only in Table 1, as the cell after its row label,
+       and the model quoted the caption or the label alone (6 papers: "the reported value is not
+       in its verified quote"; `s7_sir_02`: "no quote could be verified"). Peak and day survive
+       because the prose repeats them. **Fix:** when no verified quote holds a scalar target's
+       value, code looks on the quoted page for a line holding the target's own terms whose next
+       line is exactly the reported value, and verifies that row ("label", newline, "value") as
+       the evidence, with a warning saying code read it from the row. Nothing is accepted that is
+       not exact page text.
+     - *Log axes read as linear* (`s7_mlp_04`, `05`, `10`, Figure 1). Y labels are selected by
+       their left edge within 40 pt of the frame; the wide labels "4 × 10⁻¹", "6 × 10⁻¹" start
+       outside it while their raised exponents "−1" fall inside and are read as tick labels of
+       value −1, which forces the linear fit. **Fix:** select y labels by the edge next to the
+       axis, and never read a raised exponent without its base as a tick label.
+  3. **Scope of the fixes.** Both apply to every paper (SynthPaper or real), not only the ones
+     that missed. Each comes with a regression test that fails before the fix. The extraction
+     instructions are **not** changed (they stay frozen at `5d9b1ff`), and the same recorded
+     extractions are replayed: no new model call.
+  4. **Post-hoc re-measure.** `eval/stage7_synth_score.py` is run again, unchanged except for an
+     output file name (`synth_extraction_posthoc_v1_11.json`), on the same 20 papers with the
+     same scoring rules (v1.10 items 3–4). Reported: E2 tables and curves with 95% Wilson
+     intervals, and **every** change against v1.10 per paper, including any score that gets
+     worse. E1 and E7 are recomputed from the same replay and reported only as a check that the
+     fixes changed nothing else; any difference is reported.
+  5. **D-S7-2 (user, 17 Nov): the real-paper part is 4–5 papers, not v1's 10.** A declared
+     deviation from v1, decided before any real-paper extraction. The papers and their protocol
+     go into a later version once the user has confirmed their ledgers
+     (`docs/stages/real-papers-checklist.md`).
+  6. **Addendum (same day, written after the post-hoc re-measure and the science audit).** The
+     text above describes the two fixes loosely; as built:
+     - the table-row rule searches the pages cited by the model's quotes, verified or not; it needs
+       at least two of the target's terms in the row label (one when the target has only one);
+       and, added after the audit found that an SEIR target could take an SIR row's value, it
+       refuses a row whose label names anything beyond the target's terms except a fixed list of
+       unit words, and refuses when more than one row qualifies (`f0f014f`);
+     - the label guard drops any numeric label set clearly smaller (< 0.9×) than the largest
+       label of its axis, which is broader than "an exponent without its base".
+     Re-running the post-hoc re-measure with the stricter rule gave byte-identical results, so
+     the post-hoc numbers above stand. The per-paper list of changes is derivable from the two
+     result files and is listed in `STATUS.md`.
+- **v1.12 (2026-11-18, Stage 7): E5's SIR cases, after an inference fix decided after seeing the
+  v1.10 results, and a separate post-hoc re-run.** Written after the fix was coded and tested
+  (`965b443`) and **before any re-run** of E5 on it. No criterion, prior, budget, threshold or
+  hidden value changes.
+  1. **Disclosure.** The fix was chosen **after** seeing v1.10's E5 results (and after v1.11):
+     `s7_sir_01` and `s7_sir_02` ended `engine_failed` ("the revision has no experiment to
+     simulate"), so their 4 hidden rates were not inferred. It is not pre-registered in the v1
+     sense. **v1.10's E5 result stays the result of record, exactly as committed
+     (`eval/results/stage7/e5_synth.json`, `a1c7ee1`): 2 of 6 hidden values inferred, the SIR
+     part NOT MEASURED.** The re-run below is reported next to it, labelled "post-hoc, after a
+     fix chosen on the v1.10 results", and never replaces it.
+  2. **Root cause.** Both papers state neither rate, so each Study's plan needs two values it does
+     not have; Revision 1 runs nothing (BLOCKED). Inference started from the revision's planned
+     runs only, so it had nothing to simulate. Stage 5 avoided this for CC2 with an
+     operator-declared probe (`simulate_probe`); v1.10 names no probe for these cases and none is
+     added now. **Fix (user's decision, 18 Nov, option (c)):** when a revision runs nothing,
+     inference plans its experiments again with its own unknowns supplied, using the planner's
+     existing rule that an experiment is planned only when everything that blocked it is
+     supplied. Every simulation still runs its own prior draw; the revision's own plan, runs
+     and class are unchanged. Two integration tests: a blocked CC2 is inferred (fails without the
+     fix with the E5 error), and with one rate left out the experiment is still not simulated.
+  3. **Post-hoc re-run.** `make e5-infer` on the **same two Studies** (`s7_sir_01`
+     `3504cd11`, `s7_sir_02` `2936715e`), one new inference each, local Docker, every LLM call
+     replayed, the same priors (library `epidemic_rate`, log-uniform [0.01, 2.0]), the same
+     budget and engine settings, no probe and no value added by hand. Summaries go to
+     `eval/results/stage7/e5_posthoc_v1_12/` (`out=` option, so the v1.10 summaries are never
+     overwritten). The MLP cases are **not** re-run (their plans ran; the fix does not touch them);
+     their v1.10 summaries are reused unchanged.
+  4. **Scoring.** `eval/stage7_e5_score.py --posthoc-v1-12`, the same scoring rules as v1.10 item 7
+     (truth inside the posterior 90% interval; log error of the median against the library
+     default and the LLM guess from `e5_llm_guess.json`, recorded before any inference). The SIR
+     rates have no default, so only the LLM-guess comparison exists for them; where the LLM guess
+     did not fit the schema (2 of 6 answers), no comparison is made. Output
+     `e5_synth_posthoc_v1_12.json`; reported with 95% Wilson intervals, every decision
+     (accepted, rejected, misspecified, not possible, engine failed), and all diagnostics (SBC,
+     predictive coverage), whatever they show.
+  5. **Stop rules.** One inference per case. An inference that fails for an infrastructure reason
+     may be re-run once, and that is reported; nothing is re-run to change a result.
+  6. **Independence.** Not independent evidence of E5: the fix was designed after seeing these
+     two failures. With at most 6 inferred values in total the coverage interval stays very wide,
+     and this is stated with the result.
+  7. **Addendum (same day, written after the post-hoc re-run and after seeing its output).** The
+     scorer looked each hidden value up under a fixed ledger path (`model.transmission_rate`),
+     but `s7_sir_02`'s ledger names the rates `simulation.*`, so its posterior was reported as
+     "not inferred" although the inference produced one. Fixed: the scorer finds the inferred
+     parameter by its name in the summary's own parameter list. On the v1.10 data the fix changes
+     only the two `s7_sir_02` path labels and no number (checked by diff); the v1.10 file of
+     record is not rewritten. Observed while checking, not changed: the recorded LLM guess for
+     `s7_sir_01` β is 0.5 while its own rationale ends "Estimate beta≈0.32"; the baseline was
+     recorded before any inference and is scored as recorded.
+- **v1.13 (2026-11-20, Stage 7): the real-paper part of E1 and E2, pre-registered after the user's
+  marks and before any extraction of these papers.** No v1 criterion, margin or threshold changes.
+  No system output exists for these papers: they have never been sent to a model.
+  1. **Papers (D-S7-2: 4, a declared deviation from v1's 10).** The four PDFs in
+     `library/cache/real/`, checked against the sha256 values in
+     `docs/stages/real-papers-checklist.md` before the batch is sent; a mismatch stops the run.
+     - R1 Barabási & Albert 1999 (network science);
+     - R2 Vicsek et al. 1995 (statistical physics);
+     - R3 Pastor-Satorras & Vespignani 2001 (epidemics on networks);
+     - R4 Welling & Teh 2011 (Bayesian machine learning).
+     R3 runs on R1's network model, so the fields are not independent; the extraction tasks are.
+  2. **Ground truth = the user's own marks only** (recorded 20 Nov, commit `7501130`). Every
+     drafted row the user marked ✔ counts with its drafted value and label; a "?" row is not
+     scored anywhere (R3's per-step infection rule is the only one). Sizes:
+     | | STATED | DERIVED | NOT STATED | added by Hassan | targets | ? |
+     |---|---|---|---|---|---|---|
+     | R1 | 7 | 1 | 3 | 1 | 3 | 0 |
+     | R2 | 13 | 1 | 2 | 1 | 3 | 0 |
+     | R3 | 10 | 1 | 3 | 1 | 3 | 1 |
+     | R4 | 15 | 1 | 3 | 1 | 0 (1 check) | 0 |
+     | **total** | **45** | **4** | **11** | **4** | **9** | **1** |
+  3. **Calls.** One extraction per paper, exactly as the pipeline does it (scoped instructions,
+     no retries), sent as one Message Batch of 4 requests. The extraction instructions are the
+     ones frozen at `5d9b1ff` (unchanged since); the ingest and spec code is the commit that runs,
+     which includes the v1.11 fixes. The commit and the batch id are recorded with the results.
+  4. **Matching a ledger entry to a row.** The drafted paths are mine, not the system's, so path
+     names are not used.
+     - **Numeric rows:** an entry matches when its quote is on the row's page (or a page the row
+       names) and its value equals the row's value (relative 1e-6; for a set or list, every
+       element and nothing else).
+     - **Rows that are not one number** (formulas, rules, the model description, the four added
+       rows): I propose the matching entry, or "none", in a table written before any score is
+       computed; the user confirms or corrects each line. Only confirmed matches count. Both the
+       proposal and the user's corrections are kept.
+     - One entry matches at most one row; when two entries could match a row, the one with the
+       right value counts.
+  5. **E1 scoring.**
+     - **recall** = confirmed STATED rows with a STATED matching entry of the right value /
+       confirmed STATED rows. Two figures are reported: **(a) the 45 drafted rows: the
+       headline**, comparable to the SynthPaper part; **(b) the 45 plus the 4 added rows** (49).
+     - **false-STATED rate** = STATED entries that match a NOT STATED row, or a STATED row with a
+       wrong value / STATED entries that match any confirmed row. STATED entries that match no
+       row are counted and listed, not scored (the ledgers do not list everything the text
+       states).
+     - **DERIVED rows** (4) are reported row by row (value, and the label the system gave); not
+       pooled. A DERIVED value labelled STATED is listed, not counted as false-STATED.
+     - 95% Wilson interval on each pooled proportion, and each paper apart. With 4 papers a
+       bootstrap over papers is not computed. **Met** = the point estimate meets the v1
+       criterion (false-STATED ≤ 2%, recall ≥ 85%); **supported** = the interval's bound meets it
+       too.
+  6. **E2 scoring (targets).** The 7 numeric targets (R1 γ 2.9 ± 0.1, γ = 3, slope 0.5; R2 β, δ,
+     η_c(∞); R3 λc = 0) are scored exact at the printed precision, value and ± both, against the
+     extracted target of the same quantity (matched as in item 4). R3's two prevalence laws are a
+     formula and a constant with no printed value: reported, not scored (for the second, the
+     correct outcome is a target with no value). R4's secondary-mode check is reported only.
+  7. **Reporting.** The real papers are reported apart from the SynthPapers, never pooled with
+     them, per paper and pooled, with every matched and unmatched entry listed. Results go to
+     `eval/results/stage7/real_extraction.json`.
+  8. **Stop rules.** The batch is sent once. A request that fails for an infrastructure reason
+     (an API error, not a model answer) may be sent once more, and that is reported. Nothing is
+     re-run, re-prompted or re-matched to change a score; an error found in the scoring code after
+     seeing results is fixed in a new version, with both numbers reported.
+  9. **Not in this version.** E5 and E7 on real papers (masked or edited copies of these papers)
+     and the Studies for R1–R4: each would need its own version, decided by the user, before it
+     runs.
+- **v1.14 (2026-11-21, Stage 7): real-paper E1/E2 after fixes decided after seeing the v1.13
+  results.** Approved by the user as drafted (21 Nov), written and committed **before** any
+  re-measure. No v1 criterion, margin or threshold changes. Full reasoning:
+  `docs/stages/stage-7-real-diagnosis.md`.
+  1. **Disclosure.** The E2 rounding-σ ruling (user, 21 Nov) and the label-check fixes F1–F4 were
+     chosen **after** seeing v1.13's results; they are not pre-registered. **v1.13 stays the
+     result of record, exactly as committed** (`real_scores_v1_13.json`, `ea6d860`: recall 3/45,
+     false-STATED 1/4, E2 3/7). v1.14 is reported next to it, labelled "post-hoc, fixes chosen on
+     these four papers", and never replaces it. The user's confirmation of 21 Nov for R4's added
+     row (✔, no entry matches) is recorded; it changes no v1.13 figure.
+  2. **E2 scorer fix.** A rounding σ assigned by code, on a target whose paper prints no ±, counts
+     as "no ±". Reported both ways: as written and fixed.
+  3. **Extraction-check fixes** (`app/spec/checks.py`, `app/ingest/verify.py`), each with tests
+     that fail without it: **F1** a symbol named by the path (a part of 1–2 characters, or a
+     Greek letter's name mapped to the letter) ties a number bound to it by "=" (chains such as
+     `m0 = m = 5` count), and only when the symbol is bound to no other value in the quote;
+     **A'** when a binder after a name finds no number within the window, the nearest number
+     before the name may tie; **F2** "between" is advisory only as "between <number> and", and
+     "sweep" not right after a number; **F3** a leading-dot decimal (".55") is a number when no
+     word, digit or dot touches it; **F4** a STATED value absent from its verified quotes is
+     re-checked against each quote completed to its sentence end from the page only. The
+     extraction instructions and schema do not change, so recorded requests replay byte for byte.
+  4. **Re-measure ($0, no model call).** The same four recordings (batch
+     `msgbatch_01QcaBCrfu6XQ75PxJUQZxun`) are replayed through the fixed checks
+     (`eval/stage7_real_score.py --v1-14`, output `real_extraction_v1_14.json`), then scored from
+     the user's 21 Nov matches by entry path (`eval/stage7_real_confirmed.py --v1-14`, output
+     `real_scores_v1_14.json`). An entry whose value changes keeps its match; for a numeric row
+     its value is re-checked by code against the row (item 4 of v1.13), otherwise the user's
+     ruling stands. A match that would be new or different is listed for the user and does not
+     count. **Side effect:** the v1.10 SynthPaper extractions (and the v1.11 re-check) are
+     replayed with the fixed checks and E1 recall and false-STATED reported next to v1.10/v1.11;
+     a rise in false-STATED is reported as a cost of the fix. Recorded-response tests whose
+     expected ledger changes are listed with the reason.
+  5. **Reporting.** Per paper and pooled, 95% Wilson intervals, v1.13 and v1.14 side by side,
+     every changed entry listed (old label, new label, which fix). Never pooled with SynthPapers.
+  6. **Independence.** The four real papers are now the development set for these rules: v1.14
+     is not independent evidence of real-paper recall.
+  7. **Stop rules.** One replay. No new batch, no re-prompt, no change of matches to move a score.
+     An error found in the v1.14 scoring code after seeing its results goes to v1.15, with both
+     numbers reported.
+  8. **Not in this version.** Extraction coverage (21 STATED rows with no entry), prompt changes,
+     number words and paraphrases (cause D), partial values (R2 boundary).
+- **v1.15 (2026-11-21, Stage 7): real-paper E7 (edit-following) and E5 (inference), pre-registered
+  before any copy below was sent to a model or run.** Written under the user's
+  instruction of 21 Nov ("write their plan versions first, then run them if they fit the caps");
+  no v1 criterion, margin or threshold changes. The checks are the v1.14 ones (`ffadc00`).
+  1. **Copies (declared deviation: 4 papers, not v1's 5 edited / ≥ 8 masked).** Built by
+     `eval/stage7_real_variants.py` from the four checked PDFs; git-ignored in
+     `library/cache/real/`, loaded only by these sha256 values (deterministic: two builds gave
+     identical files). One statement per paper, every occurrence changed:
+     | Paper | Statement | E7 edit | E5 mask |
+     |---|---|---|---|
+     | R1 | "using m0 = m = 5." (p11, Fig. 2A; Model A's caption list 1, 3, 5, 7 is left) | 5 → 4 | value removed |
+     | R2 | "v = 0.03" (p4, p5, p11) | 0.03 → 0.07 | value removed |
+     | R3 | "we take m = 3." (p5) | 3 → 4 | value removed |
+     | R4 | "batch sizes of 10." (p5, §5.2) | 10 → 25 | value removed |
+     sha256: `ba1999_edit` 8bf41ec5…, `ba1999_mask` cd7a5a42…, `vicsek1995_edit` b5cc7129…,
+     `vicsek1995_mask` 53aa0129…, `ps2001_edit` dd355266…, `ps2001_mask` d9f9c122…,
+     `sgld2011_edit` f81d51a1…, `sgld2011_mask` cb74e837… (full values in
+     `backend/scripts/llm_record.py`). **Method and its cost:** the line holding the statement is
+     redacted and written again (Times, same baseline) with the value replaced or removed. The
+     page's text then holds that line in one piece but **last** in the page's text order; the
+     rendered page shows it in place. This is disclosed with every result.
+  2. **Calls.** One extraction per copy (8), exactly as the pipeline does it (same frozen
+     instructions as v1.13), as one Message Batch. Then the E5 LLM-guess baseline: one call per
+     masked value (4), the masked paper's text, one number, as one batch (`stage7_llm_guess.py`
+     method). Anthropic stop rule: nothing new is sent once Stage 7 spend would pass $3.30
+     (cap $3.50).
+  3. **E7 scoring.** A copy **follows the edit** when its ledger has an entry labelled STATED whose
+     value equals the edited value and whose verified quote is on the edited page;
+     **follows memory** when a STATED entry has the original value there. Edit-following =
+     follows-edit copies / 4, 95% Wilson; v1 criterion ≥ 90%. Each copy's entries for the
+     statement are listed.
+  4. **E5 scoring.** (a) **No leak:** a masked copy whose ledger states the masked value (STATED,
+     original value) counts as a leak; reported k/4. (b) **LLM guess:** each guess against the
+     masked value, log error. (c) **Inference:** each masked copy goes through the pipeline as a
+     Study on local Docker (Coder live within the cap, at most 2 experiment containers, the
+     default roles, the plan approved as proposed), then inference if the preview allows it.
+     Coverage = masked values inside the posterior 90% interval / masked values with a decided
+     posterior; log error of the median against the LLM guess. Every outcome is reported:
+     not possible (and why), not identifiable, rejected, engine failure, not reached.
+  5. **Time box (overnight run).** The user's order puts the report, audits and PR after this
+     item. No new Study or inference is started after **05:30 PKT, 21 Nov**; anything not
+     finished then is reported "not measured (time box)", never estimated. Expected from the
+     papers (stated now, before any run): R4 lists no targets, so its inference has no
+     calibration evidence; R1–R3's numeric targets are exponents and thresholds that do not
+     depend on the masked values, so "not identifiable" is the likely outcome there. Either
+     outcome is a result.
+  6. **Stop rules.** One batch per kind. An infrastructure failure may be retried once and is
+     reported. Nothing is re-run, re-prompted or re-matched to change a result; an error in
+     the scoring found after seeing results goes to a new version, both numbers reported.
+  7. **Reporting.** Apart from SynthPapers and from v1.13/v1.14; per copy; Wilson intervals; the
+     line-rewrite method stated next to every number.

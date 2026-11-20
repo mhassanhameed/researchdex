@@ -103,3 +103,87 @@ class RequestContextMiddleware:
                     duration_ms=round(elapsed * 1000, 2),
                 )
             clear_context()
+
+
+# Stage 7: headers for a public deployment. The API serves JSON, PDFs and archives, never pages,
+# so its CSP forbids everything; the SPA's own CSP is set by Caddy (infra/Caddyfile).
+_SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"no-referrer"),  # share tokens live in URLs
+    (b"cross-origin-opener-policy", b"same-origin"),
+    (b"cross-origin-resource-policy", b"same-origin"),
+    (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=()"),
+)
+_API_CSP = (
+    b"content-security-policy",
+    b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+)
+_HSTS = (b"strict-transport-security", b"max-age=31536000; includeSubDomains")
+_NO_STORE = (b"cache-control", b"no-store")
+_DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")  # development only; they load Swagger's assets
+
+
+class SecurityHeadersMiddleware:
+    """Add security headers to every HTTP response, without overriding ones a route set."""
+
+    def __init__(self, app: ASGIApp, *, hsts: bool) -> None:
+        self.app = app
+        self.hsts = hsts
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path: str = scope["path"]
+        extra = list(_SECURITY_HEADERS)
+        if not path.startswith(_DOCS_PATHS):
+            extra.append(_API_CSP)
+        if self.hsts:
+            extra.append(_HSTS)
+        extra.append(_NO_STORE)  # personal data: no shared cache keeps it unless a route says so
+
+        async def send_wrapper(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {bytes(name).lower() for name, _ in headers}
+                headers += [(n, v) for n, v in extra if n not in present]
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
+
+
+# Stage 7 (Slice 4): a deployment with DEMO_MODE=true serves stored Studies and spends nothing.
+_DEMO_ALLOWED_WRITES = frozenset({"/api/v1/auth/login", "/api/v1/auth/logout"})
+_DEMO_BODY = (
+    b'{"error": {"code": "demo_mode", "message": "This deployment is in no-spend demo mode: it '
+    b'shows stored Studies only. Uploads, approvals, runs and model calls are switched off."}}'
+)
+
+
+class DemoModeMiddleware:
+    """Refuse every state-changing request except logging in and out (HTTP 503)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["method"] in {"GET", "HEAD", "OPTIONS"}
+            or scope["path"] in _DEMO_ALLOWED_WRITES
+        ):
+            await self.app(scope, receive, send)
+            return
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 503,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(_DEMO_BODY)).encode()),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": _DEMO_BODY})

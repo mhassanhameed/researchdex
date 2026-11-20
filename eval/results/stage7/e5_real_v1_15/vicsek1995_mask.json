@@ -1,0 +1,52 @@
+{
+ "case": "vicsek1995_mask",
+ "study_id": "049dc2e2-3cfe-4496-b657-d2937a4d2fcb",
+ "inference_study_id": "95c31b61-f859-4394-8d61-379418733014",
+ "status": "BLOCKED",
+ "decision": "not_possible",
+ "decision_reason": "no inferable unstated parameter has a prior in the library",
+ "parameters": [],
+ "skipped": {
+  "model.speed_v": "no prior in the library",
+  "simulation.noise_range": "no prior in the library",
+  "simulation.equilibration_steps": "no prior in the library"
+ },
+ "roles": {
+  "1d010f35-7e30-449a-8dd4-04ff90eee3ad": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "8ec08f53-314e-466b-914d-f2303f00b56a": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "9a71ccf5-87ac-4e6a-941f-d46c71c6fb3b": {
+   "role": "validation",
+   "reason": "a trend is held out to validate"
+  }
+ },
+ "k": 0,
+ "m": 0,
+ "n_sims": 0,
+ "screen": {},
+ "posterior": {},
+ "diagnostics": {
+  "return_to": "BLOCKED"
+ },
+ "validation": {},
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 0,
+  "done": 0,
+  "usd": "0"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": null,
+   "reasons": [],
+   "verdicts": []
+  }
+ ]
+}

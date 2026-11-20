@@ -43,6 +43,8 @@ from app.ingest.verify import (
     number_is_about,
     printed_half_unit,
     printed_uncertainty,
+    symbol_binds,
+    symbol_terms,
     value_in_quote,
     verify_quote,
 )
@@ -54,8 +56,12 @@ _DOWNGRADED: Final = "Downgraded from STATED by code:"
 # Wording that offers a value as advice, a range or a search, not as the value a run used.
 _ADVISORY: Final = re.compile(
     r"\b(good defaults?|default settings?|recommend\w*|we suggest|grid|search\w*|tried|"
-    r"explored|between|range|ranging|e\.g\.|typical\w*|common\w*|works? well|in practice|"
-    r"values? of|chosen from|tuned|sweep\w*)\b|\{"
+    r"explored|range|ranging|e\.g\.|typical\w*|common\w*|works? well|in practice|"
+    r"values? of|chosen from|tuned)\b|\{"
+    # v1.14 F2: "between" only as "between <number> and"; "sweep" not as a count ("10000 sweeps").
+    # Review S5: words before the first number and lists ("between 32, 64, 128 and 256") count;
+    # the quote is normalised first, so a Unicode minus reads as "-".
+    r"|\bbetween\s+(?:[a-z]+\s+){0,2}-?\.?\d[^;]{0,40}?\band\b|(?<!\d)(?<!\d )\bsweep\w*"
 )
 # DEFAULTED needs a source outside the paper: a framework default, or another cited paper.
 _FRAMEWORKS: Final = re.compile(
@@ -86,6 +92,12 @@ def parse_value(text: str) -> ParameterValue:
 
 
 _TARGET_WINDOW: Final = 6
+# Words a table row label may carry beyond the target's own terms: units and formats only
+# (EVALUATION_PLAN v1.11, science audit). Anything else names a different quantity.
+_ROW_UNIT_WORDS: Final = frozenset(
+    {"percent", "percentage", "fraction", "proportion", "per", "day", "days", "number",
+     "count", "value", "mean", "total"}
+)  # fmt: skip
 _STD_HEADER: Final = re.compile(r"\b(std|s\.d\.|sd|stdev|standard deviation|se|sem)\b|\u00b1")
 _STOPWORDS: Final = frozenset(
     {"the", "of", "a", "an", "and", "on", "in", "with", "for", "at", "to"}
@@ -98,8 +110,13 @@ def _target_terms(item: ProposedTarget) -> list[str]:
 
 
 def _is_about(value: ParameterValue, quote: str, path: str) -> bool:
-    """A number must be the one nearest a word from its parameter's name."""
-    return not isinstance(value, float) or number_is_about(value, quote, name_terms(path))
+    """A number must be the one nearest a word from its parameter's name, or be bound by "=" to
+    the symbol its path names (v1.14 F1)."""
+    return (
+        not isinstance(value, float)
+        or number_is_about(value, quote, name_terms(path))
+        or symbol_binds(value, quote, symbol_terms(path))
+    )
 
 
 def _parse_number(text: str) -> float | None:
@@ -181,8 +198,23 @@ class _Checker:
 
         if label is ProvenanceLabel.STATED:
             containing = [q for q in quotes if value_in_quote(value, q.quote)]
+            if value is not None and not containing:
+                # v1.14 F4: a quote that stops before its value ("Results are aver-") is
+                # completed from the page only, as targets already are, then checked again.
+                # Only a completion that holds the value is verified and recorded (review S3),
+                # so nothing else leaves evidence or a "completed by code" warning behind.
+                holding = [
+                    q
+                    for q in quotes
+                    if (sentence := complete_sentence(q.quote, self.pages[q.page])) is not None
+                    and value_in_quote(value, sentence)
+                ]
+                completed = (self.completed(q, f"{item.path} (completed by code)") for q in holding)
+                containing = [
+                    q for q in completed if q is not None and value_in_quote(value, q.quote)
+                ]
             supporting = [q for q in containing if _is_about(value, q.quote, item.path)]
-            firm = [q for q in supporting if not _ADVISORY.search(q.quote)]
+            firm = [q for q in supporting if not _ADVISORY.search(normalise(q.quote))]
             mismatch = (
                 next(
                     (m for q in firm if (m := unit_mismatch(item.path, value, q.quote))),
@@ -244,12 +276,74 @@ class _Checker:
             default_source=source if label is ProvenanceLabel.DEFAULTED else None,
         )
 
+    def table_row(
+        self, item: ProposedTarget, reported: float | None, pages: set[int]
+    ) -> VerifiedQuote | None:
+        """A table value read from its own row (EVALUATION_PLAN v1.11).
+
+        In a table printed as label lines each followed by its value, a model often quotes the
+        caption or the label alone. Code then looks, on the cited pages only, for a line that
+        names the target (at least two of its terms, or its only one) directly followed by a line
+        that is exactly the reported number, and verifies those two lines as the evidence.
+        """
+        if reported is None:
+            return None
+        terms = set(_target_terms(item))
+        if not terms:
+            return None
+        needed = min(2, len(terms))
+
+        def named(word: str) -> bool:
+            return any(
+                word == t
+                or (min(len(word), len(t)) >= 4 and (word.startswith(t) or t.startswith(word)))
+                for t in terms
+            )
+
+        rows: list[tuple[int, str, str]] = []
+        for number in sorted(pages):
+            page = self.pages.get(number)
+            if page is None:
+                continue
+            for label, cell in zip(page.spans, page.spans[1:], strict=False):
+                words = {
+                    w
+                    for w in re.findall(r"[a-z]+", label.text.lower())
+                    if len(w) > 2 and w not in _STOPWORDS
+                }
+                if sum(named(w) for w in words) < needed:
+                    continue
+                # Science audit (Stage 7): a label naming something the target does not (an
+                # "SIR model" row for an SEIR target) is another quantity; only unit words pass.
+                if any(not named(w) and w not in _ROW_UNIT_WORDS for w in words):
+                    continue
+                rows.append((number, label.text, cell.text))
+        # Two rows that both name the target: code cannot tell which, so it takes neither.
+        if len(rows) != 1:
+            return None
+        number, label_text, cell_text = rows[0]
+        if _parse_number(cell_text.strip()) != reported:
+            return None
+        row = self.verify(
+            ProposedEvidence(quote=f"{label_text} {cell_text}", page=number),
+            f"target: {item.description}",
+        )
+        if row is None or not value_in_quote(reported, row.quote):
+            return None
+        self.warnings.append(f"{item.description}: the value was read from its table row by code")
+        return row
+
     def target(self, item: ProposedTarget) -> ExtractedTarget | str:
         """The checked target, or a sentence saying why it was dropped."""
         quotes = self.verify_all(item.evidence, f"target: {item.description}")
-        if not quotes:
-            return f"{item.description}: no quote could be verified"
         reported = _parse_number(item.value)
+        if not quotes:
+            # The model may glue table lines together (EVALUATION_PLAN v1.11, s7_sir_02); the
+            # value's own row on a cited page is still checked, by code and from the page only.
+            row = self.table_row(item, reported, {e.page for e in item.evidence})
+            if row is None:
+                return f"{item.description}: no quote could be verified"
+            quotes = [row]
         kind = item.kind
         if kind is TargetKind.QUALITATIVE and reported is not None:
             self.warnings.append(
@@ -270,6 +364,9 @@ class _Checker:
                 supporting = [
                     q for q in completed if q is not None and value_in_quote(reported, q.quote)
                 ]
+            if reported is not None and not supporting:
+                row = self.table_row(item, reported, {q.page for q in quotes})
+                supporting = [row] if row is not None else []
             if reported is None or not supporting:
                 return f"{item.description}: the reported value is not in its verified quote"
             evidence = supporting[0]
@@ -515,6 +612,11 @@ def check_user_target(
 
 
 OWNER_ADDED: Final = "Added by the owner from the paper; the quote and value were verified by code."
+# Stage 7 (U-S6-5 decision): an agent operating the owner's account is never the owner.
+OPERATOR_ADDED: Final = (
+    "Added by the operator {actor} (an agent on the owner's account, not a person) from the "
+    "paper; the quote and value were verified by code."
+)
 
 
 def check_user_parameter(
@@ -524,6 +626,7 @@ def check_user_parameter(
     pages: dict[int, PageIndex],
     *,
     paper_id: UUID,
+    operator: str | None = None,
 ) -> tuple[LedgerEntry, list[VerifiedQuote]] | str:
     """A ledger value the owner adds from the paper (Stage 6), checked by the Extractor's own
     parameter checks. Only a value that stays STATED (quote on its page, value in the quote,
@@ -540,7 +643,7 @@ def check_user_parameter(
             inferable=False,
             alternatives=[],
             impact="medium",
-            rationale=OWNER_ADDED,
+            rationale=OPERATOR_ADDED.format(actor=operator) if operator else OWNER_ADDED,
         )
     )
     if entry.label is not ProvenanceLabel.STATED:

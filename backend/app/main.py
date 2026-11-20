@@ -22,7 +22,11 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.events import EventBus, EventStore
 from app.core.logging import configure_logging, get_logger
-from app.core.middleware import RequestContextMiddleware
+from app.core.middleware import (
+    DemoModeMiddleware,
+    RequestContextMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.db.redis import create_redis
 from app.db.session import create_engine, create_session_factory
 from app.ingest.arxiv import ArxivFetcher, create_arxiv_http_client
@@ -88,6 +92,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Order: the last added middleware runs first. CORS must wrap everything so
     # even error responses carry CORS headers; request context sits inside it.
+    if settings.demo_mode:
+        app.add_middleware(DemoModeMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.session_cookie_secure)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,

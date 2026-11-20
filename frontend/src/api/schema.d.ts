@@ -89,6 +89,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/compute-pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Compute Pause */
+        put: operations["set_compute_pause_api_v1_ops_compute_pause_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Summary */
+        get: operations["get_summary_api_v1_ops_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -191,6 +225,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/deviations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Study Deviation
+         * @description Stage 7: record a known deviation of the reproduction from the paper, as ASSUMED.
+         */
+        post: operations["add_study_deviation_api_v1_studies__study_id__deviations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/{study_id}/events": {
         parameters: {
             query?: never;
@@ -254,6 +308,40 @@ export interface paths {
         get: operations["preview_inference_api_v1_studies__study_id__inference_preview_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/lab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lab */
+        get: operations["get_lab_api_v1_studies__study_id__lab_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/lab/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Lab Run */
+        post: operations["start_lab_run_api_v1_studies__study_id__lab_runs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -527,6 +615,20 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AddDeviationRequest
+         * @description Stage 7: a way the reproduction knowingly differs from the paper, recorded as ASSUMED with
+         *     its reason (e.g. CC4: batch-norm statistics over one GPU, where the paper used two). Never
+         *     STATED, never quoted: it is a decision about the reproduction, not a fact from the paper.
+         */
+        AddDeviationRequest: {
+            /** Path */
+            path: string;
+            /** Rationale */
+            rationale: string;
+            /** Value */
+            value: string;
+        };
+        /**
          * AddParameterRequest
          * @description A ledger value the owner adds from the paper (Stage 6). Accepted only as STATED: code
          *     checks the quote on its page and the value in the quote, as for the Extractor's values.
@@ -649,6 +751,7 @@ export interface components {
             revision_id: string;
             /** Revision Number */
             revision_number: number;
+            scoped: components["schemas"]["ScopedClassOut"] | null;
             /**
              * Settings
              * @description Counts of each provenance label among the parameters the runs used.
@@ -678,6 +781,27 @@ export interface components {
          * @enum {string}
          */
         ComputeClass: "C0" | "C1" | "C2" | "C3" | "C4";
+        /**
+         * ComputePauseOut
+         * @description The kill switch. While paused, no new run is submitted; runs already in flight finish.
+         */
+        ComputePauseOut: {
+            /** Paused */
+            paused: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Updated By */
+            updated_by: string | null;
+        };
+        /** ComputePauseRequest */
+        ComputePauseRequest: {
+            /** Paused */
+            paused: boolean;
+            /** Reason */
+            reason: string;
+        };
         /**
          * ConfigDiff
          * @description How a resolved run value differs from the ledger (no label is ever upgraded).
@@ -719,6 +843,18 @@ export interface components {
          * @enum {string}
          */
         DataAvailability: "public_auto" | "public_manual" | "private" | "none_needed";
+        /** DaySpend */
+        DaySpend: {
+            /** Compute Usd */
+            compute_usd: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Llm Usd */
+            llm_usd: string;
+        };
         /** DependencyCheck */
         DependencyCheck: {
             /** Error */
@@ -768,7 +904,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.18.0
+             * @default 0.24.0
              */
             schema_version: string;
             /** Seq */
@@ -842,6 +978,19 @@ export interface components {
             /** Quote */
             quote: string;
         };
+        /** ExcludedTargetOut */
+        ExcludedTargetOut: {
+            outcome: components["schemas"]["VerdictOutcome"];
+            /** Primary */
+            primary: boolean;
+            /** Target */
+            target: string;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+        };
         /** ExecutionOut */
         ExecutionOut: {
             /** Budget Usd */
@@ -888,6 +1037,28 @@ export interface components {
             reused: boolean;
             /** Warnings */
             warnings: string[];
+        };
+        /** Failure */
+        Failure: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Study Id
+             * Format: uuid
+             */
+            study_id: string;
         };
         /**
          * FailureClass
@@ -1037,6 +1208,7 @@ export interface components {
             repair_rounds: number;
             /** Replayed */
             replayed: boolean;
+            repository: components["schemas"]["RepositoryOut"] | null;
             /** Turns */
             turns: number | null;
         };
@@ -1151,6 +1323,79 @@ export interface components {
             validation: components["schemas"]["ValidationChangeOut"][];
         };
         JsonValue: unknown;
+        /** LabExperimentOut */
+        LabExperimentOut: {
+            /** Est Seconds */
+            est_seconds: number;
+            /** Experiment */
+            experiment: string;
+        };
+        /** LabOut */
+        LabOut: {
+            /** Available */
+            available: boolean;
+            /** Experiments */
+            experiments: components["schemas"]["LabExperimentOut"][];
+            /** Inference Decision */
+            inference_decision: string | null;
+            /** Inference Id */
+            inference_id: string | null;
+            /** Max Seconds */
+            max_seconds: number;
+            /** Parameters */
+            parameters: components["schemas"]["LabParameterOut"][];
+            /** Reason */
+            reason: string | null;
+            /** Runs */
+            runs: components["schemas"]["LabRunOut"][];
+        };
+        /**
+         * LabParameterOut
+         * @description One slider: an inference unknown, its prior range and, when inferred, its posterior.
+         */
+        LabParameterOut: {
+            /** Categories */
+            categories: string[];
+            /** High */
+            high: number | null;
+            /** Kind */
+            kind: string;
+            /** Ledger Value */
+            ledger_value: unknown;
+            /** Low */
+            low: number | null;
+            /** Map Category */
+            map_category: string | null;
+            /** Median */
+            median: number | null;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Q05 */
+            q05: number | null;
+            /** Q95 */
+            q95: number | null;
+        };
+        /** LabRunOut */
+        LabRunOut: {
+            /** Experiment */
+            experiment: string;
+            run: components["schemas"]["RunOut"];
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** LabRunRequest */
+        LabRunRequest: {
+            /** Experiment */
+            experiment: string;
+            /** Values */
+            values: {
+                [key: string]: number | string;
+            };
+        };
         /** LedgerChangeOut */
         LedgerChangeOut: {
             /** After Label */
@@ -1237,6 +1482,26 @@ export interface components {
             subject: string;
             /** Target Ids */
             target_ids: string[];
+        };
+        /** OpsSummaryOut */
+        OpsSummaryOut: {
+            /** Failures */
+            failures: components["schemas"]["Failure"][];
+            pause: components["schemas"]["ComputePauseOut"];
+            /** Queued Jobs */
+            queued_jobs: number;
+            /** Runs By Status */
+            runs_by_status: {
+                [key: string]: number;
+            };
+            /** Spend By Day */
+            spend_by_day: components["schemas"]["DaySpend"][];
+            /** Spend By Study */
+            spend_by_study: components["schemas"]["StudySpend"][];
+            /** Studies By Status */
+            studies_by_status: {
+                [key: string]: number;
+            };
         };
         /**
          * PaperClass
@@ -1461,6 +1726,19 @@ export interface components {
             /** Shared */
             shared: boolean;
         };
+        /**
+         * RepositoryOut
+         * @description Stage 6 repository mode, shown as stored (Stage 7): the pinned source and what its own
+         *     README says about reproducing the paper, verbatim.
+         */
+        RepositoryOut: {
+            /** Name */
+            name: string;
+            /** Readme Notes */
+            readme_notes: string[];
+            /** Source */
+            source: string;
+        };
         /** ReproducibilityProfile */
         ReproducibilityProfile: {
             /** Code Availability */
@@ -1541,6 +1819,8 @@ export interface components {
             number: number;
             /** Reason */
             reason: string;
+            /** @description Verdict policy 1.3: the class within the approved scope. */
+            scoped_classification: components["schemas"]["StudyClassName"] | null;
             /** Status */
             status: string;
         };
@@ -1721,7 +2001,7 @@ export interface components {
          * RunPurpose
          * @enum {string}
          */
-        RunPurpose: "reproduce" | "simulate" | "validate" | "sweep" | "smoke" | "pilot";
+        RunPurpose: "reproduce" | "simulate" | "validate" | "sweep" | "smoke" | "pilot" | "lab";
         /** RunStartedPayload */
         RunStartedPayload: {
             backend: components["schemas"]["ComputeBackendName"];
@@ -1746,6 +2026,25 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "PLANNED" | "AWAITING_APPROVAL" | "QUEUED" | "PREPARING" | "RUNNING" | "COLLECTING" | "DONE" | "PAUSED" | "FAILED" | "CANCELLED";
+        /**
+         * ScopedClassOut
+         * @description Verdict policy 1.3 (decided after Stage 6's CC4 result, disclosed): the class over the
+         *     targets confirmed into a scope approved before any run, shown next to the whole-paper class,
+         *     never instead of it.
+         */
+        ScopedClassOut: {
+            /** @description Null when the Study has a scope but no scoped class (reasons say why). */
+            classification: components["schemas"]["StudyClassName"] | null;
+            /** Excluded */
+            excluded: components["schemas"]["ExcludedTargetOut"][];
+            /**
+             * Label
+             * @description "<class> within approved scope", or null.
+             */
+            label: string | null;
+            /** Reasons */
+            reasons: string[];
+        };
         /** SeriesOut */
         SeriesOut: {
             /** Confirmed */
@@ -1849,6 +2148,22 @@ export interface components {
              */
             updated_at: string;
         };
+        /** StudySpend */
+        StudySpend: {
+            /** Compute Usd */
+            compute_usd: string;
+            /** Llm Usd */
+            llm_usd: string;
+            /** Owner */
+            owner: string;
+            /**
+             * Study Id
+             * Format: uuid
+             */
+            study_id: string;
+            /** Title */
+            title: string;
+        };
         /**
          * StudyTransitionPayload
          * @description One change of a Study's state.
@@ -1890,6 +2205,11 @@ export interface components {
         };
         /** TargetOut */
         TargetOut: {
+            /**
+             * Confirmed Actor
+             * @description The operator that confirmed it on the owner's account; null: the owner.
+             */
+            confirmed_actor: string | null;
             /** Confirmed At */
             confirmed_at: string | null;
             /** Description */
@@ -2211,6 +2531,59 @@ export interface operations {
             };
         };
     };
+    set_compute_pause_api_v1_ops_compute_pause_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComputePauseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputePauseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_v1_ops_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsSummaryOut"];
+                };
+            };
+        };
+    };
     list_run_events_api_v1_runs__run_id__events_get: {
         parameters: {
             query?: {
@@ -2389,6 +2762,41 @@ export interface operations {
             };
         };
     };
+    add_study_deviation_api_v1_studies__study_id__deviations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDeviationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParameterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_study_events_api_v1_studies__study_id__events_get: {
         parameters: {
             query?: {
@@ -2523,7 +2931,10 @@ export interface operations {
     };
     preview_inference_api_v1_studies__study_id__inference_preview_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description target_id:role, once per target the person changed */
+                role?: string[] | null;
+            };
             header?: never;
             path: {
                 study_id: string;
@@ -2539,6 +2950,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InferencePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lab_api_v1_studies__study_id__lab_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_lab_run_api_v1_studies__study_id__lab_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabOut"];
                 };
             };
             /** @description Validation Error */

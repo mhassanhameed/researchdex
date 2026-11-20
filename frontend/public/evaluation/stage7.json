@@ -1,0 +1,288 @@
+{
+ "plan": "EVALUATION_PLAN v1.10 (SynthPapers); v1.13-v1.15 (real papers)",
+ "stage": 7,
+ "rows": [
+  {
+   "id": "E1",
+   "question": "Extraction correct and non-inventive?",
+   "metrics": [
+    {
+     "label": "Recall of stated values",
+     "value": "78/84",
+     "rate": 0.9286,
+     "ci95": [
+      0.8528,
+      0.9669
+     ],
+     "criterion": ">= 85%",
+     "met": true,
+     "note": "Wilson 95%; supported (lower bound >= 85%)"
+    },
+    {
+     "label": "False-STATED rate",
+     "value": "0/78",
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0469
+     ],
+     "criterion": "<= 2%",
+     "met": true,
+     "note": "met; not supported: the upper bound is above 2% with this n"
+    },
+    {
+     "label": "Real papers: recall (v1.13, of record)",
+     "value": "3/45",
+     "rate": 0.0667,
+     "ci95": [
+      0.0229,
+      0.1786
+     ],
+     "criterion": ">= 85%",
+     "met": false,
+     "note": "45 STATED rows from Hassan's marks. Post hoc v1.14, after label-check fixes chosen on these same papers (not independent): 16/45"
+    },
+    {
+     "label": "Real papers: false-STATED (v1.13, of record)",
+     "value": "1/4",
+     "rate": 0.25,
+     "ci95": [
+      0.0456,
+      0.6994
+     ],
+     "criterion": "<= 2%",
+     "met": false,
+     "note": "a partial value (R2: periodic, no cell size) labelled STATED. Post hoc v1.14: 1/17"
+    }
+   ],
+   "scope": "20 SynthPapers, and 4 real papers (R1-R4, Hassan's marks; never pooled)"
+  },
+  {
+   "id": "E2",
+   "question": "Targets extracted correctly?",
+   "metrics": [
+    {
+     "label": "Real papers: numeric targets exact (v1.13, of record)",
+     "value": "3/7",
+     "rate": null,
+     "ci95": [
+      0.1582,
+      0.7495
+     ],
+     "criterion": "reported",
+     "met": null,
+     "note": "post hoc v1.14, a code-given rounding sigma counted as no +- (Hassan's ruling after seeing results): 5/7"
+    },
+    {
+     "label": "Table values exact",
+     "value": "41/48",
+     "rate": 0.8542,
+     "ci95": [
+      0.7283,
+      0.9275
+     ],
+     "criterion": ">= 95%",
+     "met": false,
+     "note": "misses: the SIR attack rate is absent from the targets"
+    },
+    {
+     "label": "Vector curves within 0.5%",
+     "value": "74/80",
+     "rate": 0.925,
+     "ci95": [
+      0.8459,
+      0.9652
+     ],
+     "criterion": "<= 0.5% each",
+     "met": false,
+     "note": "median error 0.0004%; misses: log-scale loss axes read as linear by the digitiser"
+    },
+    {
+     "label": "Table values exact (post-hoc, v1.11)",
+     "value": "48/48",
+     "rate": 1.0,
+     "ci95": [
+      0.9259,
+      1.0
+     ],
+     "criterion": "not a pre-registered result",
+     "met": null,
+     "note": "after two fixes chosen on these same papers (v1.11); not independent evidence that the fixes generalise"
+    },
+    {
+     "label": "Vector curves within 0.5% (post-hoc, v1.11)",
+     "value": "80/80",
+     "rate": 1.0,
+     "ci95": [
+      0.9542,
+      1.0
+     ],
+     "criterion": "not a pre-registered result",
+     "met": null,
+     "note": "after the v1.11 fixes, on the same papers that showed the bug; not independent evidence that the fixes generalise"
+    }
+   ],
+   "scope": "20 SynthPapers, and 4 real papers (never pooled)"
+  },
+  {
+   "id": "E3",
+   "question": "Code runs?",
+   "metrics": [
+    {
+     "label": "L0 passed after repair",
+     "value": "10/10",
+     "rate": 1.0,
+     "ci95": [
+      0.7225,
+      1.0
+     ],
+     "criterion": ">= 90%",
+     "met": true,
+     "note": "supported only if the lower bound is >= 90%; it is not"
+    }
+   ],
+   "scope": "10 SynthPaper Studies (2 method families)"
+  },
+  {
+   "id": "E4",
+   "question": "Classification correct?",
+   "metrics": [
+    {
+     "label": "False Strong/Approximate on negative controls",
+     "value": "0/4",
+     "rate": 0.0,
+     "ci95": [
+      0,
+      0.4899
+     ],
+     "criterion": "<= 5%",
+     "met": true,
+     "note": "The 2 SIR negative controls never ran: their plans need the unstated rates, so approval is refused and the plan is denied (BLOCKED). Only the 2 fabricated MLP papers test the classification (both PARTIAL). Among the 2 that ran: 0/2, 95% CI [0, 0.66]. No faithful Study reached Strong or Approximate either: s7_mlp_01/02 INCONCLUSIVE, s7_mlp_03/04 FAILED, the faithful SIR Studies BLOCKED (unclassified)."
+    }
+   ],
+   "scope": "4 negative controls, 2 of which ran; every class is in synth_studies.json"
+  },
+  {
+   "id": "E5",
+   "question": "Inference recovers hidden settings?",
+   "metrics": [
+    {
+     "label": "90% interval coverage",
+     "value": "2/2",
+     "rate": 1.0,
+     "ci95": [
+      0.3424,
+      1.0
+     ],
+     "criterion": "within [0.8, 0.97]",
+     "met": false,
+     "note": "not met: 1.0 lies above the band, and n = 2 supports nothing; MLP learning rate only, the 4 SIR rates were NOT MEASURED under v1.10 (engine_failed); closer than the LLM guess in 2/2"
+    },
+    {
+     "label": "90% interval coverage (post-hoc, v1.12)",
+     "value": "6/6",
+     "rate": 1.0,
+     "ci95": [
+      0.6097,
+      1.0
+     ],
+     "criterion": "within [0.8, 0.97]",
+     "met": null,
+     "note": "post-hoc, not independent evidence: the SIR fix was chosen on these failures; 1.0 is also above the band. Closer than the LLM guess in 4/4; the guess schema asks for the number before the reasoning, and in 2 SIR answers the number disagrees with the reasoning (beta 0.5 vs 0.32, gamma 0.2 vs 0.15); with the reasoning's numbers it would be 3/4"
+    },
+    {
+     "label": "Masked real papers: value leaked as STATED (v1.15)",
+     "value": "0/4",
+     "rate": null,
+     "ci95": [
+      0.0,
+      0.4899
+     ],
+     "criterion": "reported",
+     "met": null,
+     "note": "inference on the masked copies NOT MEASURED, no posterior reached: ba1999 not_possible; vicsek1995 not_possible; ps2001 not reached (the model spending limit has been reached); sgld2011 not reached (implementation failed: L0 still failing after 4 repair rounds). LLM guesses, from memory of the published papers by their own account: ba1999 5.0 (truth 5.0), vicsek1995 0.03 (truth 0.03), ps2001 5.0 (truth 3.0), sgld2011 10.0 (truth 10.0)"
+    }
+   ],
+   "scope": "4 SynthPaper cases (2 MLP, 2 SIR); 4 masked real papers (v1.15): no posterior reached; LCBench not run"
+  },
+  {
+   "id": "E6",
+   "question": "Inference improves held-out agreement?",
+   "metrics": [
+    {
+     "label": "Accepted inferences",
+     "value": "0 accepted (v1.10)",
+     "rate": null,
+     "ci95": null,
+     "criterion": "reported",
+     "met": null,
+     "note": "v1.10 (of record): 4 started, MLP 1 rejected and 1 misspecified, SIR 2 engine_failed. Post-hoc v1.12, SIR only, kept apart because a BLOCKED revision starts from 'not measured': 0 of 2 accepted (1 rejected, 1 misspecified)"
+    }
+   ],
+   "scope": "reported, no threshold"
+  },
+  {
+   "id": "E7",
+   "question": "Reads the paper, not memory?",
+   "metrics": [
+    {
+     "label": "Edited values followed",
+     "value": "9/9",
+     "rate": 1.0,
+     "ci95": [
+      0.7009,
+      1.0
+     ],
+     "criterion": ">= 90%",
+     "met": true,
+     "note": "0 followed memory"
+    },
+    {
+     "label": "Edited real papers followed (v1.15)",
+     "value": "3/4",
+     "rate": 0.75,
+     "ci95": [
+      0.3006,
+      0.9544
+     ],
+     "criterion": ">= 90%",
+     "met": false,
+     "note": "0 followed memory; one statement per paper, the line rewritten (it comes last in the page text)"
+    }
+   ],
+   "scope": "9 edited SynthPapers; 4 edited real papers (never pooled)"
+  },
+  {
+   "id": "E8",
+   "question": "Cost and latency",
+   "metrics": [
+    {
+     "label": "Median minutes to a class",
+     "value": "3.1",
+     "rate": null,
+     "ci95": null,
+     "criterion": "reported",
+     "met": null,
+     "note": "median model cost $0.047"
+    }
+   ],
+   "scope": "32 classified Studies"
+  },
+  {
+   "id": "E9",
+   "question": "Human effort",
+   "metrics": [
+    {
+     "label": "Corrections per Study",
+     "value": "not measured",
+     "rate": null,
+     "ci95": null,
+     "criterion": "reported",
+     "met": null,
+     "note": "Every action in this database was taken by the operator (automation acting on the owner's account): scripts, the browser walkthrough and the E3/E4 driver, some of them through the walkthrough account, which the audit log cannot tell apart from a person. Human effort needs people (Hassan, the professor, testers) on the deployment."
+    }
+   ],
+   "scope": "needs people on the deployment"
+  }
+ ]
+}

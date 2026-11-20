@@ -1,0 +1,518 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [
+        {
+          "evidence": [
+            {
+              "page": 7,
+              "quote": "which consists of 50k training images and 10k testing images in 10 classes"
+            }
+          ],
+          "text": "CIFAR-10: 50k training images, 10k test images, 10 classes; trained on training set and evaluated on test set."
+        }
+      ],
+      "environment": {
+        "evidence": [],
+        "text": "Two GPUs; Caffe likely used; versions not stated."
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "For testing, we only evaluate the single view of the original 32\u00d732 image."
+          }
+        ],
+        "text": "Test error (%) on CIFAR-10 test set, single view of original 32x32 image."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 7,
+              "quote": "ResNet 20 0.27M 8.75"
+            }
+          ],
+          "text": "Table 6: ResNet-20 on CIFAR-10, test error 8.75% (0.27M params)."
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "adopt the weight initialization in [13] and BN [16] but"
+          }
+        ],
+        "text": "Weight initialization of He et al. [13]"
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "Then we use a stack of 6n layers with 3\u00d73 convolutions on the feature maps of sizes {32, 16, 8} respectively,"
+          }
+        ],
+        "text": "CIFAR ResNet with 6n+2 layers (n=3 gives 20 layers): 3x3 conv first layer, stacks of 2n layers with 16/32/64 filters on 32/16/8 maps, stride-2 subsampling, global average pooling, 10-way fc, softmax; identity shortcuts (option A), 3n shortcuts, BN after conv."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We present a residual learning framework to ease the training"
+          }
+        ],
+        "text": "Show that residual learning eases training of deep networks; in scope: ResNet-20 on CIFAR-10 test error."
+      },
+      "objective_fn": {
+        "evidence": [],
+        "text": "Softmax classification loss (cross-entropy); not stated explicitly."
+      },
+      "optimization": {
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "We start with a learning rate of 0.1, divide it by 10 at 32k and 48k iterations, and"
+          }
+        ],
+        "text": "SGD, momentum 0.9, weight decay 0.0001, batch 128 on two GPUs, lr 0.1 divided by 10 at 32k and 48k iterations, stop at 64k."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [],
+        "confidence": 0.8,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "We use a weight decay of 0.0001 and momentum of 0.9,"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.cifar10.optimizer",
+        "rationale": "Momentum SGD implied by momentum and SGD mentions in Sec 3.4.",
+        "value": "SGD with momentum"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "We start with a learning rate of 0.1, divide it by 10 at 32k and 48k iterations, and"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.cifar10.learning_rate",
+        "rationale": "Stated",
+        "value": "0.1"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "divide it by 10 at 32k and 48k iterations, and"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.cifar10.lr_decay_iterations",
+        "rationale": "Stated",
+        "value": "32k and 48k (divide by 10)"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "terminate training at 64k iterations, which is determined on"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.cifar10.total_iterations",
+        "rationale": "Stated",
+        "value": "64000"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "These models are trained with a mini-batch size of 128 on two GPUs."
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.cifar10.batch_size",
+        "rationale": "Stated",
+        "value": "128"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "We use a weight decay of 0.0001 and momentum of 0.9,"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.cifar10.momentum",
+        "rationale": "Stated",
+        "value": "0.9"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "We use a weight decay of 0.0001 and momentum of 0.9,"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.cifar10.weight_decay",
+        "rationale": "Stated",
+        "value": "0.0001"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "We compare n = {3, 5, 7, 9}, leading to 20, 32, 44, and"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.cifar10.n",
+        "rationale": "n=3 gives 20 layers",
+        "value": "3"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.6,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "The numbers of"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.cifar10.filters",
+        "rationale": "Stated in text 'filters are {16, 32, 64}' and table.",
+        "value": "16, 32, 64"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "On this dataset we use identity shortcuts in all cases (i.e., option A),"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.cifar10.shortcut_type",
+        "rationale": "Stated",
+        "value": "identity (option A)"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.7,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "and adopt the weight initialization in [13] and BN [16] but"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.cifar10.batch_norm",
+        "rationale": "BN placement from Sec 3.4",
+        "value": "BN after each convolution, before activation"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "with no dropout. These models are trained with a mini-"
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.cifar10.dropout",
+        "rationale": "Stated",
+        "value": "none"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "adopt the weight initialization in [13] and BN [16] but"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "initialization.cifar10.scheme",
+        "rationale": "Stated",
+        "value": "He et al. [13] initialization"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "4 pixels are padded on each side,"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "data.cifar10.augmentation",
+        "rationale": "Stated",
+        "value": "pad 4 pixels each side, random 32x32 crop, random horizontal flip"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.8,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "The network inputs are 32\u00d732 images, with"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "data.cifar10.preprocessing",
+        "rationale": "Stated",
+        "value": "per-pixel mean subtracted"
+      },
+      {
+        "alternatives": [
+          "single run",
+          "5 runs"
+        ],
+        "confidence": 0.5,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "evaluation.cifar10.seeds",
+        "rationale": "Seeds/number of runs for ResNet-20 not given (5 runs only for ResNet-110).",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.8,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "We present experiments trained on the training set and evaluated on the test set."
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "data.cifar10.train_split",
+        "rationale": "45k/5k split used only to choose schedule",
+        "value": "50k training images, no validation holdout for final run"
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C2",
+      "data_availability": "public_auto",
+      "evidence": [
+        {
+          "page": 2,
+          "quote": "The entire network can still be trained end-to-end by SGD with backpropagation, and can be easily implemented using common libraries (e.g., Caffe [19])"
+        },
+        {
+          "page": 7,
+          "quote": "These models are trained with a mini-batch size of 128 on two GPUs."
+        }
+      ],
+      "framework": "other",
+      "paper_class": "ml_training"
+    },
+    "targets": [
+      {
+        "description": "ResNet-20 CIFAR-10 test error",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "ResNet 20 0.27M 8.75"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "test error (%)",
+        "primary": false,
+        "split": "CIFAR-10 test",
+        "testable": true,
+        "uncertainty": "",
+        "value": "8.75"
+      },
+      {
+        "description": "ResNet-20 parameter count",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "ResNet 20 0.27M 8.75"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "parameters",
+        "primary": false,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "0.27M"
+      },
+      {
+        "description": "Ensemble top-5 error on ImageNet test",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "This leads to 3.57% top-5 error on the test set (Table 5)."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "top-5 error (%)",
+        "primary": true,
+        "split": "ImageNet test",
+        "testable": false,
+        "uncertainty": "",
+        "value": "3.57"
+      },
+      {
+        "description": "ResNet-152 single-model top-5 validation error",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "Our 152-layer ResNet has a single-model top-5 validation error of 4.49%."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "top-5 error (%)",
+        "primary": true,
+        "split": "ImageNet val",
+        "testable": false,
+        "uncertainty": "",
+        "value": "4.49"
+      },
+      {
+        "description": "ResNet-110 CIFAR-10 test error",
+        "evidence": [
+          {
+            "page": 8,
+            "quote": "yet is among the state-of-the-art results (6.43%, Table 6)."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "test error (%)",
+        "primary": true,
+        "split": "CIFAR-10 test",
+        "testable": false,
+        "uncertainty": "0.16",
+        "value": "6.43"
+      },
+      {
+        "description": "34-layer ResNet vs plain top-1 error",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "34 layers 28.54 25.03"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "top-1 error (%)",
+        "primary": true,
+        "split": "ImageNet val",
+        "testable": false,
+        "uncertainty": "",
+        "value": "25.03"
+      },
+      {
+        "description": "COCO mAP@[.5,.95] improvement of ResNet-101 over VGG-16",
+        "evidence": [
+          {
+            "page": 8,
+            "quote": "which is a 28% relative improvement. This gain is"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "relative improvement",
+        "primary": true,
+        "split": "COCO val",
+        "testable": false,
+        "uncertainty": "",
+        "value": "28%"
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-14T06:27:16.757676+00:00",
+  "request_hash": "90ee5443c63eb01fd536b697d5c9a84c92b7acfef4c9c11edcdffc11c6dbfb79",
+  "usage": {
+    "cache_creation_input_tokens": 71965,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 396,
+    "output_tokens": 4017
+  }
+}

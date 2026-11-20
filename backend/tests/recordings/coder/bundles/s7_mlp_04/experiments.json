@@ -1,0 +1,4 @@
+{"experiments": [
+{"key": "mlp_h16", "description": "MLP, 16 hidden units, digits", "params": {"hidden_units": 16}, "datasets": ["digits"], "targets": ["T1","T2","T4","T5"], "metrics": ["loss","test_accuracy","final_test_accuracy"], "implementation_choices": {"scheme": "pytorch_default"}, "probe": {"learning_rate": 0.001}},
+{"key": "mlp_h32", "description": "MLP, 32 hidden units, digits", "params": {"hidden_units": 32}, "datasets": ["digits"], "targets": ["T1","T3","T4","T5"], "metrics": ["loss","test_accuracy","final_test_accuracy"], "implementation_choices": {"scheme": "pytorch_default"}, "probe": {"learning_rate": 0.001}}
+], "not_run": []}

@@ -50,6 +50,7 @@ const EXECUTION: Execution = {
     replayed: true,
     turns: 2,
     environment: null,
+    repository: null,
   },
   plan: {
     id: "p1",
@@ -130,6 +131,24 @@ describe("ExecutionView", () => {
     wrap(<ExecutionView studyId="s1" execution={EXECUTION} events={[]} />);
     await userEvent.click(screen.getByRole("button", { name: "Deny plan" }));
     await waitFor(() => expect(deny).toHaveBeenCalledWith("s1"));
+  });
+
+  it("shows a repository's own README disclaimer word for word", () => {
+    const note = "This re-implementation is not intended for reproduction of the results.";
+    const withRepo = {
+      ...EXECUTION,
+      implementation: {
+        ...(EXECUTION.implementation as NonNullable<Execution["implementation"]>),
+        repository: {
+          name: "pygcn",
+          source: "github.com/tkipf/pygcn at 1600b5b",
+          readme_notes: [note],
+        },
+      },
+    };
+    wrap(<ExecutionView studyId="s1" execution={withRepo} events={[]} />);
+    expect(screen.getByTestId("repository-source")).toHaveTextContent("github.com/tkipf/pygcn");
+    expect(screen.getByTestId("readme-note")).toHaveTextContent(note);
   });
 
   it("shows a notice from the backend word for word", () => {

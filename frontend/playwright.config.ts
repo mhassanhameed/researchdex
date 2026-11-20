@@ -22,9 +22,13 @@ const backendEnv = {
 };
 
 const phone = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true };
+const tablet = { viewport: { width: 810, height: 1080 }, isMobile: true, hasTouch: true };
 
 export default defineConfig({
   testDir: "./e2e",
+  // The offline demo journey needs the demo build and runs under playwright.demo.config.ts
+  // (`make e2e-demo`); against the live app it can never pass.
+  testIgnore: /demo\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
@@ -32,9 +36,12 @@ export default defineConfig({
   timeout: 90_000,
   reporter: [["list"]],
   use: { baseURL: `http://localhost:${WEB_PORT}`, trace: "retain-on-failure" },
+  // Stage 7 (your choice): Chromium and WebKit, at phone and tablet sizes; no Firefox.
   projects: [
     { name: "chromium-phone", use: { ...devices["Desktop Chrome"], ...phone } },
     { name: "webkit-phone", use: { ...devices["iPhone 13"], ...phone } },
+    { name: "chromium-tablet", use: { ...devices["Desktop Chrome"], ...tablet } },
+    { name: "webkit-tablet", use: { ...devices["iPad (gen 7)"] } },
   ],
   webServer: [
     {

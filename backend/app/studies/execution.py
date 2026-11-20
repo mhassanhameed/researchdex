@@ -20,6 +20,7 @@ import math
 import re
 import tarfile
 import tempfile
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -54,8 +55,10 @@ from app.codegen.service import (
 from app.compute.backend import (
     HARNESS_VERSION,
     DatasetMount,
+    ExitInfo,
     RunSpec,
     SandboxState,
+    SubmitPending,
     sandbox_key,
 )
 from app.compute.factory import ComputeSpendCapError
@@ -81,6 +84,7 @@ from app.contracts.execution import (
     CostBasis,
     FailureClass,
     Fidelity,
+    Hardware,
     ImplementationPayload,
     MetricPoint,
     PlanCreatedPayload,
@@ -108,6 +112,7 @@ from app.db.models import (
     Environment,
     ExperimentPlan,
     Implementation,
+    InferenceStudy,
     MethodSpecRecord,
     MetricSeries,
     ParameterSet,
@@ -116,7 +121,10 @@ from app.db.models import (
     RunArtifact,
     Study,
     Target,
+    User,
 )
+from app.ops import service as ops
+from app.studies import stop_gate
 from app.studies.leases import LeaseLostError
 from app.studies.states import StudyStatus, assert_transition
 
@@ -210,7 +218,12 @@ def cache_key(
     return hashlib.sha256(json.dumps(material, sort_keys=True, default=str).encode()).hexdigest()
 
 
+LAB_REASON: Final = "Lab run: exploratory values chosen by a person, never compared with the paper"
+
+
 def comparability(entry: PlanEntry) -> tuple[bool, str]:
+    if entry.purpose is RunPurpose.LAB:
+        return False, LAB_REASON
     if entry.purpose is RunPurpose.SIMULATE:
         return False, SIMULATE_REASON
     if entry.purpose is RunPurpose.PILOT:
@@ -695,10 +708,10 @@ class Execution:
                 outcome = await self._safely(
                     run.id, self._start(study_id, token, run.id, implementation)
                 )
-                if outcome == "gate":
-                    break  # the Study now waits for approval or is blocked: start nothing else
-                if outcome == "started":
-                    room -= 1
+                if outcome in {"gate", "paused"}:
+                    break  # the Study waits, is blocked, or compute is paused: start nothing else
+                if outcome in {"started", "pending"}:
+                    room -= 1  # a sandbox still being created counts as in flight
         if settle:
             await self._finish_tick(study_id, token, plan.id)
 
@@ -749,18 +762,37 @@ class Execution:
             ref = row.sandbox_ref
             key = sandbox_key(str(run_id), row.segment)
         if give_up:
+            stopped: ExitInfo | None = None
+            billed_as: Hardware | None = None
+            if not ref:
+                # Security review M-A: stop first, so a sandbox that ran is charged. A creation
+                # still in flight is charged at its worst case now; its reaper stops it later.
+                unknown = False
+                try:
+                    stopped = await self.runtime.backend.cancel_run(key)
+                except SubmitPending:
+                    unknown = True
+                except Exception as error:  # the backend is unreachable: assume the worst
+                    log.warning("run_give_up_cancel_failed", run_id=str(run_id), error=str(error))
+                    unknown = True
+                if unknown and self.runtime.bills:
+                    timeout = await self._entry_timeout(run_id)
+                    if timeout is not None:
+                        stopped = ExitInfo(code=None, wall_s=float(timeout) + 60)
+                if stopped is not None:
+                    billed_as = await self._entry_hardware(run_id)
             await self._end_run(
                 run_id,
                 RunStatus.FAILED,
                 FailureClass.INFRA,
                 f"{MAX_INFRA_ERRORS} infrastructure errors in a row; last: {detail}",
+                exit_info=stopped,
+                billed_as=billed_as,
             )
-            with contextlib.suppress(Exception):
-                if ref:
+            if ref:
+                with contextlib.suppress(Exception):
                     await self.runtime.backend.cancel(ref)
                     await self.runtime.backend.cleanup(ref)
-                else:
-                    await self.runtime.backend.cancel_run(key)
 
     async def _hard_stop(self, run_id: UUID, reason: str) -> str:
         """The stage's hard compute cap: the Study is blocked until a person raises it."""
@@ -847,17 +879,33 @@ class Execution:
     ) -> str:
         """Claim (PLANNED -> QUEUED, under the lease), submit idempotently, then record RUNNING.
 
-        Returns "started", "skipped" or "gate" (the Study now waits or is blocked).
+        Returns "started", "skipped", "gate" (the Study now waits or is blocked), "paused"
+        (an admin paused compute: nothing changed) or "pending" (the sandbox is still being
+        created; the run stays QUEUED for a later tick).
         """
         runtime = self.runtime
         async with self.sessions() as session:
             run = await session.get(Run, run_id)
             if run is None or run.status not in {RunStatus.PLANNED.value, RunStatus.QUEUED.value}:
                 return "skipped"
+            in_flight = run.status == RunStatus.QUEUED.value and runtime.backend.creating(
+                sandbox_key(str(run_id), run.segment)
+            )
+            if not in_flight and (self.settings.demo_mode or await ops.is_compute_paused(session)):
+                # Stage 7 kill switch: nothing new is submitted; the run keeps its state and
+                # starts on a later tick once an admin resumes compute. A creation already in
+                # flight is still reconciled (security review M2), never started anew.
+                log.warning("compute_paused_run_held", study_id=str(study_id), run_id=str(run_id))
+                return "paused"
             entry_key = run.entry_key or ""
             config = dict(run.config)
             claimed = run.status == RunStatus.QUEUED.value
             segment = run.segment
+            gated = (
+                not claimed
+                and run.purpose != RunPurpose.PILOT.value
+                and run.fidelity in FULL_FIDELITIES
+            )
             checkpoint_key = (run.checkpoint or {}).get("key") if segment else None
         experiment = entry_key.split(":", 1)[0]
         mounts, records = await runtime.datasets(_datasets_of(implementation, experiment))
@@ -884,25 +932,45 @@ class Execution:
             entry_key=entry_key,
             gpu=_entry_of(await self._plan_entries(run.plan_id), entry_key).hardware.gpu,
         )
+        if gated and not await self._stop_gate_open(study_id, token, run_id):
+            return "gate"
         if not claimed:
             bypass = run.cache_key == BYPASS_CACHE  # a one-click re-run
             if not bypass and await self._reuse(study_id, run_id, key):
                 return "skipped"
             ok, why, hard = await self._affordable(study_id, run)
+            if ok:
+                entries = await self._plan_entries(run.plan_id)
+                async with self.sessions.begin() as session:
+                    owner = await self.owned(session, study_id, token)  # the lease is ours
+                    row = await session.get(Run, run_id, with_for_update=True)
+                    if row is None or row.status != RunStatus.PLANNED.value:
+                        return "skipped"
+                    if self.runtime.bills:
+                        # Security audit M2: check again under the owner's lock, in the same
+                        # transaction as the claim, so a parallel claim cannot take the headroom.
+                        await lock_owner_quota(session, owner.owner_id)
+                        refused = await owner_quota_refusal(
+                            session,
+                            owner.owner_id,
+                            reservation(row, entries),
+                            limit=self.settings.quota_compute_usd_per_day,
+                            exclude_run=row.id,
+                        )
+                        if refused is not None:
+                            ok, why, hard = False, refused, False
+                    if ok:
+                        assert_run_transition(RunStatus.PLANNED, RunStatus.QUEUED)
+                        row.status = RunStatus.QUEUED.value
+                        row.cache_key = key
             if not ok:
-                if hard:
+                # Stage 7: a Lab run that cannot be paid for just fails; a classified Study
+                # never goes back to waiting for an approval because of the Lab.
+                if hard or run.purpose == RunPurpose.LAB.value:
                     await self._hard_stop(run_id, why)
                 else:
                     await self._await_approval(study_id, token, why)
                 return "gate"
-            async with self.sessions.begin() as session:
-                await self.owned(session, study_id, token)  # the lease is still ours
-                row = await session.get(Run, run_id, with_for_update=True)
-                if row is None or row.status != RunStatus.PLANNED.value:
-                    return "skipped"
-                assert_run_transition(RunStatus.PLANNED, RunStatus.QUEUED)
-                row.status = RunStatus.QUEUED.value
-                row.cache_key = key
         if claimed and segment > 0:
             # Stage 6 review M1: every submission checks the budget, a resumed segment too.
             async with self.sessions() as session:
@@ -936,7 +1004,13 @@ class Execution:
                 segment=segment,
                 restore=restore,
             )
-            submitted = await runtime.backend.submit(spec)  # idempotent by (run, segment)
+            try:
+                submitted = await runtime.backend.submit(spec)  # idempotent by (run, segment)
+            except SubmitPending as pending:
+                # Stage 7 (CC4): Modal is still creating the sandbox. The run stays QUEUED, no
+                # error is counted, and a later tick submits again (the same creation).
+                log.info("run_submit_pending", run_id=str(run_id), detail=str(pending)[:300])
+                return "pending"
         async with self.sessions.begin() as session:
             await self.owned(session, study_id, token)
             row = await session.get(Run, run_id, with_for_update=True)
@@ -1109,6 +1183,17 @@ class Execution:
                 ),
                 True,
             )
+        if study is not None:
+            async with self.sessions() as session:
+                over = await owner_quota_refusal(
+                    session,
+                    study.owner_id,
+                    estimate,
+                    limit=self.settings.quota_compute_usd_per_day,
+                    exclude_run=run.id,
+                )
+            if over:
+                return False, over, False
         committed = Decimal(study.spent_usd) + Decimal(reserved or 0) if study else Decimal(0)
         if study is not None and committed + estimate > Decimal(study.budget_usd):
             return (
@@ -1120,6 +1205,36 @@ class Execution:
                 False,
             )
         return True, "", False
+
+    async def _stop_gate_open(self, study_id: UUID, token: UUID, run_id: UUID) -> bool:
+        """Stage 7 (U-S6-17): a full run of a Study that declares a stop gate starts only after a
+        post-pilot approval, which `decide_plan` refuses when the gate fails. The first full run
+        to reach here asks for it, with the gate's evaluation, even when the gate would pass."""
+        async with self.sessions.begin() as session:
+            study = await self.owned(session, study_id, token)
+            if study.stop_gate is None:
+                return True
+            run = await session.get(Run, run_id)
+            plan = (
+                await session.get(ExperimentPlan, run.plan_id, with_for_update=True)
+                if run is not None and run.plan_id
+                else None
+            )
+            if plan is None:
+                return False
+            if stop_gate.gate_passed(plan):
+                return True
+            if (plan.stop_gate_state or {}).get("state") == stop_gate.PENDING and (
+                StudyStatus(study.status) is not StudyStatus.EXECUTING
+            ):
+                return False
+            checked = await stop_gate.check(session, study, plan, self.settings)
+            if checked is None:  # parse_gate raises on a malformed gate, so never "no gate"
+                return True
+            plan.stop_gate_state = checked.state(stop_gate.PENDING)
+            reason = f"post-pilot approval required by the Study's stop gate: {checked.reason}"
+        await self._await_approval(study_id, token, reason)
+        return False
 
     async def _await_approval(self, study_id: UUID, token: UUID, reason: str) -> None:
         async with self.sessions.begin() as session:
@@ -1178,7 +1293,18 @@ class Execution:
         # exactly what the metrics before its line describe (the stream is ordered).
         pulled: tuple[int, int, str, int] | None = None
         stored_n = int((checkpoint_now or {}).get("n") or 0)
-        if resumable and parsed.checkpoints and parsed.checkpoints[-1][0] > stored_n:
+        # Security L-2 (Stage 7): a run that raises its checkpoint number on every line could
+        # force a copy of up to 256 MB per poll. While it runs, a newer checkpoint is copied at
+        # most once per interval; its final poll always copies the newest one.
+        copied_at = (checkpoint_now or {}).get("copied_at")
+        interval = self.settings.checkpoint_copy_interval_s
+        recent = isinstance(copied_at, int | float) and time.time() - copied_at < interval
+        if (
+            resumable
+            and parsed.checkpoints
+            and parsed.checkpoints[-1][0] > stored_n
+            and (done or not recent)
+        ):
             # Security audit L-2: only a newer checkpoint is ever copied.
             n, before = parsed.checkpoints[-1]
             blob = await runtime.backend.read_checkpoint(ref, n)
@@ -1240,6 +1366,7 @@ class Execution:
                     "segment": segment,
                     "series": lengths,
                     "metric_points": points + before,
+                    "copied_at": time.time(),
                 }
             await _append_metrics(session, run_id, parsed.metrics)
             stale = superseded if pulled is not None and superseded != pulled[2] else None
@@ -1430,14 +1557,42 @@ class Execution:
             )
             await self.runtime.backend.cleanup(ref)
         else:
+            stopped = None
+            billed_as = None
             if queued:  # a submit may have happened before its ref was recorded
-                await self.runtime.backend.cancel_run(key)
+                try:
+                    stopped = await self.runtime.backend.cancel_run(key)
+                    billed_as = await self._entry_hardware(run_id) if stopped else None
+                except SubmitPending:
+                    # Security review H1 (Stage 7): its sandbox is still being created. The run
+                    # stays QUEUED and a later cancel tick stops and charges it once it exists.
+                    return
             await self._end_run(
                 run_id,
                 RunStatus.CANCELLED,
                 FailureClass.CANCELLED,
-                "the Study ended before this run started",
+                "the Study ended before this run started"
+                if stopped is None
+                else "the Study ended while its sandbox was being created; it was stopped",
+                exit_info=stopped,
+                billed_as=billed_as,
             )
+
+    async def _entry_timeout(self, run_id: UUID) -> int | None:
+        async with self.sessions() as session:
+            run = await session.get(Run, run_id)
+            if run is None:
+                return None
+            plan_id, key = run.plan_id, run.entry_key or ""
+        return _entry_of(await self._plan_entries(plan_id), key).timeout_s
+
+    async def _entry_hardware(self, run_id: UUID) -> Hardware | None:
+        async with self.sessions() as session:
+            run = await session.get(Run, run_id)
+            if run is None:
+                return None
+            plan_id, key = run.plan_id, run.entry_key or ""
+        return _entry_of(await self._plan_entries(plan_id), key).hardware
 
     async def _end_run(
         self,
@@ -1451,7 +1606,10 @@ class Execution:
         artifacts_note: Any = None,
         unchanged: bool | None = None,
         used_data: bool = False,
+        billed_as: Hardware | None = None,
     ) -> None:
+        """`billed_as`: a sandbox that ran although the run never recorded its ref (stopped while
+        being created, security review M-A) is charged at its plan entry's hardware."""
         runtime = self.runtime
         async with self.sessions.begin() as session:
             row = await session.get(Run, run_id, with_for_update=True)
@@ -1473,6 +1631,11 @@ class Execution:
                 row.comparable = False
                 row.comparable_reason = f"{UNVERIFIED}: the dataset could not be re-checked"
             if row.started_at and row.sandbox_ref:
+                self._charge(session, row, study, wall)
+            elif billed_as is not None and wall is not None:
+                row.backend = row.backend or runtime.name.value
+                row.limits = row.limits or {"cpus": billed_as.cpu, "memory_mb": billed_as.memory_mb}
+                row.hardware = row.hardware or {"gpu": billed_as.gpu}
                 self._charge(session, row, study, wall)
             if artifacts_note is not None:
                 row.artifacts_truncated = bool(artifacts_note.truncated)
@@ -1656,7 +1819,11 @@ class Execution:
                 if plan_id is not None
                 else []
             )
-            complete = bool(statuses) and all(RunStatus(s) in TERMINAL for s in statuses)
+            plan_row = await session.get(ExperimentPlan, plan_id) if plan_id is not None else None
+            # Stage 7: a plan approved with nothing to run (before approval refused that) ends
+            # its execution; the comparison then reports every target as not run.
+            empty = plan_row is not None and not plan_row.entries and not statuses
+            complete = empty or (bool(statuses) and all(RunStatus(s) in TERMINAL for s in statuses))
             active = any(s in ACTIVE_STATUSES for s in statuses)
             status = StudyStatus(study.status)
             if status is StudyStatus.EXECUTING:
@@ -1729,6 +1896,37 @@ async def decide_plan(
     )
     if approve and overrides and started:
         raise ConflictError("overrides can be set only before the plan's runs start")
+    gate_state = row.stop_gate_state or {}
+    passed_gate = None
+    if approve and gate_state.get("state") == stop_gate.PENDING:
+        # Stage 7 (U-S6-17): the stop gate is a hard check. It is re-evaluated here, in code,
+        # before anything changes; a failing gate refuses the approval for every actor.
+        checked = await stop_gate.check(session, study, row, settings)
+        if checked is None or not checked.passed:
+            raise ConflictError(
+                "approval refused by the Study's stop gate: "
+                + (checked.reason if checked else "the gate is no longer declared")
+                + ". The full runs cannot start; deny the plan or start a new Study."
+            )
+        passed_gate = checked
+    if max_budget_usd is not None and not (
+        max_budget_usd.is_finite() and max_budget_usd >= 0
+    ):  # security re-audit N-3: Infinity would disable the ceiling
+        raise ConflictError(
+            f"approval refused: the ceiling {max_budget_usd} is not a finite amount"
+        )
+    # Security re-audit N-2: the plan's runs may spend up to the study budget; a ceiling below
+    # it is the approver's limit, so it refuses here too, before anything changes.
+    if (
+        approve
+        and not started
+        and max_budget_usd is not None
+        and Decimal(study.budget_usd) > max_budget_usd
+    ):
+        raise ConflictError(
+            f"approval refused: the study budget ${study.budget_usd:.2f} is over the ceiling "
+            f"${max_budget_usd:.2f}"
+        )
     if approve and started:
         # A gate reached during execution: approving accepts the estimated cost of what is left.
         left = (
@@ -1743,6 +1941,20 @@ async def decide_plan(
         ).all()
         # The same reservation the budget check uses, so an approval always lets the run start.
         remaining = sum((reservation(r, list(row.entries)) for r in left), Decimal(0))
+        # Security re-audit N-4: runs in flight from the Study's other plans (e.g. inference) are
+        # reserved by the budget check too, so the approval counts them.
+        others = (
+            await session.scalars(
+                select(Run).where(
+                    Run.study_id == study.id,
+                    Run.plan_id != row.id,
+                    Run.status.in_([RunStatus.QUEUED.value, RunStatus.RUNNING.value]),
+                )
+            )
+        ).all()
+        for other in others:
+            other_plan = await session.get(ExperimentPlan, other.plan_id) if other.plan_id else None
+            remaining += reservation(other, list(other_plan.entries) if other_plan else [])
         needed = Decimal(study.spent_usd) + remaining
         if max_budget_usd is not None and needed > max_budget_usd:
             # Security round 3: a ceiling refuses before anything is saved.
@@ -1772,6 +1984,20 @@ async def decide_plan(
             + [{"kind": "choice", **c} for c in plan.implementation_choices]
             + [{"kind": "needed", "path": path} for path in plan.needed_values]
         )
+    if approve and not started and not row.entries:
+        # Stage 7 (found by the E3/E4 evaluation): approving a plan that runs nothing left the
+        # Study EXECUTING for ever. A person must set the values it needs, or deny it.
+        missing = sorted(r["path"] for r in row.approval_reasons if r.get("kind") == "needed")
+        raise ConflictError(
+            "this plan runs nothing"
+            + (f": it needs {', '.join(missing)}" if missing else "")
+            + ". Set the needed values (USER_CONFIRMED) and approve, or deny the plan."
+        )
+    if passed_gate is not None:
+        row.stop_gate_state = {
+            **passed_gate.state(stop_gate.PASSED),
+            "approved_by": actor or "owner",
+        }
     row.approval_state = (ApprovalState.APPROVED if approve else ApprovalState.DENIED).value
     row.approved_by, row.decided_at = owner_id, datetime.now(UTC)
     record_audit(
@@ -1953,7 +2179,8 @@ def _resumable(run: Run) -> bool:
     """Full and reduced runs resume from checkpoints; smoke tests, pilots and banks never do."""
     return (
         run.fidelity in RESUMABLE_FIDELITIES
-        and run.purpose not in {RunPurpose.PILOT.value, RunPurpose.SIMULATE.value}
+        and run.purpose
+        not in {RunPurpose.PILOT.value, RunPurpose.SIMULATE.value, RunPurpose.LAB.value}
         and not (run.config or {}).get("batch")
     )
 
@@ -2147,6 +2374,91 @@ def reservation(run: Run, entries: list[dict[str, Any]]) -> Decimal:
     return max(estimate, run_cost(entry.timeout_s, entry.hardware, bills=True))
 
 
+QUOTA_LOCK_CLASS: Final = 7_201_017  # pg advisory lock namespace: one owner's compute quota
+ENGINE_RESERVATION: Final = "engine_reservation"  # key in InferenceStudy.diagnostics
+
+
+async def lock_owner_quota(session: AsyncSession, owner_id: UUID) -> None:
+    """Security audit M2 (Stage 7): serialise one owner's check-then-claim of compute, so two
+    Studies (or a run and an engine run) of the same owner cannot both pass the same headroom.
+    Held until the transaction ends; the claim must be written in that same transaction."""
+    await session.execute(
+        select(func.pg_advisory_xact_lock(QUOTA_LOCK_CLASS, func.hashtext(str(owner_id))))
+    )
+
+
+async def owner_quota_refusal(
+    session: AsyncSession,
+    owner_id: UUID,
+    upcoming: Decimal,
+    *,
+    limit: Decimal,
+    exclude_run: UUID | None = None,
+    exclude_inference: UUID | None = None,
+) -> str | None:
+    """Security audit M2 (Stage 7): the daily compute quota is a ceiling per owner, not per
+    Study. Counts the owner's billed compute over 24 hours, the worst case of every run of any
+    of their Studies that is queued or running (not charged yet), and every inference engine run
+    still reserved, plus `upcoming`. Admins are exempt; 0 turns it off."""
+    if limit <= 0:
+        return None
+    role = await session.scalar(select(User.role).where(User.id == owner_id))
+    if role == "admin":
+        return None
+    now = datetime.now(UTC)
+    spent = Decimal(
+        await session.scalar(
+            select(func.coalesce(func.sum(ComputeLedgerEntry.usd), 0))
+            .join(Study, Study.id == ComputeLedgerEntry.study_id)
+            .where(Study.owner_id == owner_id, ComputeLedgerEntry.at >= now - timedelta(days=1))
+        )
+        or 0
+    )
+    in_flight = (
+        await session.scalars(
+            select(Run)
+            .join(Study, Study.id == Run.study_id)
+            .where(
+                Study.owner_id == owner_id,
+                Run.status.in_([RunStatus.QUEUED.value, RunStatus.RUNNING.value]),
+                *([Run.id != exclude_run] if exclude_run is not None else []),
+            )
+        )
+    ).all()
+    plans: dict[UUID, list[dict[str, Any]]] = {}
+    reserved = Decimal(0)
+    for other in in_flight:
+        if other.plan_id is not None and other.plan_id not in plans:
+            plan = await session.get(ExperimentPlan, other.plan_id)
+            plans[other.plan_id] = list(plan.entries) if plan else []
+        reserved += reservation(other, plans.get(other.plan_id, []) if other.plan_id else [])
+    engines = (
+        await session.scalars(
+            select(InferenceStudy)
+            .join(Study, Study.id == InferenceStudy.study_id)
+            .where(
+                Study.owner_id == owner_id,
+                InferenceStudy.diagnostics.has_key(ENGINE_RESERVATION),
+                *([InferenceStudy.id != exclude_inference] if exclude_inference else []),
+            )
+        )
+    ).all()
+    for inference in engines:
+        held = inference.diagnostics.get(ENGINE_RESERVATION) or {}
+        try:
+            if datetime.fromisoformat(str(held["until"])) > now:
+                reserved += Decimal(str(held["usd"]))
+        except (KeyError, ValueError, ArithmeticError):
+            reserved += Decimal(str(limit))  # unreadable: fail closed until it is cleared
+    if spent + reserved + upcoming > limit:
+        return (
+            f"the next run (~${upcoming:.2f}) would pass your daily compute quota "
+            f"(${limit:.2f} per 24 hours, across all your Studies; ${spent:.2f} used, "
+            f"${reserved:.2f} reserved by runs in flight). Approving again later re-checks it"
+        )
+    return None
+
+
 def _entry_of(entries: list[dict[str, Any]], key: str) -> PlanEntry:
     for raw in entries:
         if raw.get("key") == key:
@@ -2162,6 +2474,7 @@ async def _current_plan(session: AsyncSession, study: Study) -> ExperimentPlan |
         .where(
             ExperimentPlan.revision_id == study.current_revision_id,
             ExperimentPlan.inference_study_id.is_(None),  # not an inference plan
+            ExperimentPlan.lab.is_(False),  # never a Lab plan (Stage 7)
         )
         .order_by(ExperimentPlan.created_at.desc())
         .limit(1)

@@ -57,6 +57,16 @@ async def test_inference_routes_belong_to_the_owner(
         f"{base}/inference", json={"roles": {str(study_id): "everything"}}, headers=csrf
     )
     assert bad_role.status_code == 422
+    # L-2: the preview takes the chosen roles as "target_id:role"; anything else is refused.
+    bad_preview = await integration_client.get(
+        f"{base}/inference/preview", params={"role": f"{study_id}:everything"}
+    )
+    assert bad_preview.status_code == 422
+    well_formed = await integration_client.get(
+        f"{base}/inference/preview", params={"role": f"{study_id}:validation"}
+    )
+    # Parsed; this Study has nothing to infer from yet, so the preview refuses (409), never 422.
+    assert well_formed.status_code == 409, well_formed.text
 
     other = {CSRF_HEADER: await _sign_up(integration_client, sessions, "other@example.org")}
     assert (await integration_client.get(f"{base}/inference")).status_code == 404

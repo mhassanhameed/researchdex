@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -11,9 +12,10 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from app.api.event_stream import _origin_allowed
 from app.contracts import Event, StreamMessage
 from app.contracts.stream import Heartbeat, ReplayComplete, StreamEvent
-from app.core.config import Settings
+from app.core.config import Environment, Settings
 from app.core.metrics import REGISTRY
 from app.main import create_app
 
@@ -142,3 +144,25 @@ def test_websocket_rejects_foreign_origins(integration_settings: Settings) -> No
 
         with client.websocket_connect(path, headers={"origin": "http://localhost:5173"}) as ws:
             assert ws.receive_json()["kind"] == "replay_complete"
+
+
+@pytest.mark.parametrize(
+    ("env", "origin", "allowed"),
+    [
+        (Environment.PRODUCTION, "https://researchdex.example.org", True),
+        (Environment.PRODUCTION, "http://researchdex.example.org", False),
+        (Environment.PRODUCTION, "https://evil.example", False),
+        (Environment.PRODUCTION, "https://researchdex.example.org.evil.example", False),
+        (Environment.PRODUCTION, "https://researchdex.example.org:8443", False),
+        (Environment.TEST, "http://researchdex.example.org", True),
+    ],
+)
+def test_a_deployed_websocket_accepts_only_its_own_origin(
+    integration_settings: Settings, env: Environment, origin: str, allowed: bool
+) -> None:
+    """Security audit L1 (Stage 7): in production CORS_ORIGINS is empty and Caddy serves the
+    app and the API on one origin, so the browser's same-origin WebSocket (which always sends
+    Origin) must be accepted by its Host; nothing else is."""
+    settings = integration_settings.model_copy(update={"app_env": env, "cors_origins": []})
+    socket = SimpleNamespace(headers={"host": "researchdex.example.org", "origin": origin})
+    assert _origin_allowed(origin, socket, settings) is allowed  # type: ignore[arg-type]

@@ -1,0 +1,11 @@
+{
+ "plan": "EVALUATION_PLAN v1.15 item 4 (c)",
+ "case": "ps2001_mask",
+ "study_id": "61305847-f469-476a-8519-b4d6082fae04",
+ "outcome": "not reached: the pipeline failed before any inference",
+ "status": "FAILED",
+ "failure_reason": "the model spending limit has been reached",
+ "spent_usd": "0.000000",
+ "created_at": "2026-11-20 21:27:12.765231+00:00",
+ "updated_at": "2026-11-20 21:29:14.190625+00:00"
+}

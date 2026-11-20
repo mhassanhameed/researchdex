@@ -219,9 +219,7 @@ async def main() -> None:
     else:
         from app.compute.modal_backend import ModalBackend, ModalSpendLog
 
-        backend = ModalBackend(
-            settings, ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
-        )
+        backend = ModalBackend(settings, ModalSpendLog.for_settings(settings))
         image, hardware = "modal", Hardware(cpu=4, memory_mb=16384, gpu=args.gpu)
     result = await resume_check(backend, image, hardware)
     result |= {"backend": args.backend, "hardware": hardware.model_dump(mode="json")}

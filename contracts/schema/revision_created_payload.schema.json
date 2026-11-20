@@ -1,5 +1,5 @@
 {
-  "$id": "https://researchdex.dev/contracts/0.18.0/revision_created_payload.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.24.0/revision_created_payload.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -44,5 +44,5 @@
   ],
   "title": "RevisionCreatedPayload",
   "type": "object",
-  "x-schema-version": "0.18.0"
+  "x-schema-version": "0.24.0"
 }

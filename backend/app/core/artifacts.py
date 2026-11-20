@@ -116,6 +116,19 @@ class S3ArtifactStore:
         except _S3_ERRORS as exc:
             raise UpstreamError("artifact store unavailable") from exc
 
+    async def list_objects(self) -> list[tuple[str, int, str]]:
+        """(key, size, ETag) of every object, sorted by key: for backups and the restore drill."""
+        rows: list[tuple[str, int, str]] = []
+        try:
+            async with self._client() as s3:
+                paginator = s3.get_paginator("list_objects_v2")
+                async for page in paginator.paginate(Bucket=self._bucket):
+                    for item in page.get("Contents", []):
+                        rows.append((item["Key"], int(item["Size"]), str(item["ETag"]).strip('"')))
+        except _S3_ERRORS as exc:
+            raise UpstreamError("artifact store unavailable") from exc
+        return sorted(rows)
+
 
 class InMemoryArtifactStore:
     """For tests. `put_count` shows whether de-duplication skipped a write."""

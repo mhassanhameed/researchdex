@@ -49,6 +49,11 @@ COPY --chown=researchdex:researchdex migrations ./migrations
 # The Stage 5 inference engine: trusted files copied into a sandbox per job, never imported here.
 # Built with the named context `infer` (= infer/src/rdx_infer; compose and CI provide it).
 COPY --from=infer --chown=researchdex:researchdex . ./infer/rdx_infer
+# Stage 7: the image locks, the package allow-list and the harness wheel. Modal builds run
+# images from them at submit time; the code resolves them at /infra/images (repository root "/").
+# Named build context `images` = infra/images (compose and CI provide it, with the wheel built
+# by `make harness-wheel` first). Owned by root: the app only reads them.
+COPY --from=images . /infra/images
 
 USER researchdex
 EXPOSE 8000

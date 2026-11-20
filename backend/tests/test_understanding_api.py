@@ -376,3 +376,62 @@ async def test_an_owner_value_never_silently_replaces_a_conflicting_stated_one(
     monkeypatch.setattr(understanding, "check_user_parameter", disagreeing)
     second = await _add_value(integration_client, study_id, csrf)
     assert second.status_code in {400, 422} and "conflict" in second.text
+
+
+# ---------------------------------------------------------------- Stage 7: operator additions
+async def test_an_operators_additions_and_confirmation_are_never_the_owners(
+    study_id: str, sessions: Sessions, pipeline: Pipeline, store: InMemoryArtifactStore
+) -> None:
+    """U-S6-5 decision: what an automation agent adds or confirms on the owner's account is
+    recorded as the operator's (origin "operator", confirmed_actor), stays STATED only with a code-verified
+    quote, and is never USER_CONFIRMED."""
+    from app.contracts.understanding import AddParameterRequest, AddTargetRequest
+    from app.db.models import Parameter
+    from app.studies.understanding import add_parameter, add_target, confirm_targets
+
+    operator = "operator-script"
+    async with sessions() as session:
+        study = await session.get(Study, UUID(study_id))
+        assert study is not None
+        owner = study.owner_id
+        target = await add_target(
+            session, store, owner_id=owner, study_id=study.id, actor=operator,
+            request=AddTargetRequest.model_validate({
+                "description": "32-unit network final test accuracy", "metric": "accuracy",
+                "split": "test", "value": "66.94", "page": 2, "primary": True,
+                "quote": "the network with 32 units reaches 66.94 percent",
+            }),
+        )  # fmt: skip
+        value = await add_parameter(
+            session, store, owner_id=owner, study_id=study.id, actor=operator,
+            request=AddParameterRequest.model_validate({
+                "path": "optimization.epochs", "value": "40", "page": 1,
+                "quote": "We optimise with Adam using a batch size of 64 for 40 epochs",
+            }),
+        )  # fmt: skip
+        assert target.origin == "operator" and value.origin == "operator"
+        assert value.label == "STATED" and value.evidence_ids
+        assert "operator operator-script" in (value.rationale or "")
+        await confirm_targets(
+            session, pipeline.events, owner_id=owner, study_id=study.id,
+            target_ids=[target.id], actor=operator,
+        )  # fmt: skip
+    async with sessions() as session:
+        stored = await session.get(Target, target.id)
+        labels = set((await session.scalars(select(Parameter.label))).all())
+        audits = (
+            await session.scalars(
+                select(AuditLog).where(
+                    AuditLog.action.in_(
+                        ["study.target_added", "study.parameter_added", "study.targets_confirmed"]
+                    )
+                )
+            )
+        ).all()
+    assert stored is not None and stored.confirmed_actor == operator
+    assert "USER_CONFIRMED" not in labels
+    assert {a.data["actor"] for a in audits} == {operator}
+    # The Coder still sees the operator's additions (with their verified evidence).
+    checked = await pipeline._checked(UUID(study_id))
+    assert any(t.description == "32-unit network final test accuracy" for t in checked.targets)
+    assert next(e for e in checked.ledger if e.path == "optimization.epochs").value == 40.0

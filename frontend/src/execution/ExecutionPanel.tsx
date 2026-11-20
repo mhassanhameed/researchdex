@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Info } from "lucide-react";
@@ -14,6 +14,7 @@ import {
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import type { StudyEvent } from "@/live/eventReducer";
+import { useCoalescedInvalidate } from "@/live/useCoalescedInvalidate";
 import { EXECUTION_EVENTS, runLabels, usd } from "./runs";
 
 function Note({ children }: { children: ReactNode }) {
@@ -31,12 +32,8 @@ function useExecutionVersion(events: StudyEvent[]): number {
 }
 
 export function ExecutionPanel({ studyId, events }: { studyId: string; events: StudyEvent[] }) {
-  const client = useQueryClient();
   const query = useQuery(executionQuery(studyId));
-  const version = useExecutionVersion(events);
-  useEffect(() => {
-    if (version) void client.invalidateQueries({ queryKey: ["study", studyId, "execution"] });
-  }, [client, studyId, version]);
+  useCoalescedInvalidate(["study", studyId, "execution"], useExecutionVersion(events));
 
   if (query.error) return <ErrorNote message={query.error.message} />;
   const execution = query.data;
@@ -95,6 +92,25 @@ function Implementation({ execution }: { execution: Execution }) {
         {item.repair_rounds}
         {item.replayed ? ". Generated from a recorded Coder conversation." : "."}
       </p>
+      {item.repository ? (
+        <div className="grid gap-1 rounded-md border border-line bg-sim-bg p-3 text-sm text-sim-ink">
+          <p data-testid="repository-source" className="break-words">
+            Runs the official repository {item.repository.source || item.repository.name}.
+          </p>
+          {item.repository.readme_notes.length > 0 ? (
+            <>
+              <p className="font-medium">Its README says:</p>
+              <ul className="grid gap-1">
+                {item.repository.readme_notes.map((note) => (
+                  <li key={note} data-testid="readme-note" className="break-words">
+                    “{note}”
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <ul className="grid gap-1 text-sm">
         {item.files.map((file) => (
           <li key={file.name} className="flex flex-wrap gap-x-2">

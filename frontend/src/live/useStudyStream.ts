@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { StreamMessage } from "./eventReducer";
+import { DEMO, demoFile, startReplay } from "@/demo/demo";
+import type { StreamMessage, StudyEvent } from "./eventReducer";
 import { useLiveStore } from "./liveStore";
 import { isTerminal, latestStatus } from "./timeline";
 
@@ -18,6 +19,7 @@ export const defaultStreamUrl: StreamUrl = (studyId, afterSeq) => {
 export function useStudyStream(studyId: string, url: StreamUrl = defaultStreamUrl): boolean {
   const [refusal, setRefusal] = useState<string | null>(null);
   useEffect(() => {
+    if (DEMO) return demoStream(studyId);
     let socket: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
@@ -52,4 +54,28 @@ export function useStudyStream(studyId: string, url: StreamUrl = defaultStreamUr
   }, [studyId, url]);
 
   return refusal === studyId;
+}
+
+/** Offline demo: replay the Study's recorded events on a timer (no socket, no network). */
+function demoStream(studyId: string): () => void {
+  let stop = () => {};
+  let cancelled = false;
+  fetch(demoFile(`/studies/${studyId}/events`))
+    .then((r) => (r.ok ? (r.json() as Promise<{ body: StudyEvent[] }>) : { body: [] }))
+    .then(({ body }) => {
+      if (cancelled) return;
+      // Coming back to a Study resumes where its replay stopped (the reducer drops repeats).
+      const seen = useLiveStore.getState().streams[studyId]?.lastSeq ?? 0;
+      const speed = Number(new URLSearchParams(window.location.search).get("speed")) || 30;
+      stop = startReplay(
+        body.filter((event) => event.seq > seen),
+        (message) => useLiveStore.getState().apply(studyId, message),
+        { speed },
+      );
+    })
+    .catch(() => undefined);
+  return () => {
+    cancelled = true;
+    stop();
+  };
 }

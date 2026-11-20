@@ -14,7 +14,7 @@ blocking the work. Tick them off and note anything wrong next to the item.
 - [ ] **The cache label.** Re-run the same Study. Runs should show "reused from run … (date,
   hardware)", and the re-run button should start a fresh run.
 - [ ] **Modal dashboard against the ledger.** Compare the Modal dashboard's usage for
-  2026-11-11/12 with `backend/tests/recordings/modal_spend.jsonl`. The ledger's figures are
+  2026-11-11/12 with `backend/tests/recordings/modal_spend_snapshot_2026-11-19.jsonl` (the live log until 19 Nov). The ledger's figures are
   estimated from published rates, so they should be close to the dashboard but not equal.
 - [ ] **Approve and deny above a lowered threshold.** Set `COMPUTE_APPROVAL_USD=0.0001`, start
   a Study, and check that the plan waits. Approve one and deny another, and check the audit
@@ -48,7 +48,7 @@ blocking the work. Tick them off and note anything wrong next to the item.
       inference: the panel's "Calibration" list shows only Figure 1 (training loss).
 - [ ] On your phone, open the inference panel of any Study: no horizontal scroll; "reproduced"
       appears nowhere.
-- [ ] Compare the Modal dashboard for 12–13 Nov with `backend/tests/recordings/modal_spend.jsonl`
+- [ ] Compare the Modal dashboard for 12–13 Nov with `backend/tests/recordings/modal_spend_snapshot_2026-11-19.jsonl` (the live log until 19 Nov)
       (Stage 5 total $3.2291).
 - [ ] Decide on the local tool permissions (security audit M4): `modal *`, `uv run modal *`,
       `uv run alembic downgrade *`, `gh *`, `git merge *`, `git rebase *`, `docker compose down*`
@@ -83,5 +83,29 @@ Run in this order. Evidence and context: `docs/stages/stage-6-report.md`.
    stays. You may want to decide whether the v1 check needs a different v2 attempt in Stage 7.
 7. **Phone and desktop.** Look at the plan panel (pilot note, L2 manifest) and the target list
    (owner-added label) at 375 px and 1440 px. No Playwright MCP was available to me.
-8. **Modal dashboard against the spend log** (`backend/tests/recordings/modal_spend.jsonl`,
+8. **Modal dashboard against the spend log** (`backend/tests/recordings/modal_spend_snapshot_2026-11-19.jsonl` (the live log until 19 Nov),
    stage-6). Note the one probe sandbox of about $0.001 that is outside the log (U-S6-15).
+
+## Stage 7: deployment, hardening, evaluation, demo readiness
+
+1. **The walkthrough.** `docs/HUMAN_TEST_WALKTHROUGH.md`, steps 1–6, on a phone-sized window and on
+   a desktop. Tell me every place that confused you or scrolled sideways.
+2. **Ops page and kill switch.** `make admin email=<your account>`, open `/ops`, pause compute
+   with a reason, and check that a Study's next run waits; resume it. Check the audit row.
+3. **The offline demo on your phone.** `make demo-export && make demo-preview`, then open
+   `http://<laptop IP>:4173` on the phone. Check that the banner always says it is a recording, and
+   that no button lets you upload or approve. CC4 is left out on purpose (Needs Hassan 5).
+4. **The evaluation dashboard** (`/evaluation`). Check that every missed criterion reads "missed",
+   and compare two numbers with `eval/results/stage7/*.json`.
+5. **A SynthPaper answer key against its PDF.** Open `eval/synthpapers/out/s7/s7_mlp_05.pdf` and its
+   `.answer_key.json`. Check that the stated values are what the text says, and that the ordering
+   sentence matches the true runs (`claims.wider_better`), per the v1.10 amendment.
+6. **The CC4 clean re-run.** In the Study `7e360411` (title "DoD cc4_resnet (clean, Stage 7)"),
+   check:
+   - the ledger shows `deviation.batch_norm.devices` as ASSUMED, with its reason;
+   - no value was added by hand;
+   - the target was confirmed by the operator, and the report says so.
+7. **E9 (human effort)** cannot be measured from my runs. Your own use of the deployment, and your
+   testers', is the first real data.
+8. **The VM** (RUNBOOK "One-time VM setup"), then `make deploy tag=<sha>` and the restore drill on
+   the VM: these finish the DoD items "public URL" and "backup/restore drill passes".

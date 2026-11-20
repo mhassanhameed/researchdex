@@ -15,8 +15,8 @@ import hashlib
 import json
 import re
 import time
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
@@ -27,16 +27,22 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import LlmModeName as LlmMode
 from app.core.config import Settings
-from app.core.errors import AppError, BudgetExceededError, UpstreamError
-from app.core.llm.client import AnthropicClient, LlmClient, ProviderResponse
+from app.core.errors import AppError, BudgetExceededError, QuotaExceededError, UpstreamError
+from app.core.llm.client import AnthropicClient, BatchClient, LlmClient, ProviderResponse, arguments
 from app.core.llm.pricing import ALLOWED_MODELS, EXTRACTION_MODEL, Usage, worst_case_cost
 from app.core.llm.recordings import Recording, RecordingStore, SpendLog
 from app.core.logging import get_logger
-from app.db.models import ModelCall
+from app.db.models import ModelCall, Study, User
 
 logger = get_logger(__name__)
 
 PROVIDER: Final = "anthropic"
+_TOKENS: Final = (
+    ModelCall.input_tokens
+    + ModelCall.output_tokens
+    + ModelCall.cache_creation_input_tokens
+    + ModelCall.cache_read_input_tokens
+)
 PAPER_OPEN: Final = "<paper_text>"
 PAPER_CLOSE: Final = "</paper_text>"
 _DELIMITER: Final = re.compile(r"<\s*/?\s*paper_text\s*>", re.IGNORECASE)
@@ -65,6 +71,45 @@ class LlmTruncatedError(UpstreamError):
 
 class SpendCapExceededError(BudgetExceededError):
     code = "llm_spend_cap"
+
+
+class PendingBatchCall(Exception):  # noqa: N818  (not an error: the call waits for its batch)
+    """Collect mode: this call was queued for the next Message Batch instead of being sent.
+
+    Raised past the extraction code on purpose (it is not an AppError), so a batch driver can
+    run a workload, gather every queued call, submit them together and run the workload again.
+    """
+
+    def __init__(self, key: str) -> None:
+        super().__init__(key)
+        self.key = key
+
+
+@dataclass
+class PendingCall:
+    key: str
+    purpose: str
+    model: str
+    params: dict[str, Any]
+    worst_usd: Decimal
+
+
+@dataclass
+class BatchCollector:
+    """The calls queued in collect mode, keyed by request hash (one entry per exact request)."""
+
+    pending: dict[str, PendingCall] = field(default_factory=dict)
+
+    def reserved(self) -> Decimal:
+        return sum((c.worst_usd for c in self.pending.values()), Decimal(0))
+
+
+@dataclass(frozen=True)
+class BatchReport:
+    batch_id: str
+    succeeded: int
+    failed: dict[str, str]  # request hash -> why it has no recording
+    cost_usd: Decimal
 
 
 @dataclass(frozen=True)
@@ -154,6 +199,8 @@ class LlmGateway:
         study_token_budget: int,
         client: LlmClient | None = None,
         stage_cap_usd: Decimal | None = None,
+        owner_tokens_per_day: int = 0,
+        collector: BatchCollector | None = None,
     ) -> None:
         self._sessions = sessions
         self._mode = mode
@@ -162,6 +209,8 @@ class LlmGateway:
         self._spend_cap = spend_cap_usd
         self._stage_cap = stage_cap_usd
         self._study_token_budget = study_token_budget
+        self._owner_tokens_per_day = owner_tokens_per_day
+        self._collector = collector
         self._client = client
 
     async def call[T: BaseModel](self, request: LlmRequest[T]) -> LlmResult[T]:
@@ -239,12 +288,7 @@ class LlmGateway:
             used = await session.scalar(
                 select(
                     func.coalesce(
-                        func.sum(
-                            ModelCall.input_tokens
-                            + ModelCall.output_tokens
-                            + ModelCall.cache_creation_input_tokens
-                            + ModelCall.cache_read_input_tokens
-                        ),
+                        func.sum(_TOKENS),
                         0,
                     )
                 ).where(ModelCall.study_id == request.study_id, ModelCall.cached.is_(False))
@@ -252,9 +296,40 @@ class LlmGateway:
         if (used or 0) + input_tokens + request.max_tokens > self._study_token_budget:
             raise BudgetExceededError("this Study has used its model token budget")
 
-    def _check_spend_cap(self, input_tokens: int, max_tokens: int) -> None:
+    async def _check_owner_quota(self, request: LlmRequest[Any], input_tokens: int) -> None:
+        """Stage 7: a Study owner's model tokens over the last 24 hours (admins are exempt)."""
+        if request.study_id is None or self._owner_tokens_per_day <= 0:
+            return
+        async with self._sessions() as session:
+            owner = await session.scalar(
+                select(User)
+                .join(Study, Study.owner_id == User.id)
+                .where(Study.id == request.study_id)
+            )
+            if owner is None or owner.role == "admin":
+                return
+            since = datetime.now(UTC) - timedelta(days=1)
+            used = await session.scalar(
+                select(func.coalesce(func.sum(_TOKENS), 0))
+                .join(Study, Study.id == ModelCall.study_id)
+                .where(
+                    Study.owner_id == owner.id,
+                    ModelCall.cached.is_(False),
+                    ModelCall.created_at >= since,
+                )
+            )
+        if (used or 0) + input_tokens + request.max_tokens > self._owner_tokens_per_day:
+            raise QuotaExceededError(
+                f"daily model token quota reached ({self._owner_tokens_per_day:,} tokens per "
+                "24 hours); try again later",
+                retry_after_s=3600,
+            )
+
+    def _check_spend_cap(
+        self, input_tokens: int, max_tokens: int, *, worst: Decimal | None = None
+    ) -> None:
         spent = self._spend_log.cumulative()
-        worst = worst_case_cost(input_tokens, max_tokens)
+        worst = worst if worst is not None else worst_case_cost(input_tokens, max_tokens)
         if spent + worst > self._spend_cap:
             raise SpendCapExceededError(
                 f"refused: ${spent:.4f} spent, this call could cost ${worst:.4f}, "
@@ -278,8 +353,29 @@ class LlmGateway:
         input_tokens = await self._client.count_tokens(
             model=request.model, system=system, messages=messages, schema=request.schema
         )
+        if self._collector is not None:
+            # Collect mode (Stage 7): checked against the caps at batch prices, counting every
+            # call already queued, then queued instead of sent.
+            worst = worst_case_cost(input_tokens, request.max_tokens, batch=True)
+            if key not in self._collector.pending:
+                self._check_spend_cap(
+                    input_tokens, request.max_tokens, worst=worst + self._collector.reserved()
+                )
+                await self._check_study_budget(request, input_tokens)
+                await self._check_owner_quota(request, input_tokens)
+                self._collector.pending[key] = PendingCall(
+                    key=key,
+                    purpose=request.purpose,
+                    model=request.model,
+                    params=arguments(
+                        request.model, system, messages, request.schema, request.max_tokens
+                    ),
+                    worst_usd=worst,
+                )
+            raise PendingBatchCall(key)
         self._check_spend_cap(input_tokens, request.max_tokens)
         await self._check_study_budget(request, input_tokens)
+        await self._check_owner_quota(request, input_tokens)
 
         started = time.monotonic()
         response = await self._client.parse(
@@ -327,6 +423,73 @@ class LlmGateway:
             raise failure
         output = _validated(request.schema, response.output)
         return LlmResult(output, response.usage, request.model, key, False, now)
+
+
+async def flush_batch(
+    gateway: LlmGateway,
+    client: BatchClient,
+    *,
+    poll_s: float = 30.0,
+    timeout_s: float = 24 * 3600,
+    sleep: Any = asyncio.sleep,
+    on_submit: Any = None,
+    resume_batch_id: str | None = None,
+) -> BatchReport | None:
+    """Send every queued call as one Message Batch, wait for it, and keep what came back.
+
+    Each answer is billed at batch prices in the spend log and saved as an ordinary recording
+    (the same request hash a direct call would have), so the workload then replays it. A cut-off
+    or refused answer is billed and not recorded, exactly as a direct call.
+    """
+    collector = gateway._collector
+    if collector is None or not collector.pending:
+        return None
+    calls = dict(collector.pending)
+    # Resuming reads the results of a batch already paid for (they are kept for 29 days).
+    batch_id = resume_batch_id or await client.batch_submit(
+        [(key, c.params) for key, c in calls.items()]
+    )
+    if on_submit is not None:
+        on_submit(batch_id, sorted(calls))
+    waited = 0.0
+    while await client.batch_status(batch_id) != "ended":
+        if waited >= timeout_s:
+            raise UpstreamError(f"batch {batch_id} did not end within {timeout_s:.0f} s")
+        await sleep(poll_s)
+        waited += poll_s
+    results = await client.batch_results(batch_id)
+    failed: dict[str, str] = {}
+    cost = Decimal(0)
+    now = datetime.now(UTC).isoformat()
+    for key, call in calls.items():
+        result = results.get(key, "missing")
+        if isinstance(result, str):  # errored, canceled or expired: not billed
+            failed[key] = result
+            continue
+        price = result.usage.batch_cost_usd
+        cost += price
+        gateway._spend_log.append(
+            request_hash=key, purpose=call.purpose, at=now, cost=price, mode="batch"
+        )
+        failure = _failure_of(result)
+        if failure is not None:
+            failed[key] = failure.code
+            continue
+        gateway._recordings.save(
+            Recording(
+                request_hash=key,
+                purpose=call.purpose,
+                model=call.model,
+                recorded_at=now,
+                usage=result.usage,
+                output=result.output,
+            )
+        )
+    for key in calls:
+        collector.pending.pop(key, None)
+    return BatchReport(
+        batch_id=batch_id, succeeded=len(calls) - len(failed), failed=failed, cost_usd=cost
+    )
 
 
 def _failure_of(response: ProviderResponse) -> AppError | None:
@@ -377,19 +540,35 @@ def _call_row(
     )
 
 
-def build_gateway(settings: Settings, sessions: async_sessionmaker[AsyncSession]) -> LlmGateway:
+def build_gateway(
+    settings: Settings,
+    sessions: async_sessionmaker[AsyncSession],
+    *,
+    collector: BatchCollector | None = None,
+) -> LlmGateway:
     """Only live mode ever builds a provider client, and only if a key is configured."""
     key = settings.anthropic_api_key
     client = None
-    if settings.llm_mode is LlmMode.LIVE and key is not None:
+    # Stage 7: DEMO_MODE never calls a provider, whatever LLM_MODE says.
+    mode = LlmMode.REPLAY if settings.demo_mode else settings.llm_mode
+    if mode is LlmMode.LIVE and key is not None:
         client = AnthropicClient(key.get_secret_value())
     return LlmGateway(
         sessions,
-        mode=settings.llm_mode,
+        mode=mode,
         recordings=RecordingStore(settings.llm_recordings_dir),
         spend_log=SpendLog(settings.llm_spend_log, stage=settings.llm_stage),
         spend_cap_usd=settings.llm_spend_cap_usd,
         study_token_budget=settings.llm_study_token_budget,
         client=client,
         stage_cap_usd=settings.llm_stage_cap_usd,
+        owner_tokens_per_day=settings.quota_llm_tokens_per_day,
+        collector=collector,
     )
+
+
+def batch_client_of(gateway: LlmGateway) -> BatchClient:
+    """The provider client of a live gateway, for `flush_batch` (scripts only)."""
+    if not isinstance(gateway._client, AnthropicClient):
+        raise AppError("Message Batches need a live gateway with an API key")
+    return gateway._client

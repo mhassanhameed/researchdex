@@ -34,7 +34,14 @@ export function mergeSeries(
       values: [...series.values],
     });
   }
-  for (const event of events) {
+  // After a resume the run record (refetched on `run.resumed`) is the truth up to the checkpoint;
+  // live points received before the resume may have been dropped with the lost segment, so only
+  // points that arrive after the run's last resume are added (Stage 6 known issue, fixed Stage 7).
+  const resumedAt = events.findLastIndex(
+    (event) =>
+      event.type === "run.resumed" && (event.payload as { run_id?: string }).run_id === runId,
+  );
+  for (const event of events.slice(resumedAt + 1)) {
     if (event.type !== "run.metric") continue;
     const payload = event.payload as unknown as RunMetrics;
     if (payload.run_id !== runId) continue;

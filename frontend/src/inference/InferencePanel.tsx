@@ -20,27 +20,32 @@ function DiffLoader({ studyId, number }: { studyId: string; number: number }) {
   return query.data ? <RevisionDiffView diff={query.data} /> : null;
 }
 
-function Start({ studyId, preview }: { studyId: string; preview: InferencePreview }) {
+function Start({ studyId, preview: initial }: { studyId: string; preview: InferencePreview }) {
   const client = useQueryClient();
   const [roles, setRoles] = useState<Record<string, Role>>({});
   const changed = Object.keys(roles).length > 0;
+  // Security L-2: with changed roles, what can start and what it costs come from a preview with
+  // those roles, so the approved amount is the one the start checks.
+  const chosen = useQuery({ ...inferencePreviewQuery(studyId, roles), enabled: changed });
+  const preview = changed ? chosen.data : initial;
   const start = useMutation({
     mutationFn: (confirm: boolean) =>
       api.startInference(studyId, {
         roles: confirm
           ? Object.fromEntries(
-              preview.roles.map((r) => [r.target_id, roles[r.target_id] ?? (r.role as Role)]),
+              initial.roles.map((r) => [r.target_id, roles[r.target_id] ?? (r.role as Role)]),
             )
           : null,
-        approve_additional_usd: Number(preview.estimate_usd) > 0 ? preview.estimate_usd : null,
+        approve_additional_usd:
+          preview && Number(preview.estimate_usd) > 0 ? preview.estimate_usd : null,
       }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["study", studyId] }),
   });
   return (
     <section className="grid gap-3 rounded-lg border border-line p-4" data-testid="infer-start">
       <h3 className="text-base font-semibold">Infer missing details</h3>
-      {!preview.can_start ? (
-        <p className="text-sm">Not possible: {preview.reason}</p>
+      {!initial.can_start ? (
+        <p className="text-sm">Not possible: {initial.reason}</p>
       ) : (
         <>
           <p className="text-sm">
@@ -49,7 +54,7 @@ function Start({ studyId, preview }: { studyId: string; preview: InferencePrevie
             improves.
           </p>
           <ul className="grid gap-1 text-sm">
-            {preview.unknowns.map((u) => (
+            {initial.unknowns.map((u) => (
               <li key={u.path}>
                 <span className="font-mono break-all">{u.path}</span> (ran with{" "}
                 {String(u.ledger_value ?? "no value")})
@@ -58,7 +63,7 @@ function Start({ studyId, preview }: { studyId: string; preview: InferencePrevie
           </ul>
           <fieldset className="grid gap-2">
             <legend className="text-sm font-medium">Roles (you may change them)</legend>
-            {preview.roles.map((r) => (
+            {initial.roles.map((r) => (
               <label key={r.target_id} className="grid gap-1 text-sm sm:grid-cols-[1fr_12rem]">
                 <span>
                   {r.description} <span className="text-xs text-muted">({r.reason})</span>
@@ -79,12 +84,31 @@ function Start({ studyId, preview }: { studyId: string; preview: InferencePrevie
               </label>
             ))}
           </fieldset>
-          <p className="text-sm text-muted">
-            About {preview.simulations} simulations. Estimated cost $
-            {Number(preview.estimate_usd).toFixed(2)} ({preview.estimate_basis}).
+          {chosen.error ? <ErrorNote message={chosen.error.message} /> : null}
+          {changed ? (
+            <Button variant="quiet" onClick={() => setRoles({})}>
+              Back to the proposed roles
+            </Button>
+          ) : null}
+          {preview && !preview.can_start ? (
+            <p className="text-sm" data-testid="infer-not-possible">
+              Not possible with these roles: {preview.reason}
+            </p>
+          ) : null}
+          <p className="text-sm text-muted" data-testid="infer-estimate">
+            {preview
+              ? `About ${preview.simulations} simulations. Estimated cost $${Number(
+                  preview.estimate_usd,
+                ).toFixed(2)} (${preview.estimate_basis}${changed ? ", with your roles" : ""}).`
+              : chosen.error
+                ? "Could not price your roles."
+                : "Pricing your roles…"}
           </p>
           <div className="flex flex-wrap gap-3">
-            <Button onClick={() => start.mutate(true)} disabled={start.isPending}>
+            <Button
+              onClick={() => start.mutate(true)}
+              disabled={start.isPending || !preview || !preview.can_start}
+            >
               {changed ? "Start with my roles" : "Confirm roles and start"}
             </Button>
           </div>

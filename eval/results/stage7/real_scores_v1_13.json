@@ -1,0 +1,695 @@
+{
+ "summary": {
+  "plan": "EVALUATION_PLAN v1.13 items 4-5, Hassan's confirmed matches of 21 Nov",
+  "recall_45": [
+   3,
+   45,
+   [
+    0.0229,
+    0.1786
+   ]
+  ],
+  "recall_49": [
+   3,
+   49,
+   [
+    0.021,
+    0.1652
+   ]
+  ],
+  "false_stated": [
+   1,
+   4,
+   [
+    0.0456,
+    0.6994
+   ]
+  ],
+  "unmatched_stated_entries_listed_not_scored": 2,
+  "e2_numeric_targets_exact_as_written": [
+   3,
+   7
+  ],
+  "unconfirmed": [
+   "R4 added.equations"
+  ],
+  "criteria": {
+   "recall": ">= 0.85",
+   "false_stated": "<= 0.02"
+  }
+ },
+ "papers": {
+  "ba1999": {
+   "paper": "R1",
+   "recall_45": [
+    0,
+    7,
+    [
+     0.0,
+     0.3543
+    ]
+   ],
+   "recall_49": [
+    0,
+    8
+   ],
+   "false_stated": [
+    0,
+    0,
+    null
+   ],
+   "false_stated_entries": [],
+   "rows": [
+    {
+     "row": "model.initial_vertices",
+     "row_label": "STATED",
+     "entries": [
+      "model.m0"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "model.edges_per_new_vertex",
+     "row_label": "STATED",
+     "entries": [
+      "model.m"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "model.attachment_probability",
+     "row_label": "STATED",
+     "entries": [
+      "model.preferential_attachment_exponent_alpha"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "run.timesteps",
+     "row_label": "STATED",
+     "entries": [
+      "simulation.timesteps"
+     ],
+     "outcome": "ASSUMED, value not right",
+     "confirmed": true
+    },
+    {
+     "row": "model_a.m0_and_m",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "model_a.attachment_probability",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "fig2c.vertex_birth_times",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "run.final_vertices",
+     "row_label": "DERIVED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "model.initial_edges",
+     "row_label": "NOT_STATED",
+     "entries": [
+      "model.initial_graph_edges"
+     ],
+     "outcome": "ASSUMED",
+     "confirmed": true
+    },
+    {
+     "row": "run.seeds",
+     "row_label": "NOT_STATED",
+     "entries": [
+      "evaluation.seeds"
+     ],
+     "outcome": "ASSUMED",
+     "confirmed": true
+    },
+    {
+     "row": "analysis.gamma_fit_method",
+     "row_label": "NOT_STATED",
+     "entries": [
+      "evaluation.fit_method"
+     ],
+     "outcome": "ASSUMED",
+     "confirmed": true
+    },
+    {
+     "row": "added.model_b",
+     "row_label": "ADDED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    }
+   ],
+   "unmatched_entries": []
+  },
+  "vicsek1995": {
+   "paper": "R2",
+   "recall_45": [
+    0,
+    13,
+    [
+     0.0,
+     0.2281
+    ]
+   ],
+   "recall_49": [
+    0,
+    14
+   ],
+   "false_stated": [
+    1,
+    1,
+    [
+     0.2065,
+     1.0
+    ]
+   ],
+   "false_stated_entries": [
+    "simulation.boundary_conditions"
+   ],
+   "rows": [
+    {
+     "row": "model.interaction_radius",
+     "row_label": "STATED",
+     "entries": [
+      "model.interaction_radius_r"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "model.time_step",
+     "row_label": "STATED",
+     "entries": [
+      "model.time_step"
+     ],
+     "outcome": "ASSUMED, value not right",
+     "confirmed": true
+    },
+    {
+     "row": "model.speed",
+     "row_label": "STATED",
+     "entries": [
+      "model.speed_v"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "model.noise",
+     "row_label": "STATED",
+     "entries": [
+      "model.noise_distribution"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "model.alignment",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "model.update",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "system.boundary",
+     "row_label": "STATED",
+     "entries": [
+      "simulation.boundary_conditions"
+     ],
+     "outcome": "STATED, value not right",
+     "confirmed": true
+    },
+    {
+     "row": "system.initial_conditions",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "fig2a.sizes",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "fig2b.cell_size",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "fig3a.density",
+     "row_label": "STATED",
+     "entries": [
+      "simulation.density_rho"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "fig3b.noise_and_size",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "analysis.runs_near_transition",
+     "row_label": "STATED",
+     "entries": [
+      "evaluation.num_runs_near_transition"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "fig2a.density",
+     "row_label": "DERIVED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "run.steps",
+     "row_label": "NOT_STATED",
+     "entries": [
+      "simulation.num_timesteps",
+      "evaluation.averaging_window"
+     ],
+     "outcome": "ASSUMED, ASSUMED",
+     "confirmed": true
+    },
+    {
+     "row": "fig2a.eta_grid",
+     "row_label": "NOT_STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "added.update_equations",
+     "row_label": "ADDED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    }
+   ],
+   "unmatched_entries": [
+    {
+     "path": "evaluation.eta_c_L_values",
+     "label": "ASSUMED",
+     "value": null
+    },
+    {
+     "path": "simulation.random_seed",
+     "label": "ASSUMED",
+     "value": null
+    }
+   ]
+  },
+  "ps2001": {
+   "paper": "R3",
+   "recall_45": [
+    2,
+    10,
+    [
+     0.0567,
+     0.5098
+    ]
+   ],
+   "recall_49": [
+    2,
+    11
+   ],
+   "false_stated": [
+    0,
+    2,
+    [
+     0.0,
+     0.6576
+    ]
+   ],
+   "false_stated_entries": [],
+   "rows": [
+    {
+     "row": "network.model",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "network.edges_per_new_node",
+     "row_label": "STATED",
+     "entries": [
+      "model.m"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "epidemic.recovery_rate",
+     "row_label": "STATED",
+     "entries": [
+      "model.recovery_rate_delta"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "epidemic.initial_infected_fraction",
+     "row_label": "STATED",
+     "entries": [
+      "simulation.initial_infected_fraction"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "epidemic.update",
+     "row_label": "STATED",
+     "entries": [
+      "simulation.update_scheme"
+     ],
+     "outcome": "STATED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "analysis.starting_configurations",
+     "row_label": "STATED",
+     "entries": [
+      "evaluation.initial_configurations"
+     ],
+     "outcome": "STATED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "analysis.network_realisations",
+     "row_label": "STATED",
+     "entries": [
+      "evaluation.network_realizations"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "fig2.sizes",
+     "row_label": "STATED",
+     "entries": [
+      "simulation.N"
+     ],
+     "outcome": "ASSUMED, value not right",
+     "confirmed": true
+    },
+    {
+     "row": "fig3a.lambda",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "fig3b.lambda_and_size",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "network.mean_degree",
+     "row_label": "DERIVED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "network.initial_nodes",
+     "row_label": "NOT_STATED",
+     "entries": [
+      "model.m0"
+     ],
+     "outcome": "ASSUMED",
+     "confirmed": true
+    },
+    {
+     "row": "run.transient_steps",
+     "row_label": "NOT_STATED",
+     "entries": [
+      "simulation.steady_state_time_steps"
+     ],
+     "outcome": "ASSUMED",
+     "confirmed": true
+    },
+    {
+     "row": "fig2.lambda_grid",
+     "row_label": "NOT_STATED",
+     "entries": [
+      "simulation.lambda_values"
+     ],
+     "outcome": "ASSUMED",
+     "confirmed": true
+    },
+    {
+     "row": "added.lambda_and_pk",
+     "row_label": "ADDED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    }
+   ],
+   "unmatched_entries": []
+  },
+  "sgld2011": {
+   "paper": "R4",
+   "recall_45": [
+    1,
+    15,
+    [
+     0.0119,
+     0.2982
+    ]
+   ],
+   "recall_49": [
+    1,
+    16
+   ],
+   "false_stated": [
+    0,
+    1,
+    [
+     0.0,
+     0.7935
+    ]
+   ],
+   "false_stated_entries": [],
+   "rows": [
+    {
+     "row": "model.prior_var_theta1",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "model.prior_var_theta2",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "model.likelihood_var",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "data.n_points",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "data.true_theta",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "optimization.batch_size_5_1",
+     "row_label": "STATED",
+     "entries": [
+      "simulation.mog.batch_size"
+     ],
+     "outcome": "ASSUMED, value not right",
+     "confirmed": true
+    },
+    {
+     "row": "optimization.sweeps",
+     "row_label": "STATED",
+     "entries": [
+      "simulation.mog.sweeps"
+     ],
+     "outcome": "ASSUMED, value not right",
+     "confirmed": true
+    },
+    {
+     "row": "optimization.step_size_schedule",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "optimization.step_size_decay",
+     "row_label": "STATED",
+     "entries": [
+      "optimization.mog.gamma"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "optimization.step_size_range",
+     "row_label": "STATED",
+     "entries": [
+      "optimization.mog.step_range"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "model.prior_5_2",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "data.dataset",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "data.split",
+     "row_label": "STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "optimization.batch_size_5_2",
+     "row_label": "STATED",
+     "entries": [
+      "dataset.logreg.batch_size"
+     ],
+     "outcome": "STATED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "analysis.runs_5_2",
+     "row_label": "STATED",
+     "entries": [
+      "evaluation.logreg.runs"
+     ],
+     "outcome": "ASSUMED, right value",
+     "confirmed": true
+    },
+    {
+     "row": "optimization.a_b",
+     "row_label": "DERIVED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "optimization.initial_theta",
+     "row_label": "NOT_STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "run.seeds",
+     "row_label": "NOT_STATED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": true
+    },
+    {
+     "row": "optimization.step_sizes_5_2",
+     "row_label": "NOT_STATED",
+     "entries": [
+      "optimization.logreg.step_schedule"
+     ],
+     "outcome": "ASSUMED",
+     "confirmed": true
+    },
+    {
+     "row": "added.equations",
+     "row_label": "ADDED",
+     "entries": [],
+     "outcome": "no entry",
+     "confirmed": false
+    }
+   ],
+   "unmatched_entries": [
+    {
+     "path": "optimization.ica_artificial.batch_size",
+     "label": "STATED",
+     "value": 100.0
+    },
+    {
+     "path": "optimization.ica_artificial.iterations",
+     "label": "STATED",
+     "value": 500000.0
+    },
+    {
+     "path": "optimization.ica_artificial.sampling_threshold_alpha",
+     "label": "ASSUMED",
+     "value": 0.1
+    },
+    {
+     "path": "model.ica.prior_lambda",
+     "label": "ASSUMED",
+     "value": null
+    }
+   ]
+  }
+ }
+}

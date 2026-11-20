@@ -1,0 +1,334 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [],
+      "environment": {
+        "evidence": [],
+        "text": "Not specified."
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "of quantities for which the plots in Fig. 3 were the straightest in the relevant region"
+          }
+        ],
+        "text": "Measure va versus eta (fixed density) and versus rho (fixed eta); fit log-log slopes for beta and delta using eta_c(L), rho_c(L) chosen for straightest plots; finite-size scaling for eta_c(infinity)."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 11,
+              "quote": "+ - N = 100, L = 5; \u00d7 - N = 400, L = 10;"
+            }
+          ],
+          "text": "Fig 2a: va vs eta for N=40,100,400,4000,10000 at fixed density rho=0.4 (L=3.1,5,10,31.6,50)."
+        },
+        {
+          "evidence": [
+            {
+              "page": 11,
+              "quote": "b) is for L = 20 and \u03b7 = 2.0"
+            }
+          ],
+          "text": "Fig 2b/3b: va vs density at L=20, eta=2.0."
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "simplest initial conditions: i) at time t = 0 N particles were randomly distributed"
+          }
+        ],
+        "text": "N particles at random positions, same speed v, random directions theta at t=0."
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "The particles were represented by points moving"
+          },
+          {
+            "page": 4,
+            "quote": "random number chosen with a unifom probability from the interval [\u2212\u03b7/2, \u03b7/2]"
+          }
+        ],
+        "text": "Off-lattice particles in a periodic square cell of size L, constant speed v, aligning to the average direction within radius r with uniform noise in [-eta/2, eta/2]."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We present numer-"
+          }
+        ],
+        "text": "Show a kinetic phase transition from disordered to coherent motion in self-driven particles with alignment rule and noise; estimate critical exponents beta and delta."
+      },
+      "objective_fn": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "of the entire system of particles as the noise and the density were changed."
+          }
+        ],
+        "text": "No objective function; order parameter va = (1/(N v)) |sum v_i|."
+      },
+      "optimization": {
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "The velocities {vi} of the particles were determined simultaneously at"
+          }
+        ],
+        "text": "Synchronous update: x_i(t+1)=x_i(t)+v_i(t)dt; theta(t+1)=<theta(t)>_r + delta theta."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "We used v = 0.07 in the simulations we report on because of the following"
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.speed_v",
+        "rationale": "Stated; results insensitive over 0.003<v<0.3.",
+        "value": "0.07"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "measure distances (r = 1) while the time unit, \u2206t = 1 was the time interval between"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.interaction_radius",
+        "rationale": "Unit of length.",
+        "value": "1"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "measure distances (r = 1) while the time unit, \u2206t = 1 was the time interval between"
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.dt",
+        "rationale": "Time unit.",
+        "value": "1"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.85,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "2.9 \u00b1 0.05 for \u03c1 = 0.4"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.density",
+        "rationale": "Fig 2a/3a density; N/L^2 matches 40/3.1^2.",
+        "value": "0.4"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "with periodic boundary conditions"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.boundary",
+        "rationale": "Stated.",
+        "value": "periodic"
+      },
+      {
+        "alternatives": [
+          "1000",
+          "10000"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "high",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "simulation.num_steps",
+        "rationale": "Run length/equilibration not given; paper mentions slow convergence near transition.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.8,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "from 5 runs with di\ufb00erent initial conditions are in the range of 5%"
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "evaluation.num_runs_near_transition",
+        "rationale": "Stated for large N near transition.",
+        "value": "5"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.5,
+        "default_source": "",
+        "evidence": [],
+        "impact": "low",
+        "inferable": false,
+        "label": "ASSUMED",
+        "path": "simulation.eta_range",
+        "rationale": "Read from Fig 2a axis.",
+        "value": "0 to 5"
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C1",
+      "data_availability": "none_needed",
+      "evidence": [
+        {
+          "page": 3,
+          "quote": "The actual simulations were carried out in a square shaped cell of linear size L"
+        },
+        {
+          "page": 3,
+          "quote": "The particles were represented by points moving"
+        }
+      ],
+      "framework": "numpy_scipy",
+      "paper_class": "scientific_simulation"
+    },
+    "targets": [
+      {
+        "description": "Critical exponent beta for va ~ (eta_c - eta)^beta",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "\u03b2 = 0.45 \u00b10.07 and \u03b4 = 0.35 \u00b10.06"
+          }
+        ],
+        "figure_ref": "Figure 3a",
+        "kind": "scalar",
+        "metric": "beta",
+        "primary": true,
+        "split": "rho=0.4",
+        "testable": true,
+        "uncertainty": "0.07",
+        "value": "0.45"
+      },
+      {
+        "description": "Critical exponent delta for va ~ (rho - rho_c)^delta",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "\u03b2 = 0.45 \u00b10.07 and \u03b4 = 0.35 \u00b10.06"
+          }
+        ],
+        "figure_ref": "Figure 3b",
+        "kind": "scalar",
+        "metric": "delta",
+        "primary": true,
+        "split": "L=20, eta=2.0",
+        "testable": true,
+        "uncertainty": "0.06",
+        "value": "0.35"
+      },
+      {
+        "description": "Critical noise in thermodynamic limit",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "2.9 \u00b1 0.05 for \u03c1 = 0.4"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "eta_c(infinity)",
+        "primary": true,
+        "split": "rho=0.4",
+        "testable": true,
+        "uncertainty": "0.05",
+        "value": "2.9"
+      },
+      {
+        "description": "va decreases from ~1 at eta=0 toward ~0 at large eta; transition sharpens with larger N.",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "observed a transition from a disorderly moving phase to a phase"
+          }
+        ],
+        "figure_ref": "Figure 2a",
+        "kind": "curve",
+        "metric": "va",
+        "primary": true,
+        "split": "varying N",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Ordered motion in same direction at high density and low noise; random at high noise.",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "ordered on a macroscopic scale and all of the particles tend to move in the same"
+          }
+        ],
+        "figure_ref": "Figure 1",
+        "kind": "qualitative",
+        "metric": "",
+        "primary": false,
+        "split": "",
+        "testable": false,
+        "uncertainty": "",
+        "value": ""
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-20T20:59:56.162655+00:00",
+  "request_hash": "3b62b61874b5c80785e161aebf18e32f19df3e8e121a8783541a93397d484833",
+  "usage": {
+    "cache_creation_input_tokens": 51064,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 2598
+  }
+}

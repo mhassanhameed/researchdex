@@ -42,9 +42,10 @@ def test_a_target_the_owner_added_says_so_in_its_verdict() -> None:
     from app.studies.comparison import _judge_all
 
     target = TargetData("t1", "scalar", "ResNet-20 test error", "error (%)", "test", True, True)
-    facts = {
+    facts: dict[str, Any] = {
         "paper_seeds": None, "not_run": {}, "evidence": {"t1": (7, None)}, "assumed_by_run": {},
-        "fitted": [], "warnings": [], "owner_targets": ["t1"], "owner_values": ["a.b", "c.d"],
+        "fitted": [], "warnings": [], "added_targets": {"t1": "user"},
+        "added_values": {"a.b": "user", "c.d": "user"},
     }  # fmt: skip
     loaded: Any = ([target], [], facts, [], [], Counter())
     _, verdicts, _, _ = _judge_all(loaded, load_policy(), None)
@@ -52,3 +53,27 @@ def test_a_target_the_owner_added_says_so_in_its_verdict() -> None:
         "[evidence: p. 7] [target added by the owner from the paper; 2 ledger values added by "
         "the owner]"
     )
+
+
+def test_an_operators_addition_is_never_presented_as_the_owners() -> None:
+    """Stage 7 (U-S6-5 decision): an operator acting on the owner's account is named as such."""
+    from collections import Counter
+
+    from app.studies.comparison import _judge_all
+
+    target = TargetData("t1", "scalar", "ResNet-20 test error", "error (%)", "test", True, True)
+    facts: dict[str, Any] = {
+        "paper_seeds": None, "not_run": {}, "evidence": {"t1": (7, None)}, "assumed_by_run": {},
+        "fitted": [], "warnings": [], "added_targets": {"t1": "operator"},
+        "added_values": {"a.b": "operator", "c.d": "user"},
+    }  # fmt: skip
+    loaded: Any = ([target], [], facts, [], [], Counter())
+    _, verdicts, _, _ = _judge_all(loaded, load_policy(), None)
+    reason = verdicts[0].reason
+    assert (
+        "[target added by the operator (an automation agent on the owner's account, not a "
+        "person) from the paper; 1 ledger values added by the operator" in reason
+    )
+    assert "1 ledger values added by the owner]" in reason
+    assert verdicts[0].stats["operator_values"] == ["a.b"]
+    assert verdicts[0].stats["owner_values"] == ["c.d"]

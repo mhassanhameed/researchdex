@@ -1,0 +1,11 @@
+{
+ "plan": "EVALUATION_PLAN v1.15 item 4 (c)",
+ "case": "sgld2011_mask",
+ "study_id": "e3ad7eb3-4f00-414c-934e-21919911e5d4",
+ "outcome": "not reached: the pipeline failed before any inference",
+ "status": "FAILED",
+ "failure_reason": "implementation failed: L0 still failing after 4 repair rounds",
+ "spent_usd": "0.000000",
+ "created_at": "2026-11-20 21:14:24.877955+00:00",
+ "updated_at": "2026-11-20 21:16:00.661657+00:00"
+}

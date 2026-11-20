@@ -14,6 +14,8 @@ _INPUT: Final = Decimal("2.00") * _PER_TOKEN
 _CACHE_WRITE: Final = Decimal("2.50") * _PER_TOKEN
 _CACHE_READ: Final = Decimal("0.20") * _PER_TOKEN
 _OUTPUT: Final = Decimal("10.00") * _PER_TOKEN
+# Message Batches bill every token at half the standard price (Stage 7, evaluation calls).
+BATCH_DISCOUNT: Final = Decimal("0.5")
 
 
 @dataclass(frozen=True)
@@ -41,7 +43,12 @@ class Usage:
             + self.output_tokens * _OUTPUT
         )
 
+    @property
+    def batch_cost_usd(self) -> Decimal:
+        return self.cost_usd * BATCH_DISCOUNT
 
-def worst_case_cost(input_tokens: int, max_tokens: int) -> Decimal:
+
+def worst_case_cost(input_tokens: int, max_tokens: int, *, batch: bool = False) -> Decimal:
     """The most a call can cost: all input billed as a cache write, every output token used."""
-    return input_tokens * _CACHE_WRITE + max_tokens * _OUTPUT
+    cost = input_tokens * _CACHE_WRITE + max_tokens * _OUTPUT
+    return cost * BATCH_DISCOUNT if batch else cost

@@ -18,9 +18,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.passwords import burn_verification_time, hash_password, verify_password
-from app.core.errors import AppError, AuthenticationError, ConflictError
+from app.core.errors import AppError, AuthenticationError, ConflictError, NotFoundError
 from app.core.logging import get_logger
-from app.db.models import AuditLog, Invite, User, UserSession
+from app.db.models import USER_ROLES, AuditLog, Invite, User, UserSession
 
 logger = get_logger(__name__)
 
@@ -69,6 +69,20 @@ async def create_invite(
     _audit(session, "auth.invite_created", user_id=created_by, target="invite")
     await session.commit()
     return code
+
+
+async def set_role(session: AsyncSession, *, email: str, role: str) -> None:
+    """Make an existing account an admin or a user again (operator command, `make admin`)."""
+    if role not in USER_ROLES:
+        raise AppError(f"role must be one of {', '.join(USER_ROLES)}")
+    user = await session.scalar(select(User).where(User.email == email.strip().lower()))
+    if user is None:
+        raise NotFoundError("no account with that email")
+    user.role = role
+    session.add(
+        AuditLog(user_id=None, action="auth.role_set", target=str(user.id), data={"role": role})
+    )
+    await session.commit()
 
 
 async def _open_session(session: AsyncSession, user: User, ttl: timedelta) -> NewSession:
@@ -192,4 +206,25 @@ def csrf_matches(principal: Principal, supplied: str | None) -> bool:
 async def logout(session: AsyncSession, principal: Principal) -> None:
     await session.execute(delete(UserSession).where(UserSession.id == principal.session_id))
     _audit(session, "auth.logout", user_id=principal.user_id, target=str(principal.user_id))
+    await session.commit()
+
+
+async def issue_session(
+    session: AsyncSession, *, user_id: UUID, ttl: timedelta, purpose: str
+) -> str:
+    """A short-lived session for an operator script acting as the owner (e.g. the demo export).
+
+    Audited with its purpose; the script deletes it with `revoke_session` when it is done.
+    """
+    user = await session.get(User, user_id)
+    if user is None:
+        raise NotFoundError("no such account")
+    created = await _open_session(session, user, ttl)
+    session.add(AuditLog(user_id=user_id, action="auth.session_issued", target=purpose, data={}))
+    await session.commit()
+    return created.token
+
+
+async def revoke_session(session: AsyncSession, *, token: str) -> None:
+    await session.execute(delete(UserSession).where(UserSession.token_hash == _hash_token(token)))
     await session.commit()

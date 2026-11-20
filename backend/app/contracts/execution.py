@@ -35,6 +35,7 @@ class RunPurpose(StrEnum):
     SWEEP = "sweep"
     SMOKE = "smoke"
     PILOT = "pilot"
+    LAB = "lab"  # Stage 7 (F22): exploratory, never compared with the paper
 
 
 class RunStatus(StrEnum):
@@ -347,6 +348,15 @@ class BundleFileOut(Contract):
     sha256: str
 
 
+class RepositoryOut(Contract):
+    """Stage 6 repository mode, shown as stored (Stage 7): the pinned source and what its own
+    README says about reproducing the paper, verbatim."""
+
+    name: str
+    source: str
+    readme_notes: list[str] = Field(default_factory=list)
+
+
 class ImplementationOut(Contract):
     id: UUID
     content_hash: str
@@ -356,6 +366,7 @@ class ImplementationOut(Contract):
     replayed: bool
     turns: int | None
     environment: EnvironmentOut | None
+    repository: RepositoryOut | None = None
 
 
 class ReusedFrom(Contract):
@@ -437,3 +448,47 @@ class ApprovePlanRequest(Contract):
 
 
 PlanEntry.model_rebuild()
+
+
+# ---------------------------------------------------------------- the Lab (Stage 7, F22)
+class LabParameterOut(Contract):
+    """One slider: an inference unknown, its prior range and, when inferred, its posterior."""
+
+    path: str
+    name: str
+    kind: str  # "log_uniform", "uniform" or "categorical"
+    low: float | None = None
+    high: float | None = None
+    categories: list[str] = Field(default_factory=list)
+    ledger_value: Any = None  # what the current revision runs with
+    median: float | None = None
+    q05: float | None = None
+    q95: float | None = None
+    map_category: str | None = None
+
+
+class LabExperimentOut(Contract):
+    experiment: str
+    est_seconds: float
+
+
+class LabRunOut(Contract):
+    run: RunOut
+    experiment: str
+    values: dict[str, Any]  # path -> the value a person chose
+
+
+class LabOut(Contract):
+    available: bool
+    reason: str | None = None
+    inference_id: UUID | None = None
+    inference_decision: str | None = None
+    max_seconds: int
+    experiments: list[LabExperimentOut]
+    parameters: list[LabParameterOut]
+    runs: list[LabRunOut]
+
+
+class LabRunRequest(Contract):
+    experiment: str = Field(max_length=200)
+    values: dict[str, float | int | str] = Field(max_length=20)

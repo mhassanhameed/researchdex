@@ -411,6 +411,9 @@ class LocalDockerBackend:
         path = checkpoint_file(int(n))  # an int we format: no shell text from the run
         script = (
             f"[ -f {path} ] && [ ! -L {path} ] && [ ! -p {path} ] && "
+            # Stage 7: refuse an over-size file before streaming it (the Modal hostile-checkpoint
+            # test found a 256 MB copy on every such read); `head -c` still caps a swapped file.
+            f'[ "$(/usr/bin/stat -c %s {path})" -le {CHECKPOINT_MAX_BYTES} ] && '
             f"/usr/bin/timeout {READ_TIMEOUT_S * 6} /usr/bin/head -c {CHECKPOINT_MAX_BYTES + 1} "
             f"{path}"
         )
@@ -433,8 +436,12 @@ class LocalDockerBackend:
         with contextlib.suppress(NotFound):
             self._client.volumes.get(f"rdx-code-{run_id}").remove(force=True)
 
-    async def cancel_run(self, run_id: str) -> None:
+    def creating(self, run_id: str) -> bool:
+        return False  # a container is created within the submit
+
+    async def cancel_run(self, run_id: str) -> ExitInfo | None:
         await asyncio.to_thread(self._cancel_run, run_id)
+        return None  # local Docker is not billed
 
     async def cancel(self, ref: str) -> None:
         await asyncio.to_thread(self._cancel, ref)

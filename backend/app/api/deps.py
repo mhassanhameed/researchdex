@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import service
 from app.auth.service import Principal
+from app.core import ratelimit
 from app.core.artifacts import ArtifactStore
 from app.core.config import Settings
 from app.core.errors import AuthenticationError, CsrfError
@@ -66,3 +67,39 @@ async def require_csrf(request: Request, principal: CurrentUser) -> Principal:
 
 
 CsrfProtectedUser = Annotated[Principal, Depends(require_csrf)]
+
+
+def client_address(request: Request) -> str:
+    """The caller's address. Behind Caddy, uvicorn's proxy-header handling sets it from
+    X-Forwarded-For, trusting only the proxy (`--forwarded-allow-ips`)."""
+    return request.client.host if request.client else "unknown"
+
+
+def client_key(request: Request) -> str:
+    """The client address as a rate-limit subject: an IPv6 client counts as its /64 (L9)."""
+    return ratelimit.address_key(client_address(request))
+
+
+async def rate_limit(
+    request: Request,
+    *,
+    name: str,
+    max_hits: int,
+    window_s: int,
+    subject: str,
+    fail_closed: bool = False,
+    count: bool = True,
+) -> None:
+    """Count one request against a burst limit (Redis); raises 429 when it is used up.
+    `count=False` only checks (for limits that count failures, recorded with `count=True` after
+    the failure). `fail_closed` refuses (503) when Redis is down, for credential guards."""
+    settings: Settings = request.app.state.settings
+    if not settings.rate_limits_active:
+        return
+    limit = ratelimit.Limit(
+        name=name, max_hits=max_hits, window_s=window_s, fail_closed=fail_closed
+    )
+    if count:
+        await ratelimit.hit(request.app.state.redis, limit, subject)
+    else:
+        await ratelimit.check(request.app.state.redis, limit, subject)

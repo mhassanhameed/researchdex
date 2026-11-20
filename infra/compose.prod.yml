@@ -1,0 +1,226 @@
+# ResearchDex production stack (Stage 7, ADR 0015). One VM, Docker Compose, Caddy in front.
+#
+#   RDX_TAG=<git sha> docker compose -f infra/compose.prod.yml --env-file /opt/researchdex/.env up -d
+#
+# Normally run by infra/deploy/deploy.sh (`make deploy tag=<sha>`), never by hand.
+#
+# Rules (security): no Docker socket anywhere in this file; untrusted code and PDF parsing run on
+# Modal, never on the VM; only Caddy publishes ports; secrets come from /opt/researchdex/.env
+# (mode 600), which the owner types on the VM. Images are built in GitHub Actions and pulled from
+# GHCR by tag, so a rollback is a deploy of the previous tag.
+
+name: researchdex
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# Security audit L2: .env reaches every backend container through env_file (the non-secret
+# settings: caps, quotas, LLM_MODE, ...), so each service blanks the secrets it does not use.
+# `environment` wins over `env_file`. tests/unit/infra/test_compose_secrets.py checks every
+# service against this table, including every SecretStr setting:
+#   migrate      database only
+#   bucket-init  object store only
+#   api          database, Redis, object store (it never calls a model provider or Modal)
+#   worker       all of the above + the model provider and Modal
+# Nobody gets BACKUP_AZURE_SAS_URL (host-only: /opt/researchdex/backup.env, read by backup.sh)
+# or the raw POSTGRES_PASSWORD (DATABASE_URL carries it to those that need the database).
+x-no-host-secrets: &no-host-secrets
+  BACKUP_AZURE_SAS_URL: ""
+  POSTGRES_PASSWORD: ""
+
+x-no-provider-secrets: &no-provider-secrets
+  ANTHROPIC_API_KEY: ""
+  SHADOW_API_KEY: ""
+  MODAL_TOKEN_ID: ""
+  MODAL_TOKEN_SECRET: ""
+
+x-backend: &backend
+  image: ${RDX_REGISTRY:-ghcr.io/mhassanhameed}/researchdex-api:${RDX_TAG:?set RDX_TAG to the image tag}
+  env_file:
+    - path: ${RDX_ENV_FILE:-/opt/researchdex/.env}
+      required: true
+  environment: &backend-env
+    <<: *no-host-secrets
+    APP_ENV: production
+    LOG_FORMAT: json
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-researchdex}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-researchdex}
+    REDIS_URL: redis://redis:6379/0
+    S3_ENDPOINT_URL: http://seaweedfs:8333
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+    COMPUTE_BACKEND: modal
+    PDF_PARSER_BACKEND: sandbox
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  networks:
+    - backend
+  logging: *default-logging
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.0-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-researchdex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:-researchdex}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - backend
+    shm_size: 256m
+    logging: *default-logging
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1000"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - backend
+    logging: *default-logging
+
+  seaweedfs:
+    # Production object store (D-S7-5): SeaweedFS on the VM, backed up nightly (infra/backup).
+    image: chrislusf/seaweedfs:4.52
+    restart: unless-stopped
+    command: ["server", "-dir=/data", "-ip.bind=0.0.0.0", "-s3", "-s3.port=8333"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?}
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    logging: *default-logging
+
+  bucket-init:
+    <<: *backend
+    command: ["python", "-m", "scripts.ensure_bucket"]
+    restart: "no"
+    environment:
+      <<: [*backend-env, *no-provider-secrets]
+      DATABASE_URL: postgresql+asyncpg://unused@postgres:5432/unused  # object store only
+    healthcheck:
+      disable: true
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      <<: [*backend-env, *no-provider-secrets]
+      S3_ACCESS_KEY: ""  # database only
+      S3_SECRET_KEY: ""
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    restart: unless-stopped
+    environment:
+      <<: [*backend-env, *no-provider-secrets]
+      # Trust X-Forwarded-For only from Caddy's fixed address (rate limits key on it).
+      FORWARDED_ALLOW_IPS: 172.30.0.10
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      bucket-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      # The spend log must outlive the container: the caps are checked against it.
+      LLM_SPEND_LOG: /var/lib/researchdex/spend.jsonl
+      COMPUTE_SPEND_LOG: /var/lib/researchdex/modal_spend.jsonl
+    volumes:
+      - worker-state:/var/lib/researchdex
+    mem_limit: 3g
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  caddy:
+    image: ${RDX_REGISTRY:-ghcr.io/mhassanhameed}/researchdex-web:${RDX_TAG:?}
+    restart: unless-stopped
+    environment:
+      RDX_HOST: ${RDX_HOST:?set RDX_HOST to the public host name}
+      # The ACME (Let's Encrypt) e-mail: RDX_ACME_EMAIL. RDX_TLS overrides it ("internal" for a
+      # local prod-like run). The Caddyfile uses it as `tls <e-mail>`.
+      RDX_ACME_EMAIL: ${RDX_ACME_EMAIL:-}
+      RDX_TLS: ${RDX_TLS:-${RDX_ACME_EMAIL:?set RDX_ACME_EMAIL to your e-mail for Let's Encrypt}}
+    ports:
+      - "${RDX_HTTP_PORT:-80}:80"
+      - "${RDX_HTTPS_PORT:-443}:443"
+      - "${RDX_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      backend:
+        ipv4_address: 172.30.0.10
+    depends_on:
+      - api
+    logging: *default-logging
+
+networks:
+  backend:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  postgres-data:
+  redis-data:
+  seaweedfs-data:
+  worker-state:
+  caddy-data:
+  caddy-config:

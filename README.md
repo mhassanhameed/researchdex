@@ -1,81 +1,75 @@
 # ResearchDex
 
-**Turn a research paper into a verified, runnable, explorable lab, with every step visible.**
+**Turn a computational research paper into an executable, evidence-linked reproduction study,
+and say honestly how far the paper's results were reproduced.**
 
-Upload a paper. ResearchDex reads the text, equations and figures, extracts the method
-with links back to evidence in the PDF, writes and tests working code, checks the
-paper's own claims by experiment, and lets you change the method and watch what
-happens, while a team of agents works in front of you.
+Upload a paper (PDF or arXiv id). ResearchDex:
 
-> Formerly called *PaperAlive* in the original project brief.
+1. reads it and builds a **Method Spec**, a **Parameter Ledger** and the paper's **targets**.
+   Every value carries a quote and a page that code checked against the PDF, and one label:
+   STATED, DERIVED, DEFAULTED, ASSUMED, INFERRED, USER_CONFIRMED or REDUCED;
+2. writes an experiment, tests it at L0 in a sandbox, and plans the runs with their cost,
+   behind an approval gate;
+3. runs it in isolated sandboxes: local Docker for development, Modal in production, never in
+   the API process;
+4. compares every target with the paper by equivalence tests with two margins (verdict policy
+   v1.3);
+5. classifies the Study with rules in code: Strong, Approximate, Partial, Failed, Inconclusive
+   or Blocked, with reasons generated from the verdicts;
+6. infers settings the paper leaves out, from calibration targets only (simulation-based
+   inference, checked by SBC and held-out validation); revises; runs again;
+7. writes a report you can share, and a **Reproduction Package** that re-runs everything without
+   ResearchDex.
 
-## Principles
+Nothing is called "reproduced" unless the rules produced that class. Reduced runs never give
+Strong on absolute targets. Inferred values are marked as inferred, and fitted targets as fitted.
 
-1. **Models propose, code verifies.** Correctness is decided by tests, comparisons and experiments, never by a model's opinion.
-2. **Every claim has evidence.** Each extracted step links to a page, equation or figure region in the PDF.
-3. **Honest confidence.** Every tool is labelled *verified against reference*, *passes tests only* or *unverified*; every unstated decision is shown as an assumption.
-4. **Generated code only runs in the sandbox.** Never in the API process.
+## Try it
 
-## Architecture
+- **On a phone or laptop, with no setup:** the offline demo replays recorded Studies.
+  It needs no backend or network, and every write is refused:
+  `make demo-export && make demo-preview` (see `docs/RUNBOOK.md`).
+- **Locally, end to end:** follow `docs/HUMAN_TEST_WALKTHROUGH.md` (CC1 on local Docker, $0).
+- **Deployed:** one VM behind Caddy (ADR 0015, `docs/RUNBOOK.md`).
 
+## Quick start (development)
+
+Requirements: Docker (Compose v2.24+), [uv](https://docs.astral.sh/uv/), pnpm, GNU Make.
+Full setup: [docs/SETUP.md](docs/SETUP.md).
+
+```bash
+make setup         # .env, backend dependencies, git hooks
+make images        # sandbox images (experiments, PDF parser)
+make up-sandbox    # Postgres, Redis, SeaweedFS, API, worker on local Docker sandboxes
+make web-dev       # the app at http://localhost:5173
+make invite        # an invite code to register
+make check         # lint, types, contracts, all backend tests
 ```
-React (PDF viewer · agent canvas · playground · chat)
-        │  REST + WebSocket (events down, controls up)
-FastAPI ── Orchestrator (LangGraph) ── agents: Extractor · Coder · Shadow · Verifier · Claims · Runner · Explainer
-        │                                   │
-PostgreSQL + pgvector · Redis          Docker sandbox (no network, CPU/mem/time limits, whitelist)
-```
 
-## Repository layout
+Model calls replay recorded responses in development, tests and CI, so they cost nothing.
+Real calls happen only in the `make llm-*` / `coder-record` targets, under the caps in the
+Makefile.
 
-Owner of every path: **Hassan, until the split after the working system.**
+## What is where
 
-| Path | Contents |
+| Path | What |
 |---|---|
-| `backend/app/api` | REST + WebSocket routes |
-| `backend/app/core` | config, logging, errors, metrics, event bus, LLM client |
-| `backend/app/contracts` | **shared contracts** (events, Method Spec, trace) |
-| `backend/app/ingest`, `spec` | PDF parsing, evidence, Method Spec |
-| `backend/app/codegen` | code generation |
-| `backend/app/db`, `backend/migrations` | SQLAlchemy models, Alembic migrations |
-| `contracts/schema` | JSON Schema generated from the contracts (committed) |
-| `frontend/` | React + TypeScript app |
-| `library/` | polished papers, gold specs, edited and invented papers |
-| `eval/` | evaluation runner and result tables |
-| `demo/` | stored event logs for offline demo mode |
-| `infra/` | Postgres init scripts, deployment config |
-| `docs/` | setup guide, team guide, study guides, decision records (ADRs) |
+| `backend/app` | FastAPI API, worker, pipeline (ingest, spec, codegen, compute, compare, inference, reports, Lab, Ops) |
+| `frontend/` | React + TypeScript SPA (mobile-first), including the offline demo build |
+| `harness/`, `infer/` | the package installed in experiment images; the inference engine |
+| `infra/` | sandbox images, the production compose file, Caddy, deploy, backups |
+| `eval/` | SynthPaper generator, evaluation scripts and results (`eval/results/`) |
+| `docs/` | blueprint, ADRs, evaluation plan (pre-registered), stage reports, runbook |
 
-## Quick start
+## Evaluation
 
-Full step-by-step setup for Windows (WSL2) and macOS: **[docs/SETUP.md](docs/SETUP.md)**.
-New to the project? Read **[docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md)** first.
-
-Requirements: Docker (with Compose v2.24+), [uv](https://docs.astral.sh/uv/), GNU Make, Git LFS.
-
-```bash
-make setup     # .env, backend dependencies, git hooks
-make up        # Postgres + pgvector, Redis, migrations, API
-make check     # lint, types, contracts, all tests
-curl -s localhost:8000/health/ready   # {"status":"ok", ...}
-```
-
-API docs: <http://localhost:8000/docs> · Metrics: <http://localhost:8000/metrics>
-
-For backend work with auto-reload on the host: `make up-deps && make migrate && make dev`.
-
-Watch a scripted run stream live (no real agents needed):
-
-```bash
-curl -s -X POST localhost:8000/api/v1/dev/fake-runs -H 'content-type: application/json' -d '{"speed": 2}'
-# then open ws://localhost:8000/api/v1/runs/<run_id>/events, or poll:
-curl -s "localhost:8000/api/v1/runs/<run_id>/events?after_seq=0"
-```
+The evaluation is pre-registered in [docs/EVALUATION_PLAN.md](docs/EVALUATION_PLAN.md) (v1.10
+for Stage 7). Results, including the criteria that were missed, are in `eval/results/` and the
+stage reports. No LLM-as-judge scores are used.
 
 ## Quality gates
 
-`make check` runs exactly what CI runs on the backend: ruff lint and format, strict
-mypy, contract schema drift check, and pytest with coverage (integration tests against
-real Postgres and Redis need the stack running; CI always runs them). `main` is protected:
-every change goes through a pull request and green CI. See
-[CONTRIBUTING.md](CONTRIBUTING.md).
+`make check` runs what CI runs on the backend: ruff, strict mypy, contract drift, and pytest with
+the integration tests (Postgres, Redis, SeaweedFS). `make web-check` and `make e2e` cover the
+frontend: Playwright on Chromium and WebKit, at phone and tablet sizes. `main` changes only
+through pull requests with green CI. See [CONTRIBUTING.md](CONTRIBUTING.md).

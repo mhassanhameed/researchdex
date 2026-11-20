@@ -1,0 +1,16 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "rationale": "The paper's text has a gap: 'we used batch sizes .' so the number is missing. The original SGLD paper (Welling & Teh 2011) logistic regression on a9a likely used a small mini-batch; I recall a batch size of 10. Figures show accuracy converging in under 1 sweep, consistent with small mini-batches.",
+    "value": 10
+  },
+  "purpose": "baseline_llm_guess",
+  "recorded_at": "2026-11-20T21:04:19.945623+00:00",
+  "request_hash": "631661e96fbbf1caf8099dc7b8f8fa31cacbf252c63815fa67817490db8ec788",
+  "usage": {
+    "cache_creation_input_tokens": 14835,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 27,
+    "output_tokens": 124
+  }
+}

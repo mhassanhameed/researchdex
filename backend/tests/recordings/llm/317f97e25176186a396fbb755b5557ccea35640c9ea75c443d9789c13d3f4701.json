@@ -1,0 +1,367 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [
+        {
+          "evidence": [
+            {
+              "page": 9,
+              "quote": "We thank D. J. Watts for providing the C. elegans and the power grid data"
+            }
+          ],
+          "text": "Real networks: actor collaboration graph, WWW, western US power grid, plus citation data (Redner). Data were provided by the authors' collaborators and are not public here."
+        }
+      ],
+      "environment": {
+        "evidence": [],
+        "text": "Not specified."
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "Model A keeps the growing character of the network, but preferential attachment is eliminated"
+          }
+        ],
+        "text": "Log-log degree distribution P(k) with a fitted power-law exponent gamma; the k_i(t) growth exponent; comparison with Model A (uniform attachment) and Model B (fixed N)."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 11,
+              "quote": "using m0 = m = 5. The slope of the dashed line is \u03b3 = 2.9."
+            }
+          ],
+          "text": "Fig 2A: model with m0=m=5, P(k) at t=150,000 and t=200,000, gamma=2.9."
+        },
+        {
+          "evidence": [
+            {
+              "page": 11,
+              "quote": "The exponential connectivity distribution for model A, in the case of m0 = m = 1 (o)"
+            }
+          ],
+          "text": "Fig 2B: Model A with m0=m=1,3,5,7 gives an exponential distribution."
+        },
+        {
+          "evidence": [
+            {
+              "page": 11,
+              "quote": "vertices added to the system at t1 = 5 and t2 = 95. The dashed line has slope 0.5."
+            }
+          ],
+          "text": "Fig 2C: k_i(t) for vertices added at t1=5 and t2=95, slope 0.5."
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "starting with a small number (m0) of vertices"
+          }
+        ],
+        "text": "m0 initial vertices; the initial edge configuration is not specified."
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "starting with a small number (m0) of vertices, at every timestep we add a new vertex with m(\u2264 m0)"
+          }
+        ],
+        "text": "Growing network: start with m0 vertices; at each timestep add a new vertex with m edges to m different existing vertices, chosen by linear preferential attachment."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "A model based on these two ingredients reproduces the observed stationary scale-"
+          }
+        ],
+        "text": "Show that growth and preferential attachment produce a stationary scale-free degree distribution, as in real networks."
+      },
+      "objective_fn": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "\u03a0(ki) = ki/"
+          }
+        ],
+        "text": "No training objective. Attachment probability Pi(k_i)=k_i/sum_j k_j."
+      },
+      "optimization": {
+        "evidence": [],
+        "text": "None; a stochastic growth simulation."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 11,
+            "quote": "using m0 = m = 5. The slope of the dashed line is \u03b3 = 2.9."
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.m0",
+        "rationale": "Stated for Fig 2A.",
+        "value": "5"
+      },
+      {
+        "alternatives": [
+          "1",
+          "3",
+          "7"
+        ],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 11,
+            "quote": "using m0 = m = 5. The slope of the dashed line is \u03b3 = 2.9."
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.m",
+        "rationale": "Stated for Fig 2A; Model A uses 1,3,5,7.",
+        "value": "5"
+      },
+      {
+        "alternatives": [
+          "150000"
+        ],
+        "confidence": 0.85,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 11,
+            "quote": "The power-law connectivity distribution at t = 150, 000 (o) and t = 200, 000"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.timesteps",
+        "rationale": "Snapshots at two times.",
+        "value": "200000"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "in the model we assumed linear preferential attachment, that is \u03a0(k) \u223c k."
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "model.preferential_attachment_exponent_alpha",
+        "rationale": "Linear attachment.",
+        "value": "1"
+      },
+      {
+        "alternatives": [
+          "complete graph",
+          "random connections"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "low",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "model.initial_graph_edges",
+        "rationale": "Initial connectivity of the m0 vertices is not given, and preferential attachment needs nonzero degrees.",
+        "value": ""
+      },
+      {
+        "alternatives": [
+          "single run"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "low",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "evaluation.seeds",
+        "rationale": "Number of runs or realizations is not given.",
+        "value": ""
+      },
+      {
+        "alternatives": [
+          "log-log linear regression",
+          "MLE"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "evaluation.fit_method",
+        "rationale": "The exponent fitting procedure is not specified.",
+        "value": ""
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C1",
+      "data_availability": "private",
+      "evidence": [
+        {
+          "page": 5,
+          "quote": "at every timestep we add a new vertex with m(\u2264 m0)"
+        },
+        {
+          "page": 11,
+          "quote": "The power-law connectivity distribution at t = 150, 000 (o) and t = 200, 000"
+        }
+      ],
+      "framework": "numpy_scipy",
+      "paper_class": "scientific_simulation"
+    },
+    "targets": [
+      {
+        "description": "Model degree distribution exponent",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "following a power-law with an exponent \u03b3model = 2.9\u00b10.1 (Fig. 2A)"
+          }
+        ],
+        "figure_ref": "Fig. 2A",
+        "kind": "scalar",
+        "metric": "gamma",
+        "primary": true,
+        "split": "model, m0=m=5",
+        "testable": true,
+        "uncertainty": "0.1",
+        "value": "2.9"
+      },
+      {
+        "description": "Analytical stationary exponent, P(k)=2m^2/k^3",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "giving \u03b3 = 3, independent of m."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "gamma",
+        "primary": true,
+        "split": "theory",
+        "testable": true,
+        "uncertainty": "",
+        "value": "3"
+      },
+      {
+        "description": "P(k) is independent of time (stationary) in the full model",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "P(k) is independent of time (and, subsequently, independent of the system size m0 + t),"
+          }
+        ],
+        "figure_ref": "Fig. 2A",
+        "kind": "trend",
+        "metric": "P(k) at t=150k vs 200k",
+        "primary": true,
+        "split": "model",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Model A (no preferential attachment) gives exponential P(k)",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "leads to P(k) \u223c exp(\u2212\u03b2k),"
+          }
+        ],
+        "figure_ref": "Fig. 2B",
+        "kind": "qualitative",
+        "metric": "distribution shape",
+        "primary": true,
+        "split": "model A",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Vertex connectivity grows as k_i(t)=m(t/t_i)^0.5",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "which gives ki(t) = m(t/ti)0.5"
+          }
+        ],
+        "figure_ref": "Fig. 2C",
+        "kind": "trend",
+        "metric": "slope of log k_i vs log t",
+        "primary": false,
+        "split": "model",
+        "testable": true,
+        "uncertainty": "",
+        "value": "0.5"
+      },
+      {
+        "description": "Actor network exponent",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "where \u03b3actor = 2.3 \u00b1 0.1 (Fig. 1A)"
+          }
+        ],
+        "figure_ref": "Fig. 1A",
+        "kind": "scalar",
+        "metric": "gamma",
+        "primary": false,
+        "split": "actor",
+        "testable": false,
+        "uncertainty": "0.1",
+        "value": "2.3"
+      },
+      {
+        "description": "WWW exponent",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "\u03b3www = 2.1 \u00b1 0.1 ( Fig. 1B)"
+          }
+        ],
+        "figure_ref": "Fig. 1B",
+        "kind": "scalar",
+        "metric": "gamma",
+        "primary": false,
+        "split": "www",
+        "testable": false,
+        "uncertainty": "0.1",
+        "value": "2.1"
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-20T01:22:07.636257+00:00",
+  "request_hash": "317f97e25176186a396fbb755b5557ccea35640c9ea75c443d9789c13d3f4701",
+  "usage": {
+    "cache_creation_input_tokens": 34700,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 2832
+  }
+}

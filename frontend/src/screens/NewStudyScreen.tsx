@@ -5,6 +5,7 @@ import { api, ApiError, fieldError, formError, studiesQuery, type Study } from "
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { DEMO, REFUSAL } from "@/demo/demo";
 
 function useStudyCreated() {
   const client = useQueryClient();
@@ -71,7 +72,7 @@ function UploadForm() {
         }}
       />
       {uploadProblem ? <ErrorNote message={uploadProblem} /> : null}
-      <Button type="submit" disabled={upload.isPending || !file}>
+      <Button type="submit" disabled={DEMO || upload.isPending || !file}>
         {upload.isPending ? "Uploading…" : "Upload PDF"}
       </Button>
     </form>
@@ -108,7 +109,7 @@ function ArxivForm() {
         }}
       />
       {importProblem ? <ErrorNote message={importProblem} /> : null}
-      <Button type="submit" variant="quiet" disabled={importing.isPending}>
+      <Button type="submit" variant="quiet" disabled={DEMO || importing.isPending}>
         {importing.isPending ? "Importing…" : "Import from arXiv"}
       </Button>
     </form>
@@ -119,6 +120,7 @@ export function NewStudyScreen() {
   return (
     <section className="grid max-w-md gap-8">
       <h1 className="text-2xl font-semibold tracking-tight">New study</h1>
+      {DEMO ? <p className="text-sm text-muted">{REFUSAL}</p> : null}
       <UploadForm />
       <div className="border-t border-line pt-8">
         <ArxivForm />

@@ -23,6 +23,7 @@ from app.contracts.extraction import (
 from app.contracts.parsed import ParsedPaper
 from app.contracts.studies import StudyTransitionPayload
 from app.contracts.understanding import (
+    AddDeviationRequest,
     AddParameterRequest,
     AddTargetRequest,
     EvidenceOut,
@@ -112,6 +113,7 @@ def target_out(row: Target) -> TargetOut:
         evidence_id=row.evidence_id,
         confirmed_at=row.confirmed_at,
         origin=row.origin,
+        confirmed_actor=row.confirmed_actor,
     )
 
 
@@ -223,8 +225,12 @@ async def confirm_targets(
     owner_id: UUID,
     study_id: UUID,
     target_ids: list[UUID],
+    actor: str | None = None,
 ) -> Study:
-    """Record the owner's confirmation and move on to PLANNING, where Stage 2 stops."""
+    """Record the owner's confirmation and move on to PLANNING, where Stage 2 stops.
+
+    `actor` names an operator (an automation agent) confirming on the owner's account:
+    it is stored with each confirmation, which is then never presented as the owner's own."""
     await get_study(session, owner_id=owner_id, study_id=study_id)  # 404 for anyone else
     study = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
     if study is None:
@@ -243,6 +249,7 @@ async def confirm_targets(
     for target_id in wanted:
         known[target_id].confirmed_by = owner_id
         known[target_id].confirmed_at = now
+        known[target_id].confirmed_actor = actor
     assert_transition(current, StudyStatus.PLANNING)
     study.status = StudyStatus.PLANNING.value
     record_audit(
@@ -250,7 +257,10 @@ async def confirm_targets(
         action="study.targets_confirmed",
         user_id=owner_id,
         target=str(study.id),
-        data={"targets": [str(target_id) for target_id in sorted(wanted)]},
+        data={
+            "targets": [str(target_id) for target_id in sorted(wanted)],
+            "actor": actor or "owner",
+        },
     )
     event = await events.append_in_session(
         session,
@@ -277,12 +287,14 @@ async def add_target(
     owner_id: UUID,
     study_id: UUID,
     request: AddTargetRequest,
+    actor: str | None = None,
 ) -> Target:
     """Add a scalar target the Extractor did not propose (Stage 6), before confirmation.
 
     The quote, the page and the value are checked by the Extractor's own target checks; a
     target that fails them is refused with the reason. The target is stored with
-    origin "user", so reports say who chose it."""
+    origin "user", so reports say who chose it; with `actor` (an operator, i.e. an automation agent
+    acting on the owner's account) the origin is "operator", never the user's."""
     await get_study(session, owner_id=owner_id, study_id=study_id)  # 404 for anyone else
     study = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
     if study is None:
@@ -325,7 +337,7 @@ async def add_target(
         sigma=target.sigma,
         primary=target.primary,
         testable=target.testable,
-        origin="user",
+        origin="operator" if actor else "user",
     )
     session.add(row)
     await session.flush()
@@ -340,6 +352,7 @@ async def add_target(
             "value": request.value,
             "page": request.page,
             "warnings": warnings,
+            "actor": actor or "owner",
         },
     )
     await session.commit()
@@ -356,6 +369,7 @@ async def add_parameter(
     owner_id: UUID,
     study_id: UUID,
     request: AddParameterRequest,
+    actor: str | None = None,
 ) -> Parameter:
     """Add (or correct with evidence) one ledger value from the paper before confirmation.
 
@@ -380,6 +394,7 @@ async def add_parameter(
         ProposedEvidence(quote=request.quote, page=request.page),
         pages,
         paper_id=paper.id,
+        operator=actor,
     )
     if isinstance(checked, str):
         raise AppError(f"the value was not added: {checked}")
@@ -442,7 +457,7 @@ async def add_parameter(
         impact=entry.impact,
         rationale=entry.rationale,
         supersedes_id=replaced.id if replaced else None,
-        origin="user",
+        origin="operator" if actor else "user",
     )
     session.add(row)
     await session.flush()
@@ -456,6 +471,90 @@ async def add_parameter(
             "value": request.value,
             "page": request.page,
             "replaced": {"label": replaced.label, "value": replaced.value} if replaced else None,
+            "actor": actor or "owner",
+        },
+    )
+    await session.commit()
+    return row
+
+
+DEVIATION_SET: Final = "deviation recorded"
+
+
+async def add_deviation(
+    session: AsyncSession,
+    *,
+    owner_id: UUID,
+    study_id: UUID,
+    request: AddDeviationRequest,
+    actor: str | None = None,
+) -> Parameter:
+    """Record a known deviation of the reproduction from the paper as an ASSUMED ledger value
+    (Stage 7). It is shown with its reason, caps the class like any assumption (U7), and goes to
+    the Coder with the rest of the ledger. A new ledger set supersedes the previous one."""
+    await get_study(session, owner_id=owner_id, study_id=study_id)
+    study = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
+    if study is None:
+        raise ConflictError("this Study no longer exists")
+    if study.is_fake or StudyStatus(study.status) is not StudyStatus.AWAITING_INPUT:
+        raise ConflictError("deviations can be recorded only while the Study waits for input")
+    latest = await session.scalar(
+        select(ParameterSet)
+        .where(ParameterSet.study_id == study.id)
+        .order_by(ParameterSet.created_at.desc())
+    )
+    previous = (
+        list((await session.scalars(select(Parameter).where(Parameter.set_id == latest.id))).all())
+        if latest
+        else []
+    )
+    if any(p.path == request.path and p.label == ProvenanceLabel.STATED.value for p in previous):
+        raise AppError(f"{request.path} is stated by the paper; a deviation cannot replace it")
+    new_set = ParameterSet(
+        study_id=study.id, parent_id=latest.id if latest else None, created_reason=DEVIATION_SET
+    )
+    session.add(new_set)
+    await session.flush()
+    replaced = None
+    for p in previous:
+        if p.path == request.path:
+            replaced = p
+            continue
+        session.add(
+            Parameter(
+                set_id=new_set.id, path=p.path, value=p.value, distribution=p.distribution,
+                label=p.label, evidence_ids=list(p.evidence_ids), confidence=p.confidence,
+                inferable=p.inferable, alternatives=list(p.alternatives), impact=p.impact,
+                rationale=p.rationale, default_source=p.default_source, supersedes_id=p.id,
+                origin=p.origin,
+            )
+        )  # fmt: skip
+    row = Parameter(
+        set_id=new_set.id,
+        path=request.path,
+        value=request.value,
+        label=ProvenanceLabel.ASSUMED.value,
+        evidence_ids=[],
+        confidence=None,
+        inferable=False,
+        alternatives=[],
+        impact="high",
+        rationale=f"Deviation from the paper: {request.rationale}",
+        supersedes_id=replaced.id if replaced else None,
+        origin="operator" if actor else "user",
+    )
+    session.add(row)
+    await session.flush()
+    record_audit(
+        session,
+        action="study.deviation_recorded",
+        user_id=owner_id,
+        target=str(study.id),
+        data={
+            "path": request.path,
+            "value": request.value,
+            "rationale": request.rationale,
+            "actor": actor or "owner",
         },
     )
     await session.commit()

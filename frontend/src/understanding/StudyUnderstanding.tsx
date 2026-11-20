@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Info } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import {
   api,
   understandingQuery,
@@ -13,6 +13,7 @@ import {
 } from "@/api/client";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
+import { useCoalescedInvalidate } from "@/live/useCoalescedInvalidate";
 import { EvidenceLinks } from "./EvidenceLinks";
 
 const SeriesChart = lazy(() =>
@@ -256,11 +257,8 @@ interface Props {
 }
 
 export function StudyUnderstanding({ studyId, status, failureReason }: Props) {
-  const client = useQueryClient();
   const { data, error } = useQuery(understandingQuery(studyId));
-  useEffect(() => {
-    void client.invalidateQueries({ queryKey: ["study", studyId] });
-  }, [client, studyId, status]);
+  useCoalescedInvalidate(["study", studyId], status);
   const map = useMemo(
     () => new Map(data?.evidence.map((item): [string, Evidence] => [item.id, item]) ?? []),
     [data],

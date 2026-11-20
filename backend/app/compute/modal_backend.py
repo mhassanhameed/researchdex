@@ -28,6 +28,7 @@ import hashlib
 import io
 import json
 import shlex
+import shutil
 import tarfile
 import tempfile
 import time
@@ -51,6 +52,7 @@ from app.compute.backend import (
     PollResult,
     RunSpec,
     SandboxState,
+    SubmitPending,
     SubmitResult,
     checkpoint_file,
 )
@@ -76,7 +78,9 @@ PYTHON_BASE: Final = (
 )
 APP_NAME: Final = "researchdex"
 HARNESS_WHEEL_DIR: Final = IMAGES / "base-cpu" / "dist"
-PARSER_SCRIPT: Final = REPO / "backend" / "app" / "ingest" / "parse.py"
+# Next to this package, so it resolves in a checkout and in the API image alike (Stage 7: the
+# repository-root path did not exist in the image).
+PARSER_SCRIPT: Final = Path(__file__).resolve().parents[1] / "ingest" / "parse.py"
 READ_CHUNK_S: Final = 2.0
 # The last read once the sandbox has exited: the stream should close at once; never wait forever.
 FINAL_READ_S: Final = 30.0
@@ -86,6 +90,23 @@ FINAL_READ_S: Final = 30.0
 DRAIN_S: Final = 600.0
 # A run counts as timed out only if the worker itself saw it running this close to its limit.
 TIMEOUT_EVIDENCE_S: Final = 30.0
+# Stage 7 (CC4): how long one submit waits for Modal to hand a new sandbox back; a slower create
+# continues and is picked up by a later tick, so the tick never blocks for an hour.
+CREATE_WAIT_S: Final = 60.0
+# A creation not handed back after this long is given up on (security review M1).
+CREATE_DEADLINE_S: Final = 2 * 3600.0
+STALE_BUILD_DIR_S: Final = 24 * 3600.0
+
+
+def _sweep_stale_build_dirs() -> None:
+    """Build-input copies left by a worker that was killed mid-creation (security review L2)."""
+    cutoff = time.time() - STALE_BUILD_DIR_S
+    for folder in Path(tempfile.gettempdir()).glob("rdx-modal-*"):
+        with contextlib.suppress(OSError):
+            if folder.is_dir() and folder.stat().st_mtime < cutoff:
+                shutil.rmtree(folder, ignore_errors=True)
+
+
 COLLECT_NOTE: Final = (
     "artifacts: not collected on Modal in Stage 3 (the sandbox filesystem ends with its program)"
 )
@@ -104,9 +125,24 @@ class ModalSpendLog:
     has started but not ended at its worst case (its whole timeout).
     """
 
+    SNAPSHOT_GLOB: Final = "modal_spend_snapshot_*.jsonl"
+
     def __init__(self, path: Path, *, stage: str) -> None:
         self._path = path
         self.stage = stage
+
+    @classmethod
+    def for_settings(cls, settings: Settings) -> ModalSpendLog:
+        """The live log. If it does not exist yet, it starts as a copy of the newest committed
+        snapshot (a fresh clone, a wiped `var/`), so the stage cap keeps counting what was spent."""
+        path = settings.compute_spend_log
+        if not path.exists():
+            snapshots = sorted(settings.compute_spend_snapshots.glob(cls.SNAPSHOT_GLOB))
+            if snapshots:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(snapshots[-1], path)
+                log.warning("modal_spend_log_seeded", source=snapshots[-1].name)
+        return cls(path, stage=settings.compute_stage)
 
     def entries(self) -> list[dict[str, Any]]:
         if not self._path.is_file():
@@ -150,10 +186,35 @@ class ModalSpendLog:
             }
         )
 
-    def attach(self, *, name: str, ref: str) -> None:
+    def ensure_started(
+        self, *, name: str, purpose: str, hardware: Hardware, timeout_s: int
+    ) -> None:
+        """Write the start line again if it was lost (Stage 7: one vanished while a pre-commit
+        hook stashed the tracked log), so the sandbox still counts towards the cap and gets an
+        end line. The restored line is dated now: it is marked, and may under-count the wait."""
+        if self._find("start", name=name) is not None:
+            return
+        log.warning("modal_spend_start_restored", name=name)
+        self._write(
+            {
+                "kind": "start",
+                "at": time.time(),
+                "stage": self.stage,
+                "name": name,
+                "purpose": purpose,
+                "hardware": hardware.model_dump(mode="json"),
+                "timeout_s": timeout_s,
+                "worst_usd": str(modal_cost(timeout_s, hardware.cpu, hardware.gpu)),
+                "restored": True,
+            }
+        )
+
+    def attach(self, *, name: str, ref: str, at: float | None = None) -> None:
+        """`at`: when Modal handed the sandbox back (default: now)."""
         if self._find("attach", name=name) is None:
+            when = time.time() if at is None else at
             self._write(
-                {"kind": "attach", "at": time.time(), "stage": self.stage, "name": name, "ref": ref}
+                {"kind": "attach", "at": when, "stage": self.stage, "name": name, "ref": ref}
             )
 
     def _find(self, kind: str, **match: str) -> dict[str, Any] | None:
@@ -166,6 +227,9 @@ class ModalSpendLog:
     def name_of(self, ref: str) -> str | None:
         attached = self._find("attach", ref=ref)
         return str(attached["name"]) if attached else None
+
+    def attached(self, ref: str) -> dict[str, Any] | None:
+        return self._find("attach", ref=ref)
 
     def started(self, ref: str) -> dict[str, Any] | None:
         name = self.name_of(ref)
@@ -343,6 +407,16 @@ class _Stream:
 
 
 @dataclass
+class _Creating:
+    task: asyncio.Future[tuple[Any, float]]  # (sandbox, when Modal handed it back)
+    steps: list[ImageStep]
+    directory: Path
+    began: float = field(default_factory=time.monotonic)
+    hardware: Hardware | None = None  # to restore a lost spend-log start line when reaped
+    timeout_s: int = 0
+
+
+@dataclass
 class ModalBackend:
     settings: Settings
     spend: ModalSpendLog
@@ -351,6 +425,19 @@ class ModalBackend:
     _streams: dict[str, _Stream] = field(default_factory=dict)
     # Trusted: when this worker last saw each sandbox still running (its own clock).
     _seen_running: dict[str, float] = field(default_factory=dict)
+    # Creations still waiting for Modal, by sandbox name (this process only).
+    _creating: dict[str, _Creating] = field(default_factory=dict)
+    # Creations given up on (CREATE_DEADLINE_S): never issued again by this process; a reaper
+    # terminates and bills the sandbox if Modal ever hands it back.
+    _abandoned: set[str] = field(default_factory=set)
+    _reapers: set[asyncio.Task[None]] = field(default_factory=set)
+    # What each reaper found: the wall time to charge, or None (the create failed).
+    _reaped: dict[str, ExitInfo | None] = field(default_factory=dict)
+    create_wait_s: float = CREATE_WAIT_S
+    create_deadline_s: float = CREATE_DEADLINE_S
+
+    def __post_init__(self) -> None:
+        _sweep_stale_build_dirs()
 
     async def app(self) -> Any:
         if self._app is None:
@@ -371,34 +458,42 @@ class ModalBackend:
             )
 
     async def submit(self, spec: RunSpec) -> SubmitResult:
-        worst = modal_cost(spec.timeout_s, spec.hardware.cpu, spec.hardware.gpu)
-        self.check_cap(worst)
-        lock = IMAGES / ("base-gpu" if spec.hardware.gpu else "base-cpu") / "requirements.lock"
-        with tempfile.TemporaryDirectory(prefix="rdx-modal-") as directory:
-            config = Path(directory) / RUN_CONFIG_NAME
-            config.write_bytes(spec.run_config)
-            extra = {str(config): f"/rdx/config/{RUN_CONFIG_NAME}"}
-            if spec.restore is not None:  # this run's own checkpoint, read-only in the image
-                restore = Path(directory) / "checkpoint.pkl"
-                restore.write_bytes(spec.restore)
-                extra[str(restore)] = RESTORE_PATH
-            steps = image_steps(
-                lock=lock,
-                wheel_dir=HARNESS_WHEEL_DIR,
-                bundle_dir=spec.bundle_dir,
-                extra_files=extra,
+        """Create the run's sandbox, waiting at most `create_wait_s` for Modal to hand it back.
+
+        Stage 7 (CC4): a create can take an hour to return (GPU capacity). The tick used to wait
+        for it, so the run was polled only after its sandbox had ended, and Modal keeps no output
+        after exit. A slower create raises SubmitPending; the next submit of the same run waits
+        on the same creation again (never a second one), while other runs keep being polled.
+        """
+        name = f"rdx-run-{spec.key}"
+        if name in self._abandoned:
+            raise ComputeUnavailableError(
+                f"{name}: Modal did not hand the sandbox back within "
+                f"{self.create_deadline_s / 3600:.1f} h; it is terminated if it ever appears"
             )
-            image = build_image(steps)
-            volumes = {
-                f"/data/{m.name}": modal.Volume.from_name(m.ref).read_only() for m in spec.datasets
-            }
-            name = f"rdx-run-{spec.key}"
-            self.spend.start(
-                name=name, purpose="run", hardware=spec.hardware, timeout_s=spec.timeout_s
-            )
-            sandbox = await self._create_once(name, spec, image, volumes)
+        pending = self._creating.get(name)
+        if pending is not None and pending.task.get_loop() is not asyncio.get_running_loop():
+            # Another event loop's creation cannot be awaited (tests; production runs one loop).
+            self._creating.pop(name, None)
+            shutil.rmtree(pending.directory, ignore_errors=True)
+            pending = None
+        if pending is None:
+            pending = self._begin_create(name, spec)
+            self._creating[name] = pending
+        done, _ = await asyncio.wait({pending.task}, timeout=self.create_wait_s)
+        if not done:
+            if time.monotonic() - pending.began > self.create_deadline_s:
+                self._abandon(name, pending)
+                raise ComputeUnavailableError(f"{name}: Modal has not handed the sandbox back")
+            raise SubmitPending(f"{name}: Modal has not handed the sandbox back yet")
+        self._creating.pop(name, None)
+        sandbox, handed_back = pending.task.result()  # a failed create raises here, as before
+        steps = pending.steps
         ref = str(sandbox.object_id)
-        self.spend.attach(name=name, ref=ref)
+        self.spend.ensure_started(
+            name=name, purpose="run", hardware=spec.hardware, timeout_s=spec.timeout_s
+        )
+        self.spend.attach(name=name, ref=ref, at=handed_back)
         hardware = {
             "backend": "modal",
             "cpu_limit": spec.hardware.cpu,
@@ -422,6 +517,93 @@ class ModalBackend:
             ).hexdigest()
         )
         return SubmitResult(ref=ref, hardware=hardware, limits=limits, image_digest=digest)
+
+    def _begin_create(self, name: str, spec: RunSpec) -> _Creating:
+        """Start the creation as a task that owns its build inputs.
+
+        The caller's bundle folder is deleted as soon as submit returns, while Modal reads the
+        build inputs only during the create, so they are copied to a folder of the creation's
+        own, removed when it ends.
+        """
+        worst = modal_cost(spec.timeout_s, spec.hardware.cpu, spec.hardware.gpu)
+        self.check_cap(worst)
+        lock = IMAGES / ("base-gpu" if spec.hardware.gpu else "base-cpu") / "requirements.lock"
+        directory = Path(tempfile.mkdtemp(prefix="rdx-modal-"))
+        try:
+            bundle = directory / "bundle"
+            shutil.copytree(spec.bundle_dir, bundle)
+            config = directory / RUN_CONFIG_NAME
+            config.write_bytes(spec.run_config)
+            extra = {str(config): f"/rdx/config/{RUN_CONFIG_NAME}"}
+            if spec.restore is not None:  # this run's own checkpoint, read-only in the image
+                restore = directory / "checkpoint.pkl"
+                restore.write_bytes(spec.restore)
+                extra[str(restore)] = RESTORE_PATH
+            steps = image_steps(
+                lock=lock, wheel_dir=HARNESS_WHEEL_DIR, bundle_dir=bundle, extra_files=extra
+            )
+            image = build_image(steps)
+            volumes = {
+                f"/data/{m.name}": modal.Volume.from_name(m.ref).read_only() for m in spec.datasets
+            }
+        except BaseException:
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
+        self.spend.start(name=name, purpose="run", hardware=spec.hardware, timeout_s=spec.timeout_s)
+
+        async def timed() -> tuple[Any, float]:
+            sandbox = await self._create_once(name, spec, image, volumes)
+            return sandbox, time.time()  # when Modal handed it back (security review L1)
+
+        task = asyncio.ensure_future(timed())
+        task.add_done_callback(lambda _: shutil.rmtree(directory, ignore_errors=True))
+        return _Creating(
+            task=task,
+            steps=steps,
+            directory=directory,
+            hardware=spec.hardware,
+            timeout_s=spec.timeout_s,
+        )
+
+    def _abandon(self, name: str, pending: _Creating) -> None:
+        """Give up waiting, but never lose the sandbox: terminate and bill it when it appears."""
+        self._creating.pop(name, None)
+        self._abandoned.add(name)
+        log.warning("modal_create_abandoned", name=name)
+        pending.task.add_done_callback(lambda task: self._reap_later(name, task, pending))
+
+    def _reap_later(
+        self, name: str, task: asyncio.Future[tuple[Any, float]], pending: _Creating
+    ) -> None:
+        if task.cancelled() or task.exception() is not None:
+            self._reaped[name] = None  # nothing was created: nothing to stop or charge
+            return
+        reaper = asyncio.ensure_future(self._reap(name, *task.result(), pending))
+        self._reapers.add(reaper)
+        reaper.add_done_callback(self._reapers.discard)
+
+    async def _reap(self, name: str, sandbox: Any, handed_back: float, pending: _Creating) -> None:
+        ref = str(sandbox.object_id)
+        stopped: ExitInfo | None = None
+        try:
+            if pending.hardware is not None:  # security re-audit S-1: a lost start line too
+                self.spend.ensure_started(
+                    name=name, purpose="run", hardware=pending.hardware, timeout_s=pending.timeout_s
+                )
+            self.spend.attach(name=name, ref=ref, at=handed_back)
+            stopped = await self._stop_and_bill(ref)
+        finally:  # security review L-A: an outcome is always recorded, so cancel can finish
+            self._reaped[name] = stopped
+
+    async def _stop_and_bill(self, ref: str) -> ExitInfo | None:
+        """Terminate the sandbox, record its cost, and return the wall time to charge (the
+        upper bound from the request, as every Modal bill)."""
+        start = self.spend.started(ref)
+        await self.cleanup(ref)
+        if start is None:
+            return None
+        wall = min(time.time() - float(start["at"]), float(start["timeout_s"]) + 60)
+        return ExitInfo(code=None, wall_s=wall)
 
     async def _create_once(
         self, name: str, spec: RunSpec, image: Any, volumes: dict[str, Any]
@@ -529,7 +711,11 @@ class ModalBackend:
         past_limit = False  # the exit was first seen after the limit: a timeout is possible
         if start is not None and wall is not None:
             limit = float(start["timeout_s"])
-            ran_at_least = seen - float(start["at"]) if seen is not None else None
+            # Stage 7 (CC4): evidence of how long it ran counts from when Modal handed the
+            # sandbox back, never from the request: a create that waited an hour is no timeout.
+            attached = self.spend.attached(ref)
+            since = float(attached["at"]) if attached else float(start["at"])
+            ran_at_least = seen - since if seen is not None else None
             past_limit = wall >= limit - 1
             timed_out = past_limit and (
                 ran_at_least is None or ran_at_least >= limit - TIMEOUT_EVIDENCE_S
@@ -563,6 +749,9 @@ class ModalBackend:
         path = checkpoint_file(int(n))  # an int we format: no shell text from the run
         script = (
             f"[ -f {path} ] && [ ! -L {path} ] && [ ! -p {path} ] && "
+            # Stage 7: refuse an over-size file before streaming it (the Modal hostile-checkpoint
+            # test found a 256 MB copy on every such read); `head -c` still caps a swapped file.
+            f'[ "$(/usr/bin/stat -c %s {path})" -le {CHECKPOINT_MAX_BYTES} ] && '
             f"/usr/bin/head -c {CHECKPOINT_MAX_BYTES + 1} {path}"
         )
         try:
@@ -591,8 +780,33 @@ class ModalBackend:
             return None
         return bytes(data)
 
-    async def cancel_run(self, run_id: str) -> None:
+    def creating(self, run_id: str) -> bool:
+        return f"rdx-run-{run_id}" in self._creating
+
+    async def cancel_run(self, run_id: str) -> ExitInfo | None:
+        """Stop whatever sandbox exists for this run key; its wall time, to be charged.
+
+        A creation still in flight (security review H1) is not given up on: SubmitPending is
+        raised so the caller keeps the run and cancels again later, and a reaper terminates and
+        bills the sandbox in any case once Modal hands it back.
+        """
         name = f"rdx-run-{run_id}"
+        pending = self._creating.get(name)
+        if pending is not None:
+            if not pending.task.done():
+                if name not in self._abandoned:
+                    self._abandon(name, pending)
+                raise SubmitPending(f"{name}: cancel waits until Modal hands the sandbox back")
+            self._creating.pop(name, None)
+        if name in self._reaped:
+            self._abandoned.discard(name)
+            reaped = self._reaped.pop(name)
+            if reaped is not None:
+                return reaped
+            # Security review L-B: a create that failed on our side may still exist at Modal;
+            # look it up by name below.
+        if name in self._abandoned:
+            raise SubmitPending(f"{name}: its reaper ends it once Modal hands it back")
         try:
             sandbox = await modal.Sandbox.from_name.aio(
                 APP_NAME,
@@ -601,10 +815,10 @@ class ModalBackend:
                 include_terminated=True,
             )
         except modal.exception.NotFoundError:
-            return
+            return None
         ref = str(sandbox.object_id)
         self.spend.attach(name=name, ref=ref)
-        await self.cleanup(ref)
+        return await self._stop_and_bill(ref)
 
     async def cancel(self, ref: str) -> None:
         sandbox = await modal.Sandbox.from_id.aio(ref)
@@ -630,9 +844,7 @@ class ModalRuntime:
         if settings.compute_backend is not ComputeBackendName.MODAL:
             raise ComputeUnavailableError("Modal is used only when COMPUTE_BACKEND=modal is set")
         self.settings = settings
-        self._backend = ModalBackend(
-            settings, ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
-        )
+        self._backend = ModalBackend(settings, ModalSpendLog.for_settings(settings))
         self._verified: dict[str, str] = {}
 
     @property
@@ -737,9 +949,7 @@ async def parse_pdf_in_modal(pdf: bytes, limits: ParserLimits, settings: Setting
 
     if len(pdf) > limits.max_bytes:
         raise PdfParseError("too_large")
-    backend = ModalBackend(
-        settings, ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
-    )
+    backend = ModalBackend(settings, ModalSpendLog.for_settings(settings))
     hardware = Hardware(cpu=1, memory_mb=max(512, limits.memory_bytes // 2**20 + 256))
     with tempfile.TemporaryDirectory(prefix="rdx-parse-") as directory:
         folder = Path(directory)
@@ -775,6 +985,10 @@ async def parse_pdf_in_modal(pdf: bytes, limits: ParserLimits, settings: Setting
             log.warning("modal_parser_not_started", error=type(error).__name__)
             raise PdfParseError("crashed") from error
     ref = str(sandbox.object_id)
+    # Security S-2: a start line lost meanwhile is restored, so the sandbox is billed and capped.
+    backend.spend.ensure_started(
+        name=name, purpose="pdf_parse", hardware=hardware, timeout_s=spec.timeout_s
+    )
     backend.spend.attach(name=name, ref=ref)
     try:
         await asyncio.wait_for(sandbox.wait.aio(), limits.wall_seconds + 60)

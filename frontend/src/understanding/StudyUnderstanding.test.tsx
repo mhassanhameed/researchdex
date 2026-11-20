@@ -55,6 +55,7 @@ const TARGET = {
   evidence_id: "e1",
   confirmed_at: null,
   origin: "extracted",
+  confirmed_actor: null,
 };
 
 const UNDERSTANDING: Understanding = {

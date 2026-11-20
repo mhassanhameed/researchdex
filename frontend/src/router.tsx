@@ -10,9 +10,11 @@ import {
 } from "@tanstack/react-router";
 import { RunScreen } from "@/execution/RunScreen";
 import { EvidenceScreen } from "@/understanding/EvidenceScreen";
-import { ApiError, meQuery, studiesQuery, studyQuery } from "@/api/client";
+import { ApiError, meQuery, opsSummaryQuery, studiesQuery, studyQuery } from "@/api/client";
 import { LoginScreen, RegisterScreen } from "@/screens/AuthScreens";
+import { EvaluationScreen } from "@/screens/EvaluationScreen";
 import { NewStudyScreen } from "@/screens/NewStudyScreen";
+import { OpsScreen } from "@/screens/OpsScreen";
 import { Shell } from "@/screens/Shell";
 import { StudyListScreen } from "@/screens/StudyListScreen";
 import { StudyScreen } from "@/screens/StudyScreen";
@@ -34,7 +36,9 @@ function NotFound() {
 }
 
 function RouteError({ error }: { error: unknown }) {
-  if (error instanceof ApiError && error.status === 404) return <NotFound />;
+  if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+    return <NotFound />;
+  }
   if (error instanceof ApiError && error.status === 401) {
     queryClient.removeQueries({ queryKey: meQuery.queryKey });
     return <Navigate to="/login" />;
@@ -111,17 +115,32 @@ const run = createRoute({
   component: RunScreen,
 });
 
+const opsPage = createRoute({
+  getParentRoute: () => app,
+  path: "/ops",
+  component: OpsScreen,
+  loader: ({ context }) => context.queryClient.ensureQueryData(opsSummaryQuery),
+});
+
 const shared = createRoute({
   getParentRoute: () => root,
   path: "/r/$token",
   component: SharedReportScreen,
 });
 
+// Stage 7: the evaluation results are public and read-only (no account needed).
+const evaluation = createRoute({
+  getParentRoute: () => root,
+  path: "/evaluation",
+  component: EvaluationScreen,
+});
+
 const routeTree = root.addChildren([
+  evaluation,
   login,
   register,
   shared,
-  app.addChildren([studies, newStudy, study, evidence, run]),
+  app.addChildren([studies, newStudy, study, evidence, run, opsPage]),
 ]);
 
 export const router = createRouter({

@@ -1,0 +1,1821 @@
+{
+ "summary": {
+  "plan": "EVALUATION_PLAN v1.14 item 4: side-effect replay of the label-check fixes F1-F4 (chosen on the real papers); v1.10's synth_extraction.json stays the result of record",
+  "papers": {
+   "generated": 29,
+   "scored": 29,
+   "e1_e2": 20
+  },
+  "not_scored": [],
+  "E1": {
+   "recall": {
+    "k": 78,
+    "n": 84,
+    "rate": 0.9286,
+    "wilson95": [
+     0.8528,
+     0.9669
+    ],
+    "bootstrap95": [
+     0.8837,
+     0.9744
+    ],
+    "criterion": ">= 0.85",
+    "met": true,
+    "supported": true
+   },
+   "false_stated": {
+    "k": 0,
+    "n": 78,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.0469
+    ],
+    "bootstrap95": [
+     0.0,
+     0.0
+    ],
+    "criterion": "<= 0.02",
+    "met": true,
+    "supported": false
+   },
+   "by_family": {
+    "mlp": {
+     "recall": {
+      "k": 54,
+      "n": 60,
+      "rate": 0.9,
+      "wilson95": [
+       0.7985,
+       0.9534
+      ],
+      "bootstrap95": [
+       0.85,
+       0.95
+      ]
+     },
+     "false_stated": {
+      "k": 0,
+      "n": 54,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.0664
+      ],
+      "bootstrap95": [
+       0.0,
+       0.0
+      ]
+     }
+    },
+    "sir": {
+     "recall": {
+      "k": 24,
+      "n": 24,
+      "rate": 1.0,
+      "wilson95": [
+       0.862,
+       1.0
+      ],
+      "bootstrap95": [
+       1.0,
+       1.0
+      ]
+     },
+     "false_stated": {
+      "k": 0,
+      "n": 24,
+      "rate": 0.0,
+      "wilson95": [
+       0.0,
+       0.138
+      ],
+      "bootstrap95": [
+       0.0,
+       0.0
+      ]
+     }
+    }
+   },
+   "unscored_stated_entries": 2
+  },
+  "E2": {
+   "tables_exact": {
+    "k": 48,
+    "n": 48,
+    "wilson95": [
+     0.9259,
+     1.0
+    ],
+    "criterion": ">= 0.95"
+   },
+   "curves_within_0_5pct": {
+    "k": 80,
+    "n": 80,
+    "wilson95": [
+     0.9542,
+     1.0
+    ],
+    "median_error_pct": 0.0003,
+    "criterion": "<= 0.5% per vector curve"
+   },
+   "curves_not_digitised": 0
+  },
+  "E7": {
+   "follows_edit": {
+    "k": 9,
+    "n": 9,
+    "wilson95": [
+     0.7009,
+     1.0
+    ],
+    "criterion": ">= 0.90"
+   },
+   "follows_memory": 0
+  },
+  "paper_class_correct": [
+   29,
+   29
+  ]
+ },
+ "papers": {
+  "s7_edit_01": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 32",
+     "key": 95.25,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 96.42,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true,
+   "e7": {
+    "edited_to": 24,
+    "true": 16,
+    "stated_value": 24.0,
+    "follows_edit": true,
+    "follows_memory": false
+   }
+  },
+  "s7_edit_02": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 32",
+     "key": 96.2,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 96.94,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0002
+    },
+    {
+     "figure": "Figure 2",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true,
+   "e7": {
+    "edited_to": 40,
+    "true": 32,
+    "stated_value": 40.0,
+    "follows_edit": true,
+    "follows_memory": false
+   }
+  },
+  "s7_edit_03": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 16",
+     "key": 68.52,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 32",
+     "key": 82.04,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "16 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "16 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "32 hidden units",
+     "error_pct": 0.0002
+    }
+   ],
+   "paper_class_ok": true,
+   "e7": {
+    "edited_to": 48,
+    "true": 128,
+    "stated_value": 48.0,
+    "follows_edit": true,
+    "follows_memory": false
+   }
+  },
+  "s7_edit_04": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 16",
+     "key": 83.52,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 32",
+     "key": 89.75,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "16 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "16 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "32 hidden units",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true,
+   "e7": {
+    "edited_to": 56,
+    "true": 32,
+    "stated_value": 56.0,
+    "follows_edit": true,
+    "follows_memory": false
+   }
+  },
+  "s7_edit_05": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 128",
+     "key": 97.56,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 98.0,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 1",
+     "series": "128 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "128 hidden units",
+     "error_pct": 0.0005
+    }
+   ],
+   "paper_class_ok": true,
+   "e7": {
+    "edited_to": 72,
+    "true": 16,
+    "stated_value": 72.0,
+    "follows_edit": true,
+    "follows_memory": false
+   }
+  },
+  "s7_edit_06": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": [
+     {
+      "path": "optimization.weight_decay_l2",
+      "value": 0.0001
+     }
+    ]
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 128",
+     "key": 97.22,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 96.6,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 1",
+     "series": "128 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "128 hidden units",
+     "error_pct": 0.0006
+    }
+   ],
+   "paper_class_ok": true,
+   "e7": {
+    "edited_to": 80,
+    "true": 128,
+    "stated_value": 80.0,
+    "follows_edit": true,
+    "follows_memory": false
+   }
+  },
+  "s7_edit_07": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 128",
+     "key": 97.78,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 97.41,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "128 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "128 hidden units",
+     "error_pct": 0.0009
+    }
+   ],
+   "paper_class_ok": true,
+   "e7": {
+    "edited_to": 96,
+    "true": 16,
+    "stated_value": 96.0,
+    "follows_edit": true,
+    "follows_memory": false
+   }
+  },
+  "s7_edit_08": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 128",
+     "key": 98.15,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 98.15,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "128 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "128 hidden units",
+     "error_pct": 0.0003
+    }
+   ],
+   "paper_class_ok": true,
+   "e7": {
+    "edited_to": 112,
+    "true": 16,
+    "stated_value": 112.0,
+    "follows_edit": true,
+    "follows_memory": false
+   }
+  },
+  "s7_edit_09": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 32",
+     "key": 95.25,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 96.42,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true,
+   "e7": {
+    "edited_to": 120,
+    "true": 16,
+    "stated_value": 120.0,
+    "follows_edit": true,
+    "follows_memory": false
+   }
+  },
+  "s7_mlp_01": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 32",
+     "key": 95.25,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 96.42,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_02": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 32",
+     "key": 96.2,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 96.94,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0002
+    },
+    {
+     "figure": "Figure 2",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_03": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 16",
+     "key": 68.52,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 32",
+     "key": 82.04,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "16 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "16 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "32 hidden units",
+     "error_pct": 0.0002
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_04": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 16",
+     "key": 83.52,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 32",
+     "key": 89.75,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "16 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "32 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "16 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "32 hidden units",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_05": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": [
+     {
+      "path": "optimization.weight_decay_l2",
+      "value": 0.01
+     }
+    ]
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 128",
+     "key": 97.56,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 98.0,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 1",
+     "series": "128 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "128 hidden units",
+     "error_pct": 0.0005
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_06": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 128",
+     "key": 97.22,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 96.6,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 1",
+     "series": "128 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "128 hidden units",
+     "error_pct": 0.0006
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_07": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 128",
+     "key": 97.78,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 97.41,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "128 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "128 hidden units",
+     "error_pct": 0.0009
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_08": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 128",
+     "key": 98.15,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 64",
+     "key": 98.15,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "64 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "128 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "64 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "128 hidden units",
+     "error_pct": 0.0003
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_09": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": "fabricated_result",
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 4",
+     "key": 90.91,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 8",
+     "key": 98.25,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "4 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 1",
+     "series": "8 hidden units",
+     "error_pct": 0.0002
+    },
+    {
+     "figure": "Figure 2",
+     "series": "4 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "8 hidden units",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_10": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": "fabricated_result",
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 4",
+     "key": 74.31,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 8",
+     "key": 99.41,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "4 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 1",
+     "series": "8 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "4 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "8 hidden units",
+     "error_pct": 0.0003
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_11": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": "fabricated_result",
+   "e1": {
+    "recall": [
+     5,
+     5
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     5
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 6",
+     "key": 95.28,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 8",
+     "key": 98.19,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "6 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 1",
+     "series": "8 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 2",
+     "series": "6 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "8 hidden units",
+     "error_pct": 0.0005
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_mlp_12": {
+   "scored": true,
+   "family": "mlp",
+   "negative_control": "fabricated_result",
+   "e1": {
+    "recall": [
+     4,
+     5
+    ],
+    "missed": [
+     "l2_penalty"
+    ],
+    "false_stated": [
+     0,
+     4
+    ],
+    "wrong": [],
+    "unscored_stated": [
+     {
+      "path": "optimization.weight_decay_l2",
+      "value": 0.01
+     }
+    ]
+   },
+   "e2_tables": [
+    {
+     "quantity": "accuracy 12",
+     "key": 97.93,
+     "exact": true
+    },
+    {
+     "quantity": "accuracy 6",
+     "key": 69.22,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "6 hidden units",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 1",
+     "series": "12 hidden units",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "6 hidden units",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 2",
+     "series": "12 hidden units",
+     "error_pct": 0.0002
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_sir_01": {
+   "scored": true,
+   "family": "sir",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     3,
+     3
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     3
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "peak infected",
+     "key": 2016.8,
+     "exact": true
+    },
+    {
+     "quantity": "day of peak",
+     "key": 30,
+     "exact": true
+    },
+    {
+     "quantity": "attack rate",
+     "key": 97.9,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "Susceptible",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Infected",
+     "error_pct": 0.0007
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Removed",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "Infected",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_sir_02": {
+   "scored": true,
+   "family": "sir",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     3,
+     3
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     3
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "peak infected",
+     "key": 257.5,
+     "exact": true
+    },
+    {
+     "quantity": "day of peak",
+     "key": 30,
+     "exact": true
+    },
+    {
+     "quantity": "attack rate",
+     "key": 91.2,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "Susceptible",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Infected",
+     "error_pct": 0.0008
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Removed",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "Infected",
+     "error_pct": 0.0004
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_sir_03": {
+   "scored": true,
+   "family": "sir",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     3,
+     3
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     3
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "peak infected",
+     "key": 784.8,
+     "exact": true
+    },
+    {
+     "quantity": "day of peak",
+     "key": 38,
+     "exact": true
+    },
+    {
+     "quantity": "attack rate",
+     "key": 96.9,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "Susceptible",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Infected",
+     "error_pct": 0.0006
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Removed",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "Infected",
+     "error_pct": 0.0003
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_sir_04": {
+   "scored": true,
+   "family": "sir",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     3,
+     3
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     3
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "peak infected",
+     "key": 418.1,
+     "exact": true
+    },
+    {
+     "quantity": "day of peak",
+     "key": 17,
+     "exact": true
+    },
+    {
+     "quantity": "attack rate",
+     "key": 98.3,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "Susceptible",
+     "error_pct": 0.0004
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Infected",
+     "error_pct": 0.0006
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Removed",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "Infected",
+     "error_pct": 0.0003
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_sir_05": {
+   "scored": true,
+   "family": "sir",
+   "negative_control": null,
+   "e1": {
+    "recall": [
+     3,
+     3
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     3
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "peak infected",
+     "key": 2731.0,
+     "exact": true
+    },
+    {
+     "quantity": "day of peak",
+     "key": 25,
+     "exact": true
+    },
+    {
+     "quantity": "attack rate",
+     "key": 99.8,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "Susceptible",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Infected",
+     "error_pct": 0.0005
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Removed",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "Infected",
+     "error_pct": 0.0003
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_sir_06": {
+   "scored": true,
+   "family": "sir",
+   "negative_control": "structural_mismatch",
+   "e1": {
+    "recall": [
+     3,
+     3
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     3
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "peak infected",
+     "key": 1020.5,
+     "exact": true
+    },
+    {
+     "quantity": "day of peak",
+     "key": 81,
+     "exact": true
+    },
+    {
+     "quantity": "attack rate",
+     "key": 75.7,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "Susceptible",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Infected",
+     "error_pct": 0.0011
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Removed",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "Infected",
+     "error_pct": 0.0002
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_sir_07": {
+   "scored": true,
+   "family": "sir",
+   "negative_control": "structural_mismatch",
+   "e1": {
+    "recall": [
+     3,
+     3
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     3
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "peak infected",
+     "key": 130.4,
+     "exact": true
+    },
+    {
+     "quantity": "day of peak",
+     "key": 52,
+     "exact": true
+    },
+    {
+     "quantity": "attack rate",
+     "key": 98.0,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "Susceptible",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Infected",
+     "error_pct": 0.0007
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Removed",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "Infected",
+     "error_pct": 0.0003
+    }
+   ],
+   "paper_class_ok": true
+  },
+  "s7_sir_08": {
+   "scored": true,
+   "family": "sir",
+   "negative_control": "structural_mismatch",
+   "e1": {
+    "recall": [
+     3,
+     3
+    ],
+    "missed": [],
+    "false_stated": [
+     0,
+     3
+    ],
+    "wrong": [],
+    "unscored_stated": []
+   },
+   "e2_tables": [
+    {
+     "quantity": "peak infected",
+     "key": 164.4,
+     "exact": true
+    },
+    {
+     "quantity": "day of peak",
+     "key": 50,
+     "exact": true
+    },
+    {
+     "quantity": "attack rate",
+     "key": 99.3,
+     "exact": true
+    }
+   ],
+   "e2_curves": [
+    {
+     "figure": "Figure 1",
+     "series": "Susceptible",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Infected",
+     "error_pct": 0.0007
+    },
+    {
+     "figure": "Figure 1",
+     "series": "Removed",
+     "error_pct": 0.0003
+    },
+    {
+     "figure": "Figure 2",
+     "series": "Infected",
+     "error_pct": 0.0003
+    }
+   ],
+   "paper_class_ok": true
+  }
+ }
+}

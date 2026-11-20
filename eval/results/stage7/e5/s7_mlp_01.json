@@ -1,0 +1,1164 @@
+{
+ "case": "s7_mlp_01",
+ "study_id": "ff5f5e04-6e52-4932-a3a7-eaab877c62d8",
+ "inference_study_id": "20bc8b33-a518-4005-8e60-16839c415c59",
+ "status": "CLASSIFIED",
+ "decision": "rejected",
+ "decision_reason": "no validation target improved",
+ "parameters": [
+  {
+   "name": "learning_rate",
+   "path": "optimization.learning_rate",
+   "prior": {
+    "low": 1e-05,
+    "hard": [
+     1e-06,
+     1.0
+    ],
+    "high": 0.1,
+    "kind": "log_uniform",
+    "name": "learning_rate",
+    "categories": []
+   },
+   "default": 0.001
+  }
+ ],
+ "skipped": {},
+ "roles": {
+  "86e4cbb9-8e75-4c35-bda3-066ba533566e": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "a2799a81-b2cc-40c4-9d54-f4ad312e3b5d": {
+   "role": "validation",
+   "reason": "a ordering is held out to validate"
+  },
+  "c5382077-5ad5-4871-b3fc-574e629dc3a1": {
+   "role": "validation",
+   "reason": "a scalar is held out to validate"
+  },
+  "c77f4d14-7013-4f70-9116-248c46ebc739": {
+   "role": "validation",
+   "reason": "a held-out (test) curve validates"
+  },
+  "e07a2a48-4e0d-40bf-a294-25dbcebf63ac": {
+   "role": "calibration",
+   "reason": "a training curve calibrates"
+  }
+ },
+ "k": 1,
+ "m": 2,
+ "n_sims": 470,
+ "screen": {
+  "kept": [
+   "optimization.learning_rate"
+  ],
+  "notes": [],
+  "points": 32,
+  "indices": {
+   "optimization.learning_rate": 0.9298773367499933
+  },
+  "channels": [
+   {
+    "label": "32 hidden units",
+    "metric": [
+     "loss",
+     "train"
+    ],
+    "target_id": "e07a2a48-4e0d-40bf-a294-25dbcebf63ac",
+    "transform": "log",
+    "experiment": "mlp_h32"
+   },
+   {
+    "label": "64 hidden units",
+    "metric": [
+     "loss",
+     "train"
+    ],
+    "target_id": "e07a2a48-4e0d-40bf-a294-25dbcebf63ac",
+    "transform": "log",
+    "experiment": "mlp_h64"
+   }
+  ],
+  "threshold": 0.05,
+  "seconds_per_simulation": 4.129
+ },
+ "posterior": {
+  "leakage": 0.0,
+  "n_train": 350,
+  "parameters": {
+   "optimization.learning_rate": {
+    "q05": 0.00018007625714401711,
+    "q25": 0.0002620167332258975,
+    "q75": 0.0002821248524228842,
+    "q95": 0.0003076897150493822,
+    "median": 0.0002719141296519701,
+    "contraction": 0.9933585899948935,
+    "identifiability": "identified"
+   }
+  }
+ },
+ "diagnostics": {
+  "sbc": {
+   "n": 100,
+   "passed": true,
+   "samples": 100,
+   "unsampled": 0,
+   "parameters": [
+    {
+     "ks_p": 0.6210035564743723,
+     "name": "optimization.learning_rate",
+     "passed": true,
+     "coverage50": 0.48,
+     "coverage90": 0.87,
+     "rank_histogram": [
+      11,
+      12,
+      10,
+      12,
+      9,
+      11,
+      4,
+      13,
+      8,
+      10
+     ]
+    }
+   ],
+   "thresholds": {
+    "ks_p_min": 0.01,
+    "coverage90": [
+     0.8,
+     0.97
+    ]
+   }
+  },
+  "round0": {
+   "n_train": 200,
+   "proposal": [
+    [
+     -8.912838299110017
+    ],
+    [
+     -8.382766465849079
+    ],
+    [
+     -5.198611001328309
+    ],
+    [
+     -8.964771262999356
+    ],
+    [
+     -5.504189290443349
+    ],
+    [
+     -7.027536647103791
+    ],
+    [
+     -9.53900463033921
+    ],
+    [
+     -6.9710833377535835
+    ],
+    [
+     -7.2950808048134475
+    ],
+    [
+     -9.98841876199297
+    ],
+    [
+     -8.962513813428394
+    ],
+    [
+     -7.009300172486331
+    ],
+    [
+     -8.224456845068264
+    ],
+    [
+     -5.581839442391412
+    ],
+    [
+     -9.174394519284816
+    ],
+    [
+     -6.961335153066227
+    ],
+    [
+     -7.824135652876429
+    ],
+    [
+     -9.747416625790702
+    ],
+    [
+     -7.780894810638314
+    ],
+    [
+     -9.732359654450017
+    ],
+    [
+     -5.812491266019557
+    ],
+    [
+     -10.666181989226407
+    ],
+    [
+     -9.450338490486294
+    ],
+    [
+     -5.41225438364346
+    ],
+    [
+     -10.326465700458348
+    ],
+    [
+     -7.730737948128343
+    ],
+    [
+     -6.419891533643804
+    ],
+    [
+     -6.354073289292755
+    ],
+    [
+     -10.042865725575659
+    ],
+    [
+     -5.9866174000734835
+    ],
+    [
+     -7.758324819457828
+    ],
+    [
+     -5.535768080044933
+    ],
+    [
+     -9.79385995866673
+    ],
+    [
+     -8.648848409487586
+    ],
+    [
+     -10.699432332424546
+    ],
+    [
+     -10.190686315319525
+    ],
+    [
+     -10.654222901135201
+    ],
+    [
+     -9.9891246238811
+    ],
+    [
+     -9.206867273447356
+    ],
+    [
+     -10.707047789069657
+    ],
+    [
+     -6.420887371030363
+    ],
+    [
+     -9.789245340535958
+    ],
+    [
+     -9.613160719618227
+    ],
+    [
+     -9.328092121308183
+    ],
+    [
+     -7.090713623267948
+    ],
+    [
+     -5.591303025562913
+    ],
+    [
+     -9.307901640253855
+    ],
+    [
+     -5.784841484592427
+    ],
+    [
+     -11.012442869347064
+    ],
+    [
+     -10.2244859674781
+    ],
+    [
+     -10.522270966456022
+    ],
+    [
+     -6.839760511222448
+    ],
+    [
+     -5.867966873992108
+    ],
+    [
+     -6.376357038682225
+    ],
+    [
+     -9.890957001700725
+    ],
+    [
+     -5.423668996909585
+    ],
+    [
+     -7.81485440255484
+    ],
+    [
+     -5.021174643729442
+    ],
+    [
+     -6.095402225545499
+    ],
+    [
+     -8.622452068424069
+    ],
+    [
+     -8.32150204078847
+    ],
+    [
+     -10.95304579241965
+    ],
+    [
+     -7.841041520462429
+    ],
+    [
+     -8.894984028572749
+    ],
+    [
+     -5.46777929640376
+    ],
+    [
+     -8.400692691984027
+    ],
+    [
+     -6.8362270076718925
+    ],
+    [
+     -5.157487758768865
+    ],
+    [
+     -10.015199797699365
+    ],
+    [
+     -10.01060540199332
+    ],
+    [
+     -5.036884573598105
+    ],
+    [
+     -6.9200525360163905
+    ],
+    [
+     -6.736190101356878
+    ],
+    [
+     -7.325474913529524
+    ],
+    [
+     -7.683380816022519
+    ],
+    [
+     -6.603815044885896
+    ],
+    [
+     -6.112775901200356
+    ],
+    [
+     -9.179737137347974
+    ],
+    [
+     -8.167272575588191
+    ],
+    [
+     -9.502470468117812
+    ],
+    [
+     -5.707459081934473
+    ],
+    [
+     -9.257927256800627
+    ],
+    [
+     -8.27731784707954
+    ],
+    [
+     -7.226342211797367
+    ],
+    [
+     -5.83271732308774
+    ],
+    [
+     -8.214365065659518
+    ],
+    [
+     -5.581485661661301
+    ],
+    [
+     -10.613702154192802
+    ],
+    [
+     -6.847147530477544
+    ],
+    [
+     -8.424485733713574
+    ],
+    [
+     -9.195259239861407
+    ],
+    [
+     -7.754025491217825
+    ],
+    [
+     -8.429940999290277
+    ],
+    [
+     -6.936402071538546
+    ],
+    [
+     -10.320633101012586
+    ],
+    [
+     -10.223769914553234
+    ],
+    [
+     -5.046382264951835
+    ],
+    [
+     -10.781042107562216
+    ],
+    [
+     -6.65892287943717
+    ],
+    [
+     -5.343204883019716
+    ],
+    [
+     -5.456179833881161
+    ],
+    [
+     -10.813660024794634
+    ],
+    [
+     -6.7439947863188685
+    ],
+    [
+     -8.432758364862917
+    ],
+    [
+     -6.276395486213949
+    ],
+    [
+     -9.442910685540236
+    ],
+    [
+     -6.991469031500929
+    ],
+    [
+     -10.105861297948712
+    ],
+    [
+     -9.231155755132615
+    ],
+    [
+     -6.063861519660766
+    ],
+    [
+     -10.590717599022867
+    ],
+    [
+     -9.151457565606309
+    ],
+    [
+     -9.517427439547648
+    ],
+    [
+     -6.503427314879099
+    ],
+    [
+     -8.413991657559642
+    ],
+    [
+     -7.166359821100726
+    ],
+    [
+     -6.965387705774722
+    ],
+    [
+     -6.805227364688993
+    ],
+    [
+     -6.209085029270928
+    ],
+    [
+     -8.95953218834868
+    ],
+    [
+     -8.804075696778392
+    ],
+    [
+     -7.038458400902441
+    ],
+    [
+     -4.986500422054806
+    ],
+    [
+     -6.64502840690781
+    ],
+    [
+     -9.96554803271172
+    ],
+    [
+     -7.646727231144529
+    ],
+    [
+     -8.54316614727901
+    ],
+    [
+     -7.634215312516525
+    ],
+    [
+     -8.033570324163623
+    ],
+    [
+     -9.681442449957665
+    ],
+    [
+     -5.0125563551666215
+    ],
+    [
+     -6.2345382419618804
+    ],
+    [
+     -5.760068826627736
+    ],
+    [
+     -9.756293509519963
+    ],
+    [
+     -9.730010569824788
+    ],
+    [
+     -8.551146980113746
+    ],
+    [
+     -5.149119423873933
+    ],
+    [
+     -8.981595375527844
+    ],
+    [
+     -5.132783703605577
+    ],
+    [
+     -7.490430899304326
+    ],
+    [
+     -6.778992855154896
+    ],
+    [
+     -5.008964472787978
+    ],
+    [
+     -8.361511752260926
+    ],
+    [
+     -9.559033481125153
+    ],
+    [
+     -7.314026642645782
+    ],
+    [
+     -9.157399837122469
+    ],
+    [
+     -5.620633114250262
+    ],
+    [
+     -8.821032311206128
+    ],
+    [
+     -5.291094544312894
+    ],
+    [
+     -5.979573359650584
+    ],
+    [
+     -8.894228578714364
+    ],
+    [
+     -9.822639079777232
+    ],
+    [
+     -7.00792048392279
+    ],
+    [
+     -8.149194190917466
+    ],
+    [
+     -5.450152246183587
+    ],
+    [
+     -9.779640842436446
+    ],
+    [
+     -9.446328872080661
+    ],
+    [
+     -8.500336986759969
+    ],
+    [
+     -8.910219471638166
+    ],
+    [
+     -8.75698926298751
+    ],
+    [
+     -8.80224415477829
+    ],
+    [
+     -5.981527775398372
+    ],
+    [
+     -6.796324823530593
+    ],
+    [
+     -8.294763318426302
+    ],
+    [
+     -7.987184396815795
+    ],
+    [
+     -9.706893312671323
+    ],
+    [
+     -9.839051610305505
+    ],
+    [
+     -10.465144034297364
+    ],
+    [
+     -9.454815475282023
+    ],
+    [
+     -10.623581221781109
+    ],
+    [
+     -8.424641872279755
+    ],
+    [
+     -9.713914521959147
+    ],
+    [
+     -10.482823794846265
+    ],
+    [
+     -8.720594615746721
+    ],
+    [
+     -7.4204478178364885
+    ],
+    [
+     -5.994385553643893
+    ],
+    [
+     -6.297914233889134
+    ],
+    [
+     -6.8743304788220465
+    ],
+    [
+     -8.43281774721229
+    ],
+    [
+     -9.053174023078881
+    ],
+    [
+     -5.909806782628102
+    ],
+    [
+     -10.708109051490482
+    ],
+    [
+     -7.982374853504664
+    ],
+    [
+     -5.06731350172512
+    ],
+    [
+     -7.418471275840378
+    ],
+    [
+     -8.90270663683846
+    ],
+    [
+     -9.089617305159825
+    ],
+    [
+     -9.457515033499655
+    ],
+    [
+     -6.541250582345414
+    ],
+    [
+     -5.434790427357587
+    ],
+    [
+     -7.0223408962301
+    ],
+    [
+     -10.602023563232459
+    ],
+    [
+     -9.420840829766146
+    ],
+    [
+     -7.707529821377861
+    ],
+    [
+     -5.623938706967457
+    ],
+    [
+     -8.034823543770564
+    ],
+    [
+     -6.61438168336201
+    ],
+    [
+     -6.02796398347262
+    ],
+    [
+     -10.31215567486812
+    ],
+    [
+     -7.178939958358875
+    ],
+    [
+     -7.8989139337587
+    ],
+    [
+     -10.559111829010034
+    ],
+    [
+     -5.051084106877365
+    ],
+    [
+     -5.639764856508069
+    ],
+    [
+     -10.107035040921014
+    ],
+    [
+     -8.25245803005487
+    ],
+    [
+     -6.747079693744687
+    ],
+    [
+     -10.869553110903423
+    ],
+    [
+     -9.902028572175631
+    ],
+    [
+     -7.582336619352963
+    ],
+    [
+     -10.087030941060464
+    ],
+    [
+     -9.932389218686193
+    ],
+    [
+     -5.2411246013345725
+    ],
+    [
+     -6.025150329367473
+    ],
+    [
+     -10.911463354037654
+    ],
+    [
+     -9.827510427062975
+    ],
+    [
+     -6.937253228749555
+    ],
+    [
+     -7.016904794840425
+    ],
+    [
+     -8.639494039452046
+    ],
+    [
+     -7.055343965700902
+    ],
+    [
+     -7.8278973143474015
+    ],
+    [
+     -5.795779533549391
+    ],
+    [
+     -10.57169766016555
+    ],
+    [
+     -6.100638377473042
+    ],
+    [
+     -5.7906514695818165
+    ],
+    [
+     -7.308804967304441
+    ],
+    [
+     -7.856479991770574
+    ],
+    [
+     -5.941272195549925
+    ],
+    [
+     -7.039507615342772
+    ],
+    [
+     -9.065184023043283
+    ],
+    [
+     -8.522750274080131
+    ],
+    [
+     -8.74690058545321
+    ],
+    [
+     -6.867095131372151
+    ],
+    [
+     -6.742173606697422
+    ],
+    [
+     -5.992488332314238
+    ],
+    [
+     -4.991184955074051
+    ],
+    [
+     -5.399020082860693
+    ],
+    [
+     -5.001388603891687
+    ],
+    [
+     -6.942582650563146
+    ],
+    [
+     -9.375626777990362
+    ],
+    [
+     -9.913399321315802
+    ],
+    [
+     -10.875017058824865
+    ],
+    [
+     -8.78952338714872
+    ],
+    [
+     -6.751897347724354
+    ],
+    [
+     -5.281955940291146
+    ],
+    [
+     -7.040380473248142
+    ],
+    [
+     -8.821247456535023
+    ],
+    [
+     -9.802632865168121
+    ],
+    [
+     -10.342117717982882
+    ],
+    [
+     -8.021545249212455
+    ]
+   ],
+   "training": {
+    "epochs": 206,
+    "n_train": 180,
+    "val_loss": -1.8798612356185913
+   },
+   "acceptance": 0.6613
+  },
+  "training": {
+   "epochs": 452,
+   "n_train": 315,
+   "val_loss": -2.4984562397003174
+  },
+  "return_to": "CLASSIFIED",
+  "predictive": {
+   "draws": 20,
+   "coverage": 0.953125,
+   "threshold": 0.8,
+   "misspecified": false
+  },
+  "predictive_draws": [
+   [
+    -8.267838213091395
+   ],
+   [
+    -8.15831789209059
+   ],
+   [
+    -8.170279347470933
+   ],
+   [
+    -8.226119650496718
+   ],
+   [
+    -8.25794189811222
+   ],
+   [
+    -8.233544959331143
+   ],
+   [
+    -9.119508838936111
+   ],
+   [
+    -7.771257802825373
+   ],
+   [
+    -8.244460953717617
+   ],
+   [
+    -8.440942142398214
+   ],
+   [
+    -8.178075134172584
+   ],
+   [
+    -7.784821424883195
+   ],
+   [
+    -7.570822142572473
+   ],
+   [
+    -8.227456196198087
+   ],
+   [
+    -8.19875846497092
+   ],
+   [
+    -8.21805114405334
+   ],
+   [
+    -8.202505906871373
+   ],
+   [
+    -8.181966105344003
+   ],
+   [
+    -8.237610468311887
+   ],
+   [
+    -8.191791503301499
+   ]
+  ],
+  "validation_policy_version": "1.3"
+ },
+ "validation": {
+  "q05": [
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": -0.3829626274108904,
+    "before_d": 0.9503694343566877,
+    "target_id": "c5382077-5ad5-4871-b3fc-574e629dc3a1",
+    "description": "Final test accuracy of 64-unit network",
+    "after_ci_width": 3.8270858687773295
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": -0.25,
+    "before_d": 1.8611106872558594,
+    "target_id": "86e4cbb9-8e75-4c35-bda3-066ba533566e",
+    "description": "Final test accuracy of 32-unit network",
+    "after_ci_width": 4.794061346476581
+   },
+   {
+    "after": "confirmed",
+    "before": "undetermined",
+    "change": "improved",
+    "reason": "undetermined -> confirmed",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "a2799a81-b2cc-40c4-9d54-f4ad312e3b5d",
+    "description": "64 hidden units is more accurate than 32 hidden units",
+    "after_ci_width": null
+   },
+   {
+    "after": "partial",
+    "before": "partial",
+    "change": "unchanged",
+    "reason": "partial -> partial",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "c77f4d14-7013-4f70-9116-248c46ebc739",
+    "description": "Test accuracy per epoch rising and saturating near 0.95-0.96",
+    "after_ci_width": null
+   }
+  ],
+  "q95": [
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": 0.35777767181396314,
+    "before_d": 0.9503694343566877,
+    "target_id": "c5382077-5ad5-4871-b3fc-574e629dc3a1",
+    "description": "Final test accuracy of 64-unit network",
+    "after_ci_width": 3.98575531824126
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": 1.0833332538604736,
+    "before_d": 1.8611106872558594,
+    "target_id": "86e4cbb9-8e75-4c35-bda3-066ba533566e",
+    "description": "Final test accuracy of 32-unit network",
+    "after_ci_width": 5.0406411469605255
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "a2799a81-b2cc-40c4-9d54-f4ad312e3b5d",
+    "description": "64 hidden units is more accurate than 32 hidden units",
+    "after_ci_width": null
+   },
+   {
+    "after": "partial",
+    "before": "partial",
+    "change": "unchanged",
+    "reason": "partial -> partial",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "c77f4d14-7013-4f70-9116-248c46ebc739",
+    "description": "Test accuracy per epoch rising and saturating near 0.95-0.96",
+    "after_ci_width": null
+   }
+  ],
+  "median": [
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": 0.172592000961302,
+    "before_d": 0.9503694343566877,
+    "target_id": "c5382077-5ad5-4871-b3fc-574e629dc3a1",
+    "description": "Final test accuracy of 64-unit network",
+    "after_ci_width": 3.96630922253538
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": 0.9722230434417725,
+    "before_d": 1.8611106872558594,
+    "target_id": "86e4cbb9-8e75-4c35-bda3-066ba533566e",
+    "description": "Final test accuracy of 32-unit network",
+    "after_ci_width": 5.0991233430747345
+   },
+   {
+    "after": "undetermined",
+    "before": "undetermined",
+    "change": "unchanged",
+    "reason": "undetermined -> undetermined",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "a2799a81-b2cc-40c4-9d54-f4ad312e3b5d",
+    "description": "64 hidden units is more accurate than 32 hidden units",
+    "after_ci_width": null
+   },
+   {
+    "after": "partial",
+    "before": "partial",
+    "change": "unchanged",
+    "reason": "partial -> partial",
+    "after_d": null,
+    "before_d": null,
+    "target_id": "c77f4d14-7013-4f70-9116-248c46ebc739",
+    "description": "Test accuracy per epoch rising and saturating near 0.95-0.96",
+    "after_ci_width": null
+   }
+  ]
+ },
+ "cost_usd": "0.000000",
+ "runs": {
+  "total": 72,
+  "done": 72,
+  "usd": "0"
+ },
+ "revisions": [
+  {
+   "number": 1,
+   "reason": "initial",
+   "classification": "INCONCLUSIVE",
+   "reasons": [
+    "INCONCLUSIVE because no primary target fails but some are undetermined or not run",
+    "[undetermined] Final test accuracy of 64-unit network: d = 0.9504, 90% CI [-0.9997, 2.9] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]",
+    "[undetermined] Final test accuracy of 32-unit network: d = 1.861, 90% CI [-0.6638, 4.386] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]",
+    "[undetermined] 64 hidden units is more accurate than 32 hidden units: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.789 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+   ],
+   "verdicts": [
+    {
+     "target_id": "c5382077-5ad5-4871-b3fc-574e629dc3a1",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Final test accuracy of 64-unit network: d = 0.9504, 90% CI [-0.9997, 2.9] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "86e4cbb9-8e75-4c35-bda3-066ba533566e",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "Final test accuracy of 32-unit network: d = 1.861, 90% CI [-0.6638, 4.386] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]"
+    },
+    {
+     "target_id": "a2799a81-b2cc-40c4-9d54-f4ad312e3b5d",
+     "outcome": "undetermined",
+     "fitted": false,
+     "reason": "64 hidden units is more accurate than 32 hidden units: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.789 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+    },
+    {
+     "target_id": "e07a2a48-4e0d-40bf-a294-25dbcebf63ac",
+     "outcome": "not_equivalent",
+     "fitted": false,
+     "reason": "Training loss per epoch decreasing, with 64 units lower than 32 units: mlp_h32: not_equivalent (final not_equivalent, 0% of 25 points); mlp_h64: not_equivalent (final not_equivalent, 0% of 25 points) [evidence: p. 1, Figure 1]"
+    },
+    {
+     "target_id": "c77f4d14-7013-4f70-9116-248c46ebc739",
+     "outcome": "partial",
+     "fitted": false,
+     "reason": "Test accuracy per epoch rising and saturating near 0.95-0.96: mlp_h32: undetermined (final undetermined, 0% of 25 points); mlp_h64: partial (final equivalent_approximate, 8% of 25 points) [evidence: p. 2, Figure 2]"
+    }
+   ]
+  }
+ ]
+}

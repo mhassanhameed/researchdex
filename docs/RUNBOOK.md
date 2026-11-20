@@ -1,0 +1,246 @@
+# Production runbook
+
+How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/0015`.
+
+## One-time VM setup (Hassan, ~30 minutes)
+
+1. Create the VM (stage-7-plan.md, "What you must do yourself"): Ubuntu 24.04, B2as_v2,
+   64 GB Standard SSD, static IP, DNS label, NSG 22 (your IP only), 80 and 443.
+2. On the VM:
+   ```bash
+   # Docker from Docker's own apt repository (docker-ce + the compose plugin), not Ubuntu's docker.io:
+   sudo apt-get update && sudo apt-get install -y ca-certificates curl
+   sudo install -m 0755 -d /etc/apt/keyrings
+   sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
+     https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" |
+     sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+   sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io \
+     docker-buildx-plugin docker-compose-plugin
+   sudo usermod -aG docker "$USER"         # log out and back in
+   sudo mkdir -p /opt/researchdex /var/backups/researchdex
+   sudo chown "$USER" /opt/researchdex /var/backups/researchdex
+   ```
+3. Create `/opt/researchdex/.env` **yourself** (mode 600). Start from `.env.production.example`
+   in the repo; every secret is yours to type, never mine:
+   ```bash
+   cp .env.production.example /opt/researchdex/.env   # copy the file over first
+   chmod 600 /opt/researchdex/.env
+   openssl rand -hex 32                               # once each for POSTGRES_PASSWORD and S3_SECRET_KEY
+   ```
+4. If the GHCR packages are private: `docker login ghcr.io` with a read-only token.
+   Set `RDX_ACME_EMAIL` to your Let's Encrypt e-mail (Caddy receives it as `tls <e-mail>`;
+   `RDX_TLS`, if set, overrides it). Hex secrets (`openssl rand -hex 32`) are safe everywhere,
+   including inside `DATABASE_URL`.
+5. Nightly backups, in your crontab on the VM (`crontab -e`). **The VM clock is UTC** and the VM
+   auto-shuts down at 03:00 PKT (22:00 UTC), so the backup runs at 02:30 PKT:
+   ```cron
+   30 21 * * * /opt/researchdex/backup.sh >> /var/backups/researchdex/backup.log 2>&1
+   ```
+   `backup.sh` arrives with the first `make deploy` (below), so the first night's backup needs a
+   deploy before it.
+
+## Deploy
+
+1. Push to `main`, or build any commit by pushing a tag to it:
+   `git tag images-<short sha> <sha> && git push origin images-<short sha>`. ("Run workflow" in
+   GitHub Actions appears only once `images.yml` is on the default branch.) Wait for "Release
+   images" to go green; its summary shows the image tag (the full commit sha).
+2. From your machine: `make deploy tag=<sha> DEPLOY_HOST=<vm> DEPLOY_USER=<user>`.
+   - It first fetches, with `gh`, the image digests that the green "Release images" run recorded
+     for that commit (artifact `image-digests`), and the VM refuses any other image
+     (`DEPLOY FAILED at: verify`; security audit L5).
+   - A tag built before the digests were recorded (19 Nov, e.g. `157a9e2`) has none: add
+     `unverified=1` to deploy it anyway; the output then says the digests were NOT checked.
+3. The deploy stops at the first failed step. The last line of a failed deploy is always
+   `DEPLOY FAILED at: <step>` (`checks`, `pull`, `verify`, `migrate`, `up` or `smoke`); "deployed"
+   is printed only after every smoke check passed.
+   - The smoke step waits up to 2 minutes for HTTPS. On the very first deploy Caddy has no
+     certificate until Let's Encrypt issues one, so a few `waiting for https://…` lines with a TLS
+     error are normal; after 2 minutes it fails and names the Caddy log command.
+
+**Once (you): make `images-*` tags immutable** (security audit L5). The repository is private,
+so tag rulesets need GitHub Pro (included in the Student Pack). From your machine:
+
+```bash
+gh api -X POST repos/mhassanhameed/researchdex/rulesets --input - <<'JSON'
+{"name": "images tags are immutable", "target": "tag", "enforcement": "active",
+ "conditions": {"ref_name": {"include": ["refs/tags/images-*"], "exclude": []}},
+ "rules": [{"type": "update"}, {"type": "deletion"}, {"type": "non_fast_forward"}]}
+JSON
+```
+
+A 403 that mentions upgrading means the plan does not allow it; the digest check still holds.
+
+## After the first deploy
+
+Run these **on the VM**, in order, after `make deploy` has started the containers and
+`https://<RDX_HOST>/` opens with a valid certificate. They work with the scripts that the deploy
+of `157a9e2` copied to `/opt/researchdex` (and with later ones).
+
+**0. Every new shell first (copy as one block).** `compose.prod.yml` refuses to load without
+`RDX_TAG`, and only `deploy.sh` sets it; these lines take it from the running API container, so
+they always match what is deployed:
+
+```bash
+cd /opt/researchdex
+export RDX_TAG=$(docker inspect --format '{{.Config.Image}}' researchdex-api-1 | sed 's/.*://')
+echo "deployed tag: $RDX_TAG"        # must print the 40-character sha, not an empty line
+dc() { docker compose -f /opt/researchdex/compose.prod.yml --env-file /opt/researchdex/.env "$@"; }
+```
+
+**1. Create an invite code** (single use, valid 7 days; prints only the code):
+
+```bash
+dc exec -T api python -m scripts.invite --days 7
+```
+
+Open `https://<RDX_HOST>/`, choose **Register**, paste the code and create your account.
+
+**2. Make your account admin** (Ops page, kill switch, no daily quotas). The account must exist
+first (step 1). Use the e-mail you registered with:
+
+```bash
+dc exec -T api python -m scripts.make_admin you@example.org
+# prints: you@example.org: role is now admin       ("no account with that email" → register first)
+```
+
+Log out and in again, then check that **Ops** appears in the menu. To undo:
+`dc exec -T api python -m scripts.make_admin you@example.org --revoke`.
+
+**3. Put the offsite SAS URL in the host-only file** (needs a tag built on 19 Nov or later; the
+scripts of `157a9e2` cannot read it). No container sees this file; `backup.sh` reads it:
+
+```bash
+install -m 600 /dev/null /opt/researchdex/backup.env
+nano /opt/researchdex/backup.env
+# one line, no quotes needed:
+# BACKUP_AZURE_SAS_URL=https://<account>.blob.core.windows.net/<container>?<sas token>
+grep -n BACKUP_AZURE_SAS_URL /opt/researchdex/.env   # if this prints a line, delete that line from .env
+stat -c %a /opt/researchdex/backup.env                # must print 600
+```
+
+**4. Run a backup now:**
+
+```bash
+/opt/researchdex/backup.sh
+# lines: == postgres, == objects, == worker-state, == offsite (Azure Blob),
+#        == offsite: 6 files copied, == backup 2026…T…Z done: <size>
+ls -l /var/backups/researchdex/
+```
+
+No "== offsite" lines means `backup.env` is missing or empty (the backup is then local only).
+The crontab line in "One-time VM setup" works as written from this tag on (the scripts find
+`RDX_TAG` and `backup.env` themselves). Still on `157a9e2`? Then use this line instead, and the
+backup stays local:
+
+```cron
+30 21 * * * cd /opt/researchdex && RDX_TAG=$(docker inspect --format '{{.Config.Image}}' researchdex-api-1 | sed 's/.*://') /opt/researchdex/backup.sh >> /var/backups/researchdex/backup.log 2>&1
+```
+
+**5. Run the restore drill on the newest backup** (reads the live data only; restores into a
+temporary database and object store, then removes them):
+
+```bash
+/opt/researchdex/restore_drill.sh "$(ls -d /var/backups/researchdex/2*/ | sort | tail -1)"
+# lines: checksums PASS / postgres PASS / objects PASS / worker-state PASS, then: == restore drill: PASS
+cat "$(ls -d /var/backups/researchdex/2*/ | sort | tail -1)/drill.json"
+```
+
+Send me the drill's output (the PASS/FAIL lines and `drill.json`; neither contains a secret) and
+I record it as the DoD evidence. A FAIL prints the differing tables or objects; send those too.
+
+## Roll back
+
+- Find the previous tag: `ssh <vm> tail /opt/researchdex/deployed_tags`.
+- `make deploy tag=<previous sha>`.
+- **If the bad release ran a migration**, the old code may not run on the new schema.
+  1. Pause compute (Ops page).
+  2. Restore the backup taken before the deploy (below).
+  3. Deploy the previous tag.
+
+## Stop spending now
+
+1. **Ops page → Pause compute** (with a reason). No new run is submitted; runs already in flight
+   finish.
+2. Model calls: set `LLM_MODE=replay` in `/opt/researchdex/.env`, then
+   `docker compose -f /opt/researchdex/compose.prod.yml --env-file /opt/researchdex/.env up -d worker`.
+3. The last line is outside our code: the Anthropic workspace limit and the Modal spending limit.
+
+## Backups
+
+- `backup.sh` writes `/var/backups/researchdex/<stamp>/`:
+  - `postgres.dump`;
+  - `tables.tsv`;
+  - `objects.tgz`;
+  - `objects.tsv`;
+  - `SHA256SUMS`.
+  - `worker-state.tgz` (the spend logs; production only);
+- It keeps 7 days, and copies each backup to Azure Blob when `BACKUP_AZURE_SAS_URL` is set in
+  `/opt/researchdex/backup.env` (mode 600, read by the host script only; the URL goes to curl on
+  stdin, never on a command line).
+- The object store is paused for the copy (seconds). Reads and writes wait, then continue.
+
+## Restore drill (DoD)
+
+On the VM (it has no repository and no Makefile; `make deploy` copied the scripts to
+`/opt/researchdex`):
+
+```bash
+ls /var/backups/researchdex/                                  # stamps look like 20261118T213000Z
+/opt/researchdex/restore_drill.sh /var/backups/researchdex/<stamp>
+```
+
+To take a backup first and drill that one:
+
+```bash
+/opt/researchdex/backup.sh && \
+  /opt/researchdex/restore_drill.sh "$(ls -d /var/backups/researchdex/2*/ | sort | tail -1)"
+```
+
+Locally (your machine, in the repository):
+
+```bash
+make restore-drill                                            # backs up the dev stack, then drills it
+```
+
+It restores into a new database and a temporary object store, then compares every table (row
+count and content hash) and every object (key, size, ETag). It prints PASS or FAIL per check,
+writes `drill.json` next to the backup, and removes what it created. The live data is only read.
+
+## Real restore (after a loss)
+
+1. Pause compute.
+2. Stop the API and worker:
+   `docker compose -f /opt/researchdex/compose.prod.yml --env-file /opt/researchdex/.env stop api worker`.
+3. Postgres: `pg_restore --clean --if-exists -U researchdex -d researchdex < postgres.dump`,
+   via `docker compose exec -T postgres`.
+4. Objects: stop seaweedfs, then untar `objects.tgz` into its volume. Start it again.
+5. Start the API and worker. Check the Ops page and one Study's report.
+
+## Offline demo (no VM, no network)
+
+The fallback for the demo (blueprint §23, Stage 7 Slice 4).
+
+1. `make demo-export` writes the default Studies (CC1, CC3, CC5-structural, CC7) to
+   `frontend/public/demo/` from the local database. The bundle is not committed: it holds
+   real papers.
+   - Use `nopdf=1` for a copy hosted in public.
+   - The export refuses to write anything if a file holds a session token, an S3 credential,
+     a presigned URL, a provider key or an owner's e-mail address.
+2. `make demo-preview` builds and serves it on port 4173.
+   - Phones on the same Wi-Fi open `http://<laptop IP>:4173`.
+   - Add `?speed=` to a Study's URL to change the replay speed. The default replays CC1's
+     27 minutes in about 54 s.
+3. A fixed banner says "Offline demo: recorded on <date>, <hardware>; nothing runs live".
+   Every write is refused, with that reason.
+4. `make e2e-demo` runs the journey: Chromium and WebKit at phone size, no API calls.
+
+**No-spend mode on a live deployment:** set `DEMO_MODE=true` in the env file and restart the
+api and worker.
+- The API refuses every write except log in and log out (HTTP 503 `demo_mode`).
+- The gateway never builds a provider client.
+- No run is submitted.
+
+CC4 is left out of the default bundle. Its stored report predates the Slice 0 relabel and says
+"added by the owner". The clean CC4 re-run replaces it.

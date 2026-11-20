@@ -84,6 +84,29 @@ class RevisionSummary(Contract):
     status: str
     classification: StudyClassName | None
     created_at: datetime
+    scoped_classification: StudyClassName | None = Field(
+        default=None, description="Verdict policy 1.3: the class within the approved scope."
+    )
+
+
+class ExcludedTargetOut(Contract):
+    target_id: UUID
+    target: str
+    primary: bool
+    outcome: VerdictOutcome
+
+
+class ScopedClassOut(Contract):
+    """Verdict policy 1.3 (decided after Stage 6's CC4 result, disclosed): the class over the
+    targets confirmed into a scope approved before any run, shown next to the whole-paper class,
+    never instead of it."""
+
+    classification: StudyClassName | None = Field(
+        description="Null when the Study has a scope but no scoped class (reasons say why)."
+    )
+    label: str | None = Field(description='"<class> within approved scope", or null.')
+    reasons: list[str]
+    excluded: list[ExcludedTargetOut]
 
 
 class ComparisonOut(Contract):
@@ -103,6 +126,7 @@ class ComparisonOut(Contract):
         description="Counts of each provenance label among the parameters the runs used."
     )
     generated_at: datetime
+    scoped: ScopedClassOut | None = None
 
 
 class ReportOut(Contract):

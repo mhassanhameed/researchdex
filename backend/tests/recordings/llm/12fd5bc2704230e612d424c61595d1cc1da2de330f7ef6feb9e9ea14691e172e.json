@@ -1,0 +1,273 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [],
+      "environment": {
+        "evidence": [],
+        "text": ""
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "The outbreak peaks on day 30 with 257.5 people infected."
+          }
+        ],
+        "text": "Peak infected, day of peak and attack rate from the simulated trajectory."
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 1,
+              "quote": "we integrate for 120 days"
+            }
+          ],
+          "text": "Single SIR simulation integrated for 120 days, with trajectories in Figures 1 and 2 and summary in Table 1."
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "The population\nhas 1000 individuals, of whom 1 are infected on day 0"
+          }
+        ],
+        "text": "1 infected individual on day 0, the remaining 999 susceptible."
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We use the standard susceptible, infected, removed (SIR) ordinary differential equations."
+          }
+        ],
+        "text": "Standard SIR ordinary differential equations with a population of 1000 individuals."
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "We describe the course of an outbreak in a closed population with a compartmental model."
+          }
+        ],
+        "text": "Describe the course of an outbreak in a closed population with an SIR compartmental model."
+      },
+      "objective_fn": {
+        "evidence": [],
+        "text": ""
+      },
+      "optimization": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "The transmission and recovery rates were calibrated to surveillance data that is not reproduced here."
+          }
+        ],
+        "text": "Transmission and recovery rates were calibrated to surveillance data that is not reproduced; values not given."
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "The population\nhas 1000 individuals"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.population",
+        "rationale": "Stated in the Method section.",
+        "value": "1000"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "of whom 1 are infected on day 0"
+          }
+        ],
+        "impact": "high",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.initial_infected",
+        "rationale": "Stated in the Method section.",
+        "value": "1"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.95,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "we integrate for 120 days"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.duration_days",
+        "rationale": "Stated in the Method section.",
+        "value": "120"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "high",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "simulation.transmission_rate",
+        "rationale": "Calibrated to unpublished data and no value given. It can be constrained by fitting to the peak of 257.5 at day 30 and the 91.2 percent attack rate.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "high",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "simulation.recovery_rate",
+        "rationale": "Calibrated to unpublished data and no value given. It can be constrained by fitting to the reported peak and attack rate.",
+        "value": ""
+      },
+      {
+        "alternatives": [
+          "scipy solve_ivp RK45",
+          "odeint"
+        ],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "low",
+        "inferable": false,
+        "label": "ASSUMED",
+        "path": "simulation.ode_solver",
+        "rationale": "The solver is not stated.",
+        "value": ""
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C0",
+      "data_availability": "none_needed",
+      "evidence": [
+        {
+          "page": 1,
+          "quote": "We use the standard susceptible, infected, removed (SIR) ordinary differential equations."
+        }
+      ],
+      "framework": "numpy_scipy",
+      "paper_class": "scientific_simulation"
+    },
+    "targets": [
+      {
+        "description": "Peak number of infected individuals",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "The outbreak peaks on day 30 with 257.5 people infected."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "peak infected",
+        "primary": true,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "257.5"
+      },
+      {
+        "description": "Day of the infection peak",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "The outbreak peaks on day 30 with 257.5 people infected."
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "day of peak",
+        "primary": true,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "30"
+      },
+      {
+        "description": "Final attack rate in percent",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Attack rate (percent)\nValue\nPeak infected"
+          }
+        ],
+        "figure_ref": "",
+        "kind": "scalar",
+        "metric": "attack rate (percent)",
+        "primary": true,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "91.2"
+      },
+      {
+        "description": "Susceptible, infected and removed individuals over 120 days",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Figure 1: Susceptible, infected and removed individuals over time."
+          }
+        ],
+        "figure_ref": "Figure 1",
+        "kind": "curve",
+        "metric": "individuals per compartment",
+        "primary": false,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Infected individuals over time on a log scale",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Figure 2: Infected individuals over time (log scale)."
+          }
+        ],
+        "figure_ref": "Figure 2",
+        "kind": "curve",
+        "metric": "infected count",
+        "primary": false,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-16T22:12:13.362949+00:00",
+  "request_hash": "12fd5bc2704230e612d424c61595d1cc1da2de330f7ef6feb9e9ea14691e172e",
+  "usage": {
+    "cache_creation_input_tokens": 7850,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 1914
+  }
+}

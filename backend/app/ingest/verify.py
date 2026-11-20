@@ -30,8 +30,11 @@ _NEGATING_PREFIXES: Final = ("non-", "non", "un", "in", "ir", "il", "im", "dis")
 # One number: optional sign, digits with thousands commas or a decimal point, then an optional
 # power written as e-3, ^-3 (a raised exponent, see _joiner) or x 10^-3. The sign counts only
 # when nothing alphanumeric touches it, so "5-10" is two numbers and "-0.5" is negative.
+# EVALUATION_PLAN v1.14 F3: a leading-dot decimal (".55") is a number when no word, digit or dot
+# touches it, so "3.5" and "1.2.3" are unchanged.
 _NUMBER: Final = re.compile(
-    r"(?<![\w.^])(?P<sign>-(?=\d))?(?P<digits>\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)?)"
+    r"(?<![\w.^])(?P<sign>-(?=[\d.]))?"
+    r"(?P<digits>\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)?|\.\d+(?![.\d]))"
     r"(?:e(?P<e>[-+]?\d+)|\^(?P<caret>[-+]?\d+)|\s*[x\u00d7]\s*10\^(?P<times>[-+]?\d+))?"
     r"(?![\w^])"
 )
@@ -163,6 +166,10 @@ def _numbers(text: str) -> list[str]:
 
 def _widen(text: str, start: int, end: int) -> tuple[int, int]:
     """Grow a match to whole tokens, so a cut-off number cannot look like a shorter one."""
+    # Stage 7: a fuzzy match may begin on the space before the quote; growing from there
+    # swallowed the previous word ("no dropout. These models ..." read as negated).
+    while start < end and text[start].isspace():
+        start += 1
     while start > 0 and not text[start - 1].isspace():
         start -= 1
     while end < len(text) and not text[end].isspace():
@@ -353,6 +360,16 @@ def number_is_about(
             term_index + 1 < len(raw) and raw[term_index + 1] in _BINDERS
         )
         candidates = [pair for pair in numbers if not after_only or pair[0] > term_index]
+        if after_only and not any(pair[0] - term_index <= window for pair in candidates):
+            # v1.14 A': "10 different realizations of the networks": nothing follows the binder
+            # within the window, so the number just before the name may be its value: at most
+            # two words before it, in the same clause (review S4: "3 models, batch size of").
+            candidates = [
+                pair
+                for pair in numbers
+                if 0 < term_index - pair[0] <= 2
+                and not any(w.endswith((",", ";", ":", ".")) for w in raw[pair[0] : term_index])
+            ]
         nearest = min(candidates, key=lambda pair: abs(pair[0] - term_index), default=None)
         if nearest is None or nearest[0] not in hits:
             continue
@@ -363,6 +380,45 @@ def number_is_about(
 
 def name_terms(path: str) -> list[str]:
     return [part for part in path.rsplit(".", 1)[-1].lower().split("_") if len(part) > 1]
+
+
+# EVALUATION_PLAN v1.14 F1: physics and statistics papers name parameters by symbol ("m0 = m = 5",
+# "r = 1", "δ = 1"). A path part of one or two characters, or a Greek letter's name, is a symbol.
+_GREEK: Final = {
+    "alpha": "\u03b1", "beta": "\u03b2", "gamma": "\u03b3", "delta": "\u03b4",
+    "epsilon": "\u03b5", "zeta": "\u03b6", "eta": "\u03b7", "theta": "\u03b8",
+    "kappa": "\u03ba", "lambda": "\u03bb", "mu": "\u03bc", "nu": "\u03bd", "xi": "\u03be",
+    "pi": "\u03c0", "rho": "\u03c1", "sigma": "\u03c3", "tau": "\u03c4", "phi": "\u03c6",
+    "chi": "\u03c7", "psi": "\u03c8", "omega": "\u03c9",
+}  # fmt: skip
+_SYMBOL_CHAIN: Final = r"(?:\s*=\s*[a-z\u03b1-\u03c9][a-z0-9]?)*\s*=\s*"
+
+
+def symbol_terms(path: str) -> list[str]:
+    """The symbols a parameter's path names: short parts (v, r, m0) and Greek letter names."""
+    found = []
+    for part in path.rsplit(".", 1)[-1].lower().split("_"):
+        symbol = _GREEK.get(part) or (part if len(part) <= 2 and part[:1].isalpha() else None)
+        if symbol and symbol not in found:
+            found.append(symbol)
+    return found
+
+
+def symbol_binds(value: float, text: str, symbols: Iterable[str]) -> bool:
+    """A symbol is bound to this value by "=" (a chain like "m0 = m = 5" counts), and to no other
+    value anywhere in the text. Order, window and wording play no part. The text is compared in
+    lower case, so "N = 1000" binds a path part "n"; a symbol only named in prose never binds."""
+    cleaned = normalise(text)
+    for symbol in symbols:
+        pattern = re.compile(rf"(?<![\w.]){re.escape(symbol)}{_SYMBOL_CHAIN}")
+        bound = []
+        for match in pattern.finditer(cleaned):
+            following = numbers_in(cleaned[match.end() :])
+            if following and following[0].start == 0:
+                bound.append(following[0].value)
+        if bound and all(math.isclose(v, value, rel_tol=1e-9, abs_tol=1e-15) for v in bound):
+            return True
+    return False
 
 
 _UNCERTAINTY_MARK: Final = re.compile(

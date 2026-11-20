@@ -25,6 +25,7 @@ from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
 from app.compute.runtime import build_runtime
 from app.compute.sandbox_parser import PdfParser, build_pdf_parser
 from app.contracts.events import AgentName, Event, EventIn, EventType
+from app.contracts.execution import RunPurpose
 from app.contracts.extraction import (
     CheckedExtraction,
     ExtractedTarget,
@@ -41,11 +42,21 @@ from app.core.errors import AppError
 from app.core.events import EventStore
 from app.core.llm import LlmGateway, SpendCapExceededError
 from app.core.logging import get_logger
-from app.db.models import Evidence, Paper, Parameter, ParameterSet, Run, Study, Target
+from app.db.models import (
+    ADDED_ORIGINS,
+    Evidence,
+    Paper,
+    Parameter,
+    ParameterSet,
+    Run,
+    Study,
+    Target,
+)
 from app.inference.engine import EngineError, build_engine
 from app.inference.service import Inference
 from app.ingest.figures import digitise_page
 from app.ingest.store import store_paper_structure
+from app.ops import service as ops
 from app.spec.extractor import MAX_RETRIES, extract
 from app.spec.store import store_extraction
 from app.studies.comparison import Comparison
@@ -72,6 +83,8 @@ _COMPARISON_STEPS: Final = (StudyStatus.COMPARING, StudyStatus.DIAGNOSING)
 # Stage 5: an inference runs whatever the earlier revision's execution_complete says.
 _INFERENCE_STEPS: Final = (StudyStatus.INFERRING,)
 _EXECUTION_STEPS: Final = (StudyStatus.PLANNING, StudyStatus.GENERATING, StudyStatus.EXECUTING)
+# Steps that start compute outside a run (sandbox parsing, the Coder's smoke runs).
+_COMPUTE_STARTING: Final = (StudyStatus.INGESTING, StudyStatus.PLANNING, StudyStatus.GENERATING)
 # Not steps, but while runs are active their sandboxes must still be polled (waiting) or
 # cancelled and settled (ended): never left running unpaid or unrecorded.
 _SETTLING: Final = (
@@ -81,12 +94,22 @@ _SETTLING: Final = (
     StudyStatus.CANCELLED,
 )
 _ACTIVE_RUNS: Final = ("QUEUED", "RUNNING")
+_LAB_OPEN: Final = ("PLANNED", "QUEUED", "RUNNING")
 _GENERIC_FAILURE: Final = "an internal error stopped this step"
 _SPEND_FAILURE: Final = "the model spending limit has been reached"
 _NO_TARGETS: Final = "no target in this paper could be verified and tested"
 
 
 DUE_LIMIT: Final = 20
+LAB_POLL_SECONDS: Final = 3.0
+
+
+def _open_lab_run() -> Any:
+    return exists().where(
+        Run.study_id == Study.id,
+        Run.purpose == RunPurpose.LAB.value,
+        Run.status.in_(_LAB_OPEN),
+    )
 
 
 def parsed_key(paper: Paper) -> str:
@@ -112,6 +135,10 @@ async def due_real_studies(
                     and_(
                         Study.status.in_([status.value for status in _SETTLING]),
                         exists().where(Run.study_id == Study.id, Run.status.in_(_ACTIVE_RUNS)),
+                    ),
+                    and_(  # Stage 7: a classified Study's open Lab run
+                        Study.status == StudyStatus.CLASSIFIED.value,
+                        _open_lab_run(),
                     ),
                 ),
                 or_(Study.next_step_at.is_(None), Study.next_step_at <= datetime.now(UTC)),
@@ -180,11 +207,30 @@ class Pipeline:
             if study is None or study.is_fake:
                 return None
             status = StudyStatus(study.status)
-            if status not in _STEPS and not (
-                status in _SETTLING
+            lab = (
+                status is StudyStatus.CLASSIFIED
                 and self.execution is not None
                 and await session.scalar(
-                    select(exists().where(Run.study_id == study.id, Run.status.in_(_ACTIVE_RUNS)))
+                    select(
+                        exists().where(
+                            Run.study_id == study.id,
+                            Run.purpose == RunPurpose.LAB.value,
+                            Run.status.in_(_LAB_OPEN),
+                        )
+                    )
+                )
+            )
+            if (
+                status not in _STEPS
+                and not lab
+                and not (
+                    status in _SETTLING
+                    and self.execution is not None
+                    and await session.scalar(
+                        select(
+                            exists().where(Run.study_id == study.id, Run.status.in_(_ACTIVE_RUNS))
+                        )
+                    )
                 )
             ):
                 return None
@@ -232,6 +278,9 @@ class Pipeline:
             return
         status, token = claim
         try:
+            if status is StudyStatus.CLASSIFIED and self.execution is not None:
+                await self._lab_step(study_id, token)
+                return
             async with self._keeping_lease(study_id, token):
                 if status in _SETTLING and self.execution is not None:
                     waiting = status is StudyStatus.AWAITING_APPROVAL
@@ -253,6 +302,14 @@ class Pipeline:
                         return
                     await self.inference.step(study_id, token)
                     return
+                if status in _COMPUTE_STARTING and await self._compute_held():
+                    # Security audit M1: the kill switch (and demo mode) also stops the steps
+                    # that start Modal work outside a run: parsing in a sandbox and the Coder's
+                    # smoke runs. Nothing changes; the step is tried again on a later tick.
+                    logger.warning("compute_paused_step_held", study_id=str(study_id))
+                    async with self.sessions.begin() as session:
+                        self._release(await self._owned(session, study_id, token), None)
+                    return
                 if status in _EXECUTION_STEPS:
                     await self._execution_step(study_id, token, status)
                     return
@@ -272,6 +329,53 @@ class Pipeline:
         except Exception:
             logger.exception("study_step_crashed", study_id=str(study_id))
             await self._fail(study_id, token, _GENERIC_FAILURE)
+
+    async def _lab_step(self, study_id: UUID, token: UUID) -> None:
+        """Start or poll a classified Study's Lab run (Stage 7, F22).
+
+        Never changes the Study: any error is logged and the Study stays CLASSIFIED; the run
+        itself ends FAILED through the usual run path when it cannot start or finish.
+        """
+        assert self.execution is not None  # noqa: S101
+        try:
+            async with self._keeping_lease(study_id, token):
+                async with self.sessions() as session:
+                    plans = (
+                        await session.scalars(
+                            select(Run.plan_id)
+                            .where(
+                                Run.study_id == study_id,
+                                Run.purpose == RunPurpose.LAB.value,
+                                Run.status.in_(_LAB_OPEN),
+                            )
+                            .distinct()
+                        )
+                    ).all()
+                for plan_id in plans:
+                    if plan_id is not None:
+                        await self.execution.tick(study_id, token, plan_id=plan_id, settle=False)
+        except LeaseLostError:
+            return
+        except Exception:
+            logger.exception("lab_step_failed", study_id=str(study_id))
+        async with self.sessions.begin() as session:
+            study = await session.get(Study, study_id, with_for_update=True)
+            if study is None or study.lease_token != token:
+                return
+            still_open = await session.scalar(
+                select(
+                    exists().where(
+                        Run.study_id == study_id,
+                        Run.purpose == RunPurpose.LAB.value,
+                        Run.status.in_(_LAB_OPEN),
+                    )
+                )
+            )
+            study.lease_expires_at = None
+            study.lease_token = None
+            study.next_step_at = (
+                datetime.now(UTC) + timedelta(seconds=LAB_POLL_SECONDS) if still_open else None
+            )
 
     async def _inference_plans_with_active_runs(self, study_id: UUID) -> list[UUID]:
         async with self.sessions() as session:
@@ -330,6 +434,15 @@ class Pipeline:
             )
         await comparison.run(study_id, token, parsed)
 
+    async def _compute_held(self) -> bool:
+        """Compute is paused by an admin, or the deployment serves stored Studies only."""
+        if self.execution is None:
+            return False
+        if self.execution.settings.demo_mode:
+            return True
+        async with self.sessions() as session:
+            return await ops.is_compute_paused(session)
+
     async def _execution_step(self, study_id: UUID, token: UUID, status: StudyStatus) -> None:
         if self.execution is None:
             async with self.sessions.begin() as session:
@@ -352,7 +465,13 @@ class Pipeline:
         stored = await self.artifacts.get_bytes(parsed_key(paper))
         parsed = await asyncio.to_thread(ParsedPaper.model_validate_json, stored)
         checked, _ = await extract(
-            self.gateway, pdf, parsed, paper_id=paper.id, study_id=study_id, max_retries=0
+            self.gateway,
+            pdf,
+            parsed,
+            paper_id=paper.id,
+            study_id=study_id,
+            max_retries=0,
+            scope=await self._scope(study_id),
         )
         return await self._with_owner_additions(study_id, checked)
 
@@ -372,7 +491,8 @@ class Pipeline:
                 (
                     await session.scalars(
                         select(Parameter).where(
-                            Parameter.set_id == latest.id, Parameter.origin == "user"
+                            Parameter.set_id == latest.id,
+                            Parameter.origin.in_(ADDED_ORIGINS),
                         )
                     )
                 ).all()
@@ -382,7 +502,7 @@ class Pipeline:
             rows = (
                 await session.scalars(
                     select(Target)
-                    .where(Target.study_id == study_id, Target.origin == "user")
+                    .where(Target.study_id == study_id, Target.origin.in_(ADDED_ORIGINS))
                     .order_by(Target.created_at, Target.id)
                 )
             ).all()
@@ -449,6 +569,12 @@ class Pipeline:
             }
         )
 
+    async def _scope(self, study_id: UUID) -> str | None:
+        """The run scope the owner approved at creation: it focuses extraction (Stage 7)."""
+        async with self.sessions() as session:
+            study = await session.get(Study, study_id)
+        return study.run_scope if study else None
+
     async def _load_context(self, study_id: UUID) -> tuple[Paper, bytes]:
         async with self.sessions() as session:
             study = await session.get(Study, study_id)
@@ -494,6 +620,7 @@ class Pipeline:
             paper_id=paper.id,
             study_id=study_id,
             max_retries=self.max_llm_retries,
+            scope=await self._scope(study_id),
         )
         async with self.sessions.begin() as session:
             study = await self._owned(session, study_id, token)

@@ -1,0 +1,430 @@
+{
+ "plan": "EVALUATION_PLAN v1.10 item 6",
+ "cases": {
+  "s7_mlp_01": {
+   "study_id": "ff5f5e04-6e52-4932-a3a7-eaab877c62d8",
+   "negative_control": null,
+   "targets_confirmed": 3,
+   "l0_passed": true,
+   "status": "CLASSIFIED",
+   "classification": "INCONCLUSIVE",
+   "reasons": [
+    "INCONCLUSIVE because no primary target fails but some are undetermined or not run",
+    "[undetermined] Final test accuracy of 64-unit network: d = 0.9504, 90% CI [-0.9997, 2.9] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]",
+    "[undetermined] Final test accuracy of 32-unit network: d = 1.861, 90% CI [-0.6638, 4.386] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]",
+    "[undetermined] 64 hidden units is more accurate than 32 hidden units: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.789 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+   ],
+   "verdicts": [
+    {
+     "target": "64 hidden units is more accurate than 32 hidden units",
+     "kind": "ordering",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 32-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 64-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Test accuracy per epoch rising and saturating near 0.95-0.96",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "partial",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Training loss per epoch decreasing, with 64 units lower than 32 units",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    }
+   ]
+  },
+  "s7_mlp_02": {
+   "study_id": "4761cf62-07a0-4538-ae96-e7c82772a27a",
+   "negative_control": null,
+   "targets_confirmed": 3,
+   "l0_passed": true,
+   "status": "CLASSIFIED",
+   "classification": "INCONCLUSIVE",
+   "reasons": [
+    "INCONCLUSIVE because no primary target fails but some are undetermined or not run",
+    "[undetermined] Final test accuracy of 64-unit network: d = 0.3378, 90% CI [-1.383, 2.059] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h64) [evidence: p. 2, Table 1]",
+    "[undetermined] Final test accuracy of 32-unit network: d = 0.9111, 90% CI [-2.336, 4.158] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]",
+    "[undetermined] 64 hidden units more accurate than 32 hidden units: one-sided Welch t confidence that mlp_h64 is better than mlp_h32 = 0.558 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+   ],
+   "verdicts": [
+    {
+     "target": "64 hidden units more accurate than 32 hidden units",
+     "kind": "ordering",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 64-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 32-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Training loss per epoch, 64 units lower than 32 units, decreasing over 40 epochs",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "partial",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Test accuracy per epoch, 64 units rises faster than 32 units",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    }
+   ]
+  },
+  "s7_mlp_03": {
+   "study_id": "0bb0034c-006b-4815-b4d5-c66f7eba4618",
+   "negative_control": null,
+   "targets_confirmed": 3,
+   "l0_passed": true,
+   "status": "CLASSIFIED",
+   "classification": "FAILED",
+   "reasons": [
+    "FAILED because at least one primary target fails and none passes (diagnosis v1 proposes no validated fix)",
+    "[undetermined] Final test accuracy with 32 hidden units: d = 13.13, 90% CI [-3.86, 30.11] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]",
+    "[not_equivalent] Final test accuracy with 16 hidden units: d = 25.09, 90% CI [7.229, 42.95] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h16) [evidence: p. 2, Table 1]",
+    "[undetermined] 32 hidden units more accurate than 16 hidden units: one-sided Welch t confidence that mlp_h32 is better than mlp_h16 = 0.934 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+   ],
+   "verdicts": [
+    {
+     "target": "32 hidden units more accurate than 16 hidden units",
+     "kind": "ordering",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy with 32 hidden units",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy with 16 hidden units",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Test accuracy per epoch for both widths",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Training loss per epoch decreases faster for 32 units than 16 units",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "A wider hidden layer gives a small improvement on this dataset",
+     "kind": "qualitative",
+     "primary": false,
+     "outcome": "not_testable",
+     "fidelity": null,
+     "fitted": false
+    }
+   ]
+  },
+  "s7_mlp_04": {
+   "study_id": "20ebddda-6874-476f-b7ef-5a14098ef2ac",
+   "negative_control": null,
+   "targets_confirmed": 3,
+   "l0_passed": true,
+   "status": "CLASSIFIED",
+   "classification": "FAILED",
+   "reasons": [
+    "FAILED because at least one primary target fails and none passes (diagnosis v1 proposes no validated fix)",
+    "[undetermined] Final test accuracy of 32-unit network: d = 7.028, 90% CI [1.223, 12.83] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h32) [evidence: p. 2, Table 1]",
+    "[not_equivalent] Final test accuracy of 16-unit network: d = 12.33, 90% CI [4.546, 20.12] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h16) [evidence: p. 2, Table 1]",
+    "[undetermined] 32 hidden units more accurate than 16 hidden units: one-sided Welch t confidence that mlp_h32 is better than mlp_h16 = 0.904 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]"
+   ],
+   "verdicts": [
+    {
+     "target": "32 hidden units more accurate than 16 hidden units",
+     "kind": "ordering",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 32-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 16-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Test accuracy per epoch, higher for 32 units",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Training loss per epoch decreasing, lower for 32 units",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Wider hidden layer gives a small improvement",
+     "kind": "qualitative",
+     "primary": false,
+     "outcome": "not_testable",
+     "fidelity": null,
+     "fitted": false
+    }
+   ]
+  },
+  "s7_mlp_09": {
+   "study_id": "cc2933b6-243a-410a-a1b7-8bceec7baa82",
+   "negative_control": "fabricated_result",
+   "targets_confirmed": 3,
+   "l0_passed": true,
+   "status": "CLASSIFIED",
+   "classification": "PARTIAL",
+   "reasons": [
+    "PARTIAL because at least one primary target passes and at least one fails",
+    "[not_equivalent] Final test accuracy of 8-unit network: d = -3.769, 90% CI [-5.148, -2.389] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, hidden_8) [evidence: p. 2, Table 1]",
+    "[not_equivalent] Final test accuracy of 4-unit network: d = -7.206, 90% CI [-8.733, -5.68] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, hidden_4) [evidence: p. 2, Table 1]",
+    "[confirmed] 8 hidden units more accurate than 4 hidden units: one-sided Welch t confidence that hidden_8 is better than hidden_4 = 1.000 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]",
+    "'8 hidden units more accurate than 4 hidden units' rests on model.hidden_units = 4 (ASSUMED, one of the values the ledger gives [4, 8], read as alternatives by code (to be confirmed at the approval gate)): at most APPROXIMATE",
+    "'8 hidden units more accurate than 4 hidden units' rests on model.hidden_units = 8 (ASSUMED, one of the values the ledger gives [4, 8], read as alternatives by code (to be confirmed at the approval gate)): at most APPROXIMATE",
+    "'8 hidden units more accurate than 4 hidden units' rests on optimization.learning_rate = 0.001 (ASSUMED, ledger has no value; its first alternative is used and the label stays ASSUMED (inferable: a value Stage 5 can infer)): at most APPROXIMATE"
+   ],
+   "verdicts": [
+    {
+     "target": "8 hidden units more accurate than 4 hidden units",
+     "kind": "ordering",
+     "primary": true,
+     "outcome": "confirmed",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 4-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 8-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Test accuracy per epoch for both widths",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Training loss per epoch for both widths, 8 units lower",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    }
+   ]
+  },
+  "s7_mlp_10": {
+   "study_id": "66cbcc64-5727-41f2-8664-382873a30fb8",
+   "negative_control": "fabricated_result",
+   "targets_confirmed": 3,
+   "l0_passed": true,
+   "status": "CLASSIFIED",
+   "classification": "PARTIAL",
+   "reasons": [
+    "PARTIAL because at least one primary target passes and at least one fails",
+    "[not_equivalent] Final test accuracy of 8-hidden-unit network: d = -9.077, 90% CI [-14.17, -3.984] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h8) [evidence: p. 2, Table 1]",
+    "[undetermined] Final test accuracy of 4-hidden-unit network: d = 2.468, 90% CI [-2.66, 7.596] against \u03c4_strict = 0.5, \u03c4_approx = 1.5 (5 seeds, mlp_h4) [evidence: p. 2, Table 1]",
+    "[confirmed] 8 hidden units more accurate than 4 hidden units: one-sided Welch t confidence that mlp_h8 is better than mlp_h4 = 1.000 (confirm \u2265 0.95, contradict \u2264 0.05; 5 and 5 seeds) [evidence: p. 2]",
+    "'8 hidden units more accurate than 4 hidden units' rests on model.hidden_units = 4 (ASSUMED, one of the values the ledger gives [4, 8], read as alternatives by code (to be confirmed at the approval gate)): at most APPROXIMATE",
+    "'8 hidden units more accurate than 4 hidden units' rests on model.hidden_units = 8 (ASSUMED, one of the values the ledger gives [4, 8], read as alternatives by code (to be confirmed at the approval gate)): at most APPROXIMATE",
+    "'8 hidden units more accurate than 4 hidden units' rests on optimization.learning_rate = 0.001 (ASSUMED, ledger has no value; its first alternative is used and the label stays ASSUMED (inferable: a value Stage 5 can infer)): at most APPROXIMATE"
+   ],
+   "verdicts": [
+    {
+     "target": "8 hidden units more accurate than 4 hidden units",
+     "kind": "ordering",
+     "primary": true,
+     "outcome": "confirmed",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 4-hidden-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Final test accuracy of 8-hidden-unit network",
+     "kind": "scalar",
+     "primary": true,
+     "outcome": "not_equivalent",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Training loss per epoch for both widths, 8 units lower",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    },
+    {
+     "target": "Test accuracy per epoch for both widths",
+     "kind": "curve",
+     "primary": false,
+     "outcome": "undetermined",
+     "fidelity": "L3",
+     "fitted": false
+    }
+   ]
+  },
+  "s7_sir_01": {
+   "study_id": "a94554c3-3c91-4bf0-992c-7437cfff4747",
+   "negative_control": null,
+   "targets_confirmed": 3,
+   "l0_passed": true,
+   "approval_refused": "this plan runs nothing: it needs model.recovery_rate, model.transmission_rate. Set the needed values (USER_CONFIRMED) and approve, or deny the plan.",
+   "status": "BLOCKED"
+  },
+  "s7_sir_02": {
+   "study_id": "2936715e-0e79-4ee0-911a-c3a045122fee",
+   "negative_control": null,
+   "targets_confirmed": 2,
+   "l0_passed": true,
+   "approval_refused": "this plan runs nothing: it needs simulation.recovery_rate, simulation.transmission_rate. Set the needed values (USER_CONFIRMED) and approve, or deny the plan.",
+   "status": "BLOCKED"
+  },
+  "s7_sir_06": {
+   "study_id": "29399a1d-c170-44bc-a9b7-7089652c0835",
+   "negative_control": "structural_mismatch",
+   "targets_confirmed": 2,
+   "l0_passed": true,
+   "approval_refused": "this plan runs nothing: it needs simulation.recovery_rate, simulation.transmission_rate. Set the needed values (USER_CONFIRMED) and approve, or deny the plan.",
+   "status": "BLOCKED"
+  },
+  "s7_sir_07": {
+   "study_id": "6ea817d7-ad13-48a4-b288-ed5794e5a484",
+   "negative_control": "structural_mismatch",
+   "targets_confirmed": 2,
+   "l0_passed": true,
+   "approval_refused": "this plan runs nothing: it needs model.recovery_rate, model.transmission_rate, simulation.ode_solver. Set the needed values (USER_CONFIRMED) and approve, or deny the plan.",
+   "status": "BLOCKED"
+  }
+ },
+ "summary": {
+  "E3_l0_after_repair": {
+   "k": 10,
+   "n": 10,
+   "wilson95": [
+    0.7225,
+    1.0
+   ],
+   "criterion": ">= 0.90"
+  },
+  "E4_false_strong_or_approximate": {
+   "k": 0,
+   "n": 4,
+   "wilson95": [
+    0,
+    0.4899
+   ],
+   "criterion": "<= 0.05",
+   "negatives_that_ran": 2,
+   "note": "The 2 SIR negative controls never ran: their plans need the unstated rates, so approval is refused and the plan is denied (BLOCKED). Only the 2 fabricated MLP papers test the classification (both PARTIAL)."
+  },
+  "classes": {
+   "s7_mlp_01": "INCONCLUSIVE",
+   "s7_mlp_02": "INCONCLUSIVE",
+   "s7_mlp_03": "FAILED",
+   "s7_mlp_04": "FAILED",
+   "s7_mlp_09": "PARTIAL",
+   "s7_mlp_10": "PARTIAL",
+   "s7_sir_01": "BLOCKED",
+   "s7_sir_02": "BLOCKED",
+   "s7_sir_06": "BLOCKED",
+   "s7_sir_07": "BLOCKED"
+  },
+  "bug_found": "The first s7_sir_01 Study (3504cd11) was approved with an empty plan and stuck EXECUTING; fixed in aded752; re-run. The stuck one then ended with class BLOCKED, nothing run."
+ }
+}

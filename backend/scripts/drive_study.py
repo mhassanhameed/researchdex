@@ -41,6 +41,8 @@ async def main() -> None:
     parser.add_argument("--max-approvals", type=int, default=1)
     parser.add_argument("--yes-spend", action="store_true", help="a person's consent to spend")
     args = parser.parse_args()
+    if not (args.max_budget_usd.is_finite() and args.max_budget_usd >= 0):  # re-audit N-3
+        raise SystemExit("--max-budget-usd must be a finite amount of at least 0")
     settings = get_settings()
     engine, redis = create_engine(settings), create_redis(settings)
     sessions = create_session_factory(engine)

@@ -1,0 +1,5 @@
+# Local prod-like run only (make prodlike-up). Throwaway values; no real secret belongs here.
+RDX_HOST=localhost
+RDX_TLS=internal
+LLM_MODE=replay
+DEMO_MODE=false

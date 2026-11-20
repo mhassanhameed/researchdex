@@ -1,0 +1,808 @@
+{
+  "summary": {
+    "plan": "EVALUATION_PLAN v1.13",
+    "status": "numeric rows only; recall and false-STATED wait for the confirmed proposals",
+    "numeric_stated_rows_matched_as_stated": [
+      1,
+      27
+    ],
+    "e2_numeric_targets_exact": [
+      3,
+      7
+    ]
+  },
+  "papers": {
+    "ba1999": {
+      "scored": true,
+      "labels": {
+        "ASSUMED": 7
+      },
+      "auto_numeric_rows": {
+        "model.initial_vertices": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "an entry fits this and another row"
+        },
+        "model.edges_per_new_vertex": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "an entry fits this and another row"
+        },
+        "run.timesteps": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        },
+        "model_a.m0_and_m": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        },
+        "fig2c.vertex_birth_times": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        }
+      },
+      "e2_numeric_targets": [
+        {
+          "target": "gamma_model",
+          "value": 2.9,
+          "pm": 0.1,
+          "found": {
+            "description": "Model degree distribution exponent",
+            "value": 2.9,
+            "sigma": {
+              "kind": "reported",
+              "value": 0.1
+            },
+            "exact": true
+          }
+        },
+        {
+          "target": "gamma_analytic",
+          "value": 3,
+          "pm": null,
+          "found": {
+            "description": "Analytical stationary exponent, P(k)=2m^2/k^3",
+            "value": 3.0,
+            "sigma": {
+              "kind": "rounding",
+              "value": 0.5
+            },
+            "exact": false
+          }
+        },
+        {
+          "target": "ki_slope",
+          "value": 0.5,
+          "pm": null,
+          "found": null
+        }
+      ],
+      "candidates_for_proposals": [
+        {
+          "path": "model.m0",
+          "label": "ASSUMED",
+          "value": 5.0,
+          "fits_numeric_rows": [
+            "model.initial_vertices",
+            "model.edges_per_new_vertex"
+          ],
+          "quotes": [
+            {
+              "page": 11,
+              "quote": "using m0 = m = 5. the slope of the dashed line is \u03b3 = 2.9."
+            }
+          ]
+        },
+        {
+          "path": "model.m",
+          "label": "ASSUMED",
+          "value": 5.0,
+          "fits_numeric_rows": [
+            "model.initial_vertices",
+            "model.edges_per_new_vertex"
+          ],
+          "quotes": [
+            {
+              "page": 11,
+              "quote": "using m0 = m = 5. the slope of the dashed line is \u03b3 = 2.9."
+            }
+          ]
+        },
+        {
+          "path": "simulation.timesteps",
+          "label": "ASSUMED",
+          "value": 200000.0,
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 11,
+              "quote": "the power-law connectivity distribution at t = 150, 000 (o) and t = 200, 000"
+            }
+          ]
+        },
+        {
+          "path": "model.preferential_attachment_exponent_alpha",
+          "label": "ASSUMED",
+          "value": 1.0,
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 7,
+              "quote": "in the model we assumed linear preferential attachment, that is \u03c0(k) \u223c k."
+            }
+          ]
+        },
+        {
+          "path": "model.initial_graph_edges",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        },
+        {
+          "path": "evaluation.seeds",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        },
+        {
+          "path": "evaluation.fit_method",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        }
+      ],
+      "all_targets": [
+        {
+          "description": "Model degree distribution exponent",
+          "observed": {
+            "value": 2.9
+          },
+          "sigma": {
+            "kind": "reported",
+            "value": 0.1
+          },
+          "page": 5
+        },
+        {
+          "description": "Analytical stationary exponent, P(k)=2m^2/k^3",
+          "observed": {
+            "value": 3.0
+          },
+          "sigma": {
+            "kind": "rounding",
+            "value": 0.5
+          },
+          "page": 7
+        },
+        {
+          "description": "P(k) is independent of time (stationary) in the full model",
+          "observed": {},
+          "sigma": null,
+          "page": 5
+        },
+        {
+          "description": "Model A (no preferential attachment) gives exponential P(k)",
+          "observed": {},
+          "sigma": null,
+          "page": 6
+        },
+        {
+          "description": "Actor network exponent",
+          "observed": {
+            "value": 2.3
+          },
+          "sigma": {
+            "kind": "reported",
+            "value": 0.1
+          },
+          "page": 3
+        },
+        {
+          "description": "WWW exponent",
+          "observed": {
+            "value": 2.1
+          },
+          "sigma": {
+            "kind": "reported",
+            "value": 0.1
+          },
+          "page": 3
+        }
+      ],
+      "dropped_targets": [
+        "Vertex connectivity grows as k_i(t)=m(t/t_i)^0.5: no quote could be verified"
+      ],
+      "rejected_quotes": 2,
+      "warnings": [
+        "Analytical stationary exponent, P(k)=2m^2/k^3: nothing in the quote ties 3 to this result",
+        "Actor network exponent: the model doubted this target is testable",
+        "Actor network exponent: nothing in the quote ties 2.3 to this result",
+        "WWW exponent: the model doubted this target is testable",
+        "WWW exponent: nothing in the quote ties 2.1 to this result"
+      ]
+    },
+    "vicsek1995": {
+      "scored": true,
+      "labels": {
+        "ASSUMED": 10,
+        "STATED": 1
+      },
+      "auto_numeric_rows": {
+        "model.interaction_radius": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "an entry fits this and another row"
+        },
+        "model.time_step": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "an entry fits this and another row"
+        },
+        "model.speed": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "model.speed_v"
+          ]
+        },
+        "fig2b.cell_size": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        },
+        "fig3a.density": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "simulation.density_rho"
+          ]
+        },
+        "analysis.runs_near_transition": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "evaluation.num_runs_near_transition"
+          ]
+        }
+      },
+      "e2_numeric_targets": [
+        {
+          "target": "beta",
+          "value": 0.45,
+          "pm": 0.07,
+          "found": {
+            "description": "Critical exponent beta for va ~ (eta_c - eta)^beta",
+            "value": 0.45,
+            "sigma": {
+              "kind": "reported",
+              "value": 0.07
+            },
+            "exact": true
+          }
+        },
+        {
+          "target": "delta",
+          "value": 0.35,
+          "pm": 0.06,
+          "found": {
+            "description": "Critical exponent delta for va ~ (rho - rho_c)^delta",
+            "value": 0.35,
+            "sigma": {
+              "kind": "reported",
+              "value": 0.06
+            },
+            "exact": true
+          }
+        },
+        {
+          "target": "eta_c_inf",
+          "value": 2.9,
+          "pm": 0.05,
+          "found": null
+        }
+      ],
+      "candidates_for_proposals": [
+        {
+          "path": "model.interaction_radius_r",
+          "label": "ASSUMED",
+          "value": 1.0,
+          "fits_numeric_rows": [
+            "model.interaction_radius",
+            "model.time_step"
+          ],
+          "quotes": [
+            {
+              "page": 3,
+              "quote": "measure distances (r = 1) while the time unit, \u2206t = 1 was the time interval between"
+            }
+          ]
+        },
+        {
+          "path": "model.time_step",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 3,
+              "quote": "measure distances (r = 1) while the time unit, \u2206t = 1 was the time interval between"
+            }
+          ]
+        },
+        {
+          "path": "model.noise_distribution",
+          "label": "ASSUMED",
+          "value": "uniform on [-eta/2, eta/2]",
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 4,
+              "quote": "random number chosen with a unifom probability from the interval [-\u03b7/2, \u03b7/2]."
+            }
+          ]
+        },
+        {
+          "path": "simulation.boundary_conditions",
+          "label": "STATED",
+          "value": "periodic",
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 3,
+              "quote": "with periodic boundary conditions."
+            }
+          ]
+        },
+        {
+          "path": "simulation.num_timesteps",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        },
+        {
+          "path": "evaluation.averaging_window",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        },
+        {
+          "path": "evaluation.eta_c_L_values",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        },
+        {
+          "path": "simulation.random_seed",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        }
+      ],
+      "all_targets": [
+        {
+          "description": "Critical exponent beta for va ~ (eta_c - eta)^beta",
+          "observed": {
+            "value": 0.45
+          },
+          "sigma": {
+            "kind": "reported",
+            "value": 0.07
+          },
+          "page": 7
+        },
+        {
+          "description": "Critical exponent delta for va ~ (rho - rho_c)^delta",
+          "observed": {
+            "value": 0.35
+          },
+          "sigma": {
+            "kind": "reported",
+            "value": 0.06
+          },
+          "page": 7
+        },
+        {
+          "description": "va decreases from ~1 at eta=0 toward 0 as eta increases, with sharper transition for larger N",
+          "observed": {
+            "figure_ref": "Figure 2a"
+          },
+          "sigma": null,
+          "page": 6
+        },
+        {
+          "description": "va increases with density at fixed noise, vanishing near a critical density",
+          "observed": {},
+          "sigma": null,
+          "page": 6
+        }
+      ],
+      "dropped_targets": [
+        "Critical noise in the infinite-size limit: no quote could be verified"
+      ],
+      "rejected_quotes": 2,
+      "warnings": [
+        "Critical exponent beta for va ~ (eta_c - eta)^beta: nothing in the quote ties 0.45 to this result",
+        "Critical exponent delta for va ~ (rho - rho_c)^delta: nothing in the quote ties 0.35 to this result"
+      ]
+    },
+    "ps2001": {
+      "scored": true,
+      "labels": {
+        "ASSUMED": 8,
+        "STATED": 2
+      },
+      "auto_numeric_rows": {
+        "network.edges_per_new_node": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "model.m"
+          ]
+        },
+        "epidemic.recovery_rate": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "model.recovery_rate_delta"
+          ]
+        },
+        "epidemic.initial_infected_fraction": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "simulation.initial_infected_fraction"
+          ]
+        },
+        "analysis.starting_configurations": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "STATED",
+          "entries": [
+            "evaluation.initial_configurations"
+          ]
+        },
+        "analysis.network_realisations": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "evaluation.network_realizations"
+          ]
+        },
+        "fig2.sizes": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        }
+      },
+      "e2_numeric_targets": [
+        {
+          "target": "lambda_c",
+          "value": 0,
+          "pm": null,
+          "found": {
+            "description": "No epidemic threshold on SF networks (lambda_c=0)",
+            "value": 0.0,
+            "sigma": {
+              "kind": "rounding",
+              "value": 0.5
+            },
+            "exact": false
+          }
+        }
+      ],
+      "candidates_for_proposals": [
+        {
+          "path": "simulation.N",
+          "label": "ASSUMED",
+          "value": "1e3 to 8.5e6",
+          "fits_numeric_rows": [],
+          "quotes": []
+        },
+        {
+          "path": "simulation.update_scheme",
+          "label": "STATED",
+          "value": "parallel",
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 5,
+              "quote": "iterate the rules of the sis model with parallel updating."
+            }
+          ]
+        },
+        {
+          "path": "model.m0",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        },
+        {
+          "path": "simulation.lambda_values",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        },
+        {
+          "path": "simulation.steady_state_time_steps",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        }
+      ],
+      "all_targets": [
+        {
+          "description": "No epidemic threshold on SF networks (lambda_c=0)",
+          "observed": {
+            "value": 0.0
+          },
+          "sigma": {
+            "kind": "rounding",
+            "value": 0.5
+          },
+          "page": 5
+        },
+        {
+          "description": "Prevalence rho decays as exp(-C/lambda), linear on semi-log vs 1/lambda, no scaling with N",
+          "observed": {
+            "figure_ref": "Figure 2"
+          },
+          "sigma": null,
+          "page": 12
+        },
+        {
+          "description": "Characteristic lifetime of boot and macro viruses",
+          "observed": {
+            "value": 14.0
+          },
+          "sigma": {
+            "kind": "rounding",
+            "value": 0.5
+          },
+          "page": 11
+        },
+        {
+          "description": "Characteristic lifetime of file viruses",
+          "observed": {
+            "value": 7.0
+          },
+          "sigma": {
+            "kind": "rounding",
+            "value": 0.5
+          },
+          "page": 11
+        },
+        {
+          "description": "Model Ps(t) shows exponential tail after sharp drop, lifetime grows with N",
+          "observed": {
+            "figure_ref": "Figure 3a"
+          },
+          "sigma": null,
+          "page": 13
+        },
+        {
+          "description": "rho_k follows k*lambda*Theta/(1+k*lambda*Theta): 1/rho_k linear in 1/k",
+          "observed": {},
+          "sigma": null,
+          "page": 13
+        }
+      ],
+      "dropped_targets": [
+        "Analytic prevalence at lowest order in lambda: no quote could be verified"
+      ],
+      "rejected_quotes": 3,
+      "warnings": [
+        "No epidemic threshold on SF networks (lambda_c=0): proposed as qualitative but has a value; treated as scalar",
+        "target: No epidemic threshold on SF networks (lambda_c=0): the quote was completed to the end of its sentence by code",
+        "Characteristic lifetime of boot and macro viruses: the model doubted this target is testable",
+        "Characteristic lifetime of file viruses: the model doubted this target is testable"
+      ]
+    },
+    "sgld2011": {
+      "scored": true,
+      "labels": {
+        "ASSUMED": 8,
+        "STATED": 3
+      },
+      "auto_numeric_rows": {
+        "model.prior_var_theta1": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "an entry fits this and another row"
+        },
+        "model.prior_var_theta2": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        },
+        "model.likelihood_var": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        },
+        "data.n_points": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        },
+        "optimization.batch_size_5_1": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        },
+        "optimization.sweeps": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "no entry with this value and a quote on the row's page"
+        },
+        "optimization.step_size_decay": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "optimization.mog.gamma"
+          ]
+        },
+        "optimization.step_size_range": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "optimization.mog.step_range"
+          ]
+        },
+        "optimization.batch_size_5_2": {
+          "row_label": "STATED",
+          "matched": false,
+          "why": "an entry fits this and another row"
+        },
+        "analysis.runs_5_2": {
+          "row_label": "STATED",
+          "matched": true,
+          "entry_label": "ASSUMED",
+          "entries": [
+            "evaluation.logreg.runs"
+          ]
+        }
+      },
+      "e2_numeric_targets": [],
+      "candidates_for_proposals": [
+        {
+          "path": "simulation.mog.batch_size",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 5,
+              "quote": "size of 1 and using 10000 sweeps through the whole"
+            }
+          ]
+        },
+        {
+          "path": "simulation.mog.sweeps",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 5,
+              "quote": "size of 1 and using 10000 sweeps through the whole"
+            }
+          ]
+        },
+        {
+          "path": "dataset.logreg.batch_size",
+          "label": "STATED",
+          "value": 10.0,
+          "fits_numeric_rows": [
+            "model.prior_var_theta1",
+            "optimization.batch_size_5_2"
+          ],
+          "quotes": [
+            {
+              "page": 5,
+              "quote": "features, and we used batch sizes of 10. results from 50"
+            }
+          ]
+        },
+        {
+          "path": "optimization.logreg.step_schedule",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        },
+        {
+          "path": "optimization.ica_artificial.batch_size",
+          "label": "STATED",
+          "value": 100.0,
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 7,
+              "quote": "a batch-size of 100 for a total of 500,000 iterations"
+            }
+          ]
+        },
+        {
+          "path": "optimization.ica_artificial.iterations",
+          "label": "STATED",
+          "value": 500000.0,
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 7,
+              "quote": "a batch-size of 100 for a total of 500,000 iterations"
+            }
+          ]
+        },
+        {
+          "path": "optimization.ica_artificial.sampling_threshold_alpha",
+          "label": "ASSUMED",
+          "value": 0.1,
+          "fits_numeric_rows": [],
+          "quotes": [
+            {
+              "page": 7,
+              "quote": "at \u03b1 = 0.1 was met."
+            }
+          ]
+        },
+        {
+          "path": "model.ica.prior_lambda",
+          "label": "ASSUMED",
+          "value": null,
+          "fits_numeric_rows": [],
+          "quotes": []
+        }
+      ],
+      "all_targets": [
+        {
+          "description": "Rejection probability decreases to zero as step size decreases",
+          "observed": {},
+          "sigma": null,
+          "page": 5
+        },
+        {
+          "description": "Logistic regression: joint probability converges within 10 sweeps and accuracy within under 1 sweep",
+          "observed": {
+            "figure_ref": "Figure 3"
+          },
+          "sigma": null,
+          "page": 6
+        },
+        {
+          "description": "MEG: the most stable component has kurtosis 15.4 and the least stable has kurtosis 3.4",
+          "observed": {},
+          "sigma": null,
+          "page": 8
+        }
+      ],
+      "dropped_targets": [
+        "Estimated posterior on the mixture of Gaussians closely matches the true posterior: no quote could be verified"
+      ],
+      "rejected_quotes": 2,
+      "warnings": []
+    }
+  }
+}

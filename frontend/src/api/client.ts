@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { fieldErrorsFrom, type FieldErrors } from "./fieldErrors";
 import type { components } from "./schema";
+import { DEMO, DemoResponseError, demoPdfUrl, demoRequest } from "@/demo/demo";
 
 export type AuthState = components["schemas"]["AuthState"];
 export type Study = components["schemas"]["StudyOut"];
@@ -31,6 +32,11 @@ export type InferenceStart = components["schemas"]["InferenceStartRequest"];
 export type PosteriorParameter = components["schemas"]["PosteriorParameterOut"];
 export type ValidationChange = components["schemas"]["ValidationChangeOut"];
 export type RevisionDiff = components["schemas"]["RevisionDiffOut"];
+export type OpsSummary = components["schemas"]["OpsSummaryOut"];
+export type Lab = components["schemas"]["LabOut"];
+export type LabParameter = components["schemas"]["LabParameterOut"];
+export type LabRun = components["schemas"]["LabRunOut"];
+export type ComputePause = components["schemas"]["ComputePauseOut"];
 
 const BASE = "/api/v1";
 
@@ -78,6 +84,16 @@ async function errorFrom(response: Response): Promise<ApiError> {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (DEMO) {
+    try {
+      return await demoRequest<T>(path, init);
+    } catch (error) {
+      if (error instanceof DemoResponseError) {
+        throw new ApiError(error.status, error.message, fieldErrorsFrom(error.details));
+      }
+      throw error;
+    }
+  }
   const headers = new Headers(init.headers);
   if (init.method && init.method !== "GET" && csrfToken) headers.set("X-CSRF-Token", csrfToken);
   const response = await fetch(`${BASE}${path}`, { ...init, headers, credentials: "same-origin" });
@@ -139,12 +155,29 @@ export const api = {
   sharedReport: (token: string) => request<Comparison>(`/shared/${encodeURIComponent(token)}`),
   inferences: (id: string) =>
     request<InferenceStudy[]>(`/studies/${encodeURIComponent(id)}/inference`),
-  inferencePreview: (id: string) =>
-    request<InferencePreview>(`/studies/${encodeURIComponent(id)}/inference/preview`),
+  // Security L-2: the preview is priced with the roles the person chose ("target_id:role").
+  inferencePreview: (id: string, roles: Record<string, string> = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(roles).map(([target, role]) => ["role", `${target}:${role}`]),
+    ).toString();
+    return request<InferencePreview>(
+      `/studies/${encodeURIComponent(id)}/inference/preview${query ? `?${query}` : ""}`,
+    );
+  },
   startInference: (id: string, body: InferenceStart) =>
     postJson<InferenceStudy>(`/studies/${encodeURIComponent(id)}/inference`, body),
   revisionDiff: (id: string, number: number) =>
     request<RevisionDiff>(`/studies/${encodeURIComponent(id)}/revisions/${number}/diff`),
+  lab: (id: string) => request<Lab>(`/studies/${encodeURIComponent(id)}/lab`),
+  startLabRun: (id: string, experiment: string, values: Record<string, number | string>) =>
+    postJson<Lab>(`/studies/${encodeURIComponent(id)}/lab/runs`, { experiment, values }),
+  opsSummary: () => request<OpsSummary>("/ops/summary"),
+  setComputePause: (paused: boolean, reason: string) =>
+    request<ComputePause>("/ops/compute-pause", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paused, reason }),
+    }),
   importArxiv: (arxivId: string, title: string) =>
     postJson<Study>("/studies/arxiv", { arxiv_id: arxivId, title: title || null }),
 };
@@ -158,7 +191,8 @@ export const understandingQuery = (id: string) =>
     queryKey: ["study", id, "understanding"],
     queryFn: () => api.understanding(id),
   });
-export const studyPdfUrl = (id: string) => `${BASE}/studies/${encodeURIComponent(id)}/pdf`;
+export const studyPdfUrl = (id: string) =>
+  DEMO ? demoPdfUrl(id) : `${BASE}/studies/${encodeURIComponent(id)}/pdf`;
 export const executionQuery = (id: string) =>
   queryOptions({ queryKey: ["study", id, "execution"], queryFn: () => api.execution(id) });
 export const runQuery = (id: string, runId: string) =>
@@ -173,13 +207,28 @@ export const sharedReportQuery = (token: string) =>
   });
 export const inferencesQuery = (id: string) =>
   queryOptions({ queryKey: ["study", id, "inference"], queryFn: () => api.inferences(id) });
-export const inferencePreviewQuery = (id: string) =>
+export const inferencePreviewQuery = (id: string, roles: Record<string, string> = {}) =>
   queryOptions({
-    queryKey: ["study", id, "inference", "preview"],
-    queryFn: () => api.inferencePreview(id),
+    queryKey: ["study", id, "inference", "preview", roles],
+    queryFn: () => api.inferencePreview(id, roles),
   });
 export const revisionDiffQuery = (id: string, number: number) =>
   queryOptions({
     queryKey: ["study", id, "revision", number, "diff"],
     queryFn: () => api.revisionDiff(id, number),
+  });
+export const opsSummaryQuery = queryOptions({
+  queryKey: ["ops"],
+  queryFn: api.opsSummary,
+  refetchInterval: 15_000,
+});
+export const labQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["study", id, "lab"],
+    queryFn: () => api.lab(id),
+    // Poll only while a Lab run is open.
+    refetchInterval: (query) =>
+      query.state.data?.runs.some((r) => ["PLANNED", "QUEUED", "RUNNING"].includes(r.run.status))
+        ? 3_000
+        : false,
   });

@@ -1,0 +1,14 @@
+# Local prod-like overlay (make prodlike-up): the production compose file, run on this machine.
+# Differences, and only these: model calls replay (no key), and no Modal token is given, so
+# nothing is parsed or run (the checks cover the edge, the API, auth, limits, Ops and backups).
+services:
+  worker:
+    environment:
+      LLM_MODE: replay
+      ANTHROPIC_API_KEY: ""
+    volumes:
+      - ../backend/tests/recordings:/app/tests/recordings:ro
+  api:
+    environment:
+      LLM_MODE: replay
+      ANTHROPIC_API_KEY: ""

@@ -8,7 +8,7 @@ warning that applied. No model writes any of it.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from app.compare.verdicts import FAILS, PASSES, Outcome, Verdict
@@ -140,3 +140,59 @@ def classify(verdicts: Sequence[Verdict], facts: Facts) -> Classification:
         deciding = open_
     reasons = (rule, *(_line(v) for v in ran), *caps, *block_lines)
     return Classification(klass, reasons, tuple(v.target_id for v in deciding), warnings)
+
+
+# ----------------------------------------------------------------- scoped classification (1.3)
+@dataclass(frozen=True)
+class Scope:
+    """A scope approved before any result: what the scoped class is computed over.
+
+    `in_scope` holds the target ids confirmed into the scope before any run of the Study started
+    (code checks that order before building this). `approval` says who approved what, when."""
+
+    text: str
+    in_scope: frozenset[str]
+    approval: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ScopedClassification:
+    classification: Classification
+    label: str  # "<class> within approved scope"
+    excluded: tuple[Verdict, ...]  # every verdict outside the scope, primary or not
+
+
+def classify_within_scope(
+    verdicts: Sequence[Verdict], facts: Facts, scope: Scope
+) -> ScopedClassification:
+    """Verdict policy 1.3: the class over the approved scope's targets only.
+
+    Each in-scope target counts as a primary claim of the scope (the owner chose it as such
+    before results); every other target is excluded from this class, never from the record, and
+    listed with its outcome. Caps (assumed values, raster, fitted, seeds) apply unchanged."""
+    inside = [replace(v, primary=True) for v in verdicts if v.target_id in scope.in_scope]
+    excluded = tuple(v for v in verdicts if v.target_id not in scope.in_scope)
+    scoped_facts = replace(
+        facts, blocked={k: v for k, v in facts.blocked.items() if k in scope.in_scope}
+    )
+    if not inside and not scoped_facts.blocked:
+        result = Classification(
+            StudyClass.INCONCLUSIVE,
+            ("INCONCLUSIVE within approved scope because no in-scope target was judged",),
+            warnings=tuple(facts.warnings),
+        )
+    else:
+        result = classify(inside, scoped_facts)
+    rule, *rest = result.reasons
+    lines = (
+        f"{rule} (within approved scope)",
+        *rest,
+        *scope.approval,
+        *(
+            f"excluded (outside the approved scope): [{v.outcome.value}]"
+            f"{' primary' if v.primary else ''} {v.target_id}"
+            for v in excluded
+        ),
+    )
+    label = f"{result.study_class.value} within approved scope"
+    return ScopedClassification(replace(result, reasons=lines), label, excluded)

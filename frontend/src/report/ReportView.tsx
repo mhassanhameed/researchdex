@@ -155,6 +155,40 @@ function Hypotheses({ items }: { items: Hypothesis[] }) {
   );
 }
 
+function ScopedClass({ scoped }: { scoped: NonNullable<Comparison["scoped"]> }) {
+  return (
+    <section
+      className="grid gap-2 rounded-md border border-line bg-surface p-3"
+      data-testid="scoped"
+    >
+      <h3 className="text-sm font-semibold">
+        Within the approved scope (verdict policy 1.3, decided after seeing CC4)
+      </h3>
+      <ol className="grid list-decimal gap-1 pl-5 text-sm">
+        {scoped.reasons.map((reason, i) => (
+          <li key={`${i}-${reason}`} className="break-words">
+            {reason}
+          </li>
+        ))}
+      </ol>
+      {scoped.excluded.length ? (
+        <>
+          <h4 className="text-sm font-semibold">Excluded: outside the approved scope</h4>
+          <ul className="grid gap-1 text-sm" data-testid="scope-excluded">
+            {scoped.excluded.map((e) => (
+              <li key={e.target_id} className="flex flex-wrap items-center gap-2 break-words">
+                <Outcome outcome={e.outcome} />
+                <span>{e.target}</span>
+                {e.primary ? <span className="text-xs text-muted">primary</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 export function ReportView({
   report,
   evidenceLink,
@@ -170,8 +204,18 @@ export function ReportView({
         <h2 id="report-heading" className="text-lg font-semibold">
           Report, revision {report.revision_number}
         </h2>
+        {report.scoped?.label ? (
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted">Within approved scope</span>
+            <span className="font-mono text-base font-semibold" data-testid="scoped-classification">
+              {report.scoped.label}
+            </span>
+          </p>
+        ) : null}
         <p className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted">Classification</span>
+          <span className="text-sm text-muted">
+            {report.scoped ? "Whole paper" : "Classification"}
+          </span>
           <span className="font-mono text-base font-semibold" data-testid="classification">
             {report.classification ?? "none"}
           </span>
@@ -191,6 +235,7 @@ export function ReportView({
           ))}
         </ol>
       </div>
+      {report.scoped ? <ScopedClass scoped={report.scoped} /> : null}
       {report.warnings.length ? (
         <div className="grid gap-1">
           <h3 className="text-sm font-semibold">Warnings</h3>
@@ -211,7 +256,9 @@ export function ReportView({
       </div>
       {other.length ? (
         <div className="grid gap-2">
-          <h3 className="text-sm font-semibold">Other targets (never decide the class)</h3>
+          <h3 className="text-sm font-semibold">
+            Other targets (never decide the whole-paper class)
+          </h3>
           <ul className="grid gap-3">
             {other.map((v) => (
               <VerdictCard key={v.id} verdict={v} evidenceLink={evidenceLink} />

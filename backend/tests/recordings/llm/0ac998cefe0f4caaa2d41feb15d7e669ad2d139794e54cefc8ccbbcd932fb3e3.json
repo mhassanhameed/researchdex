@@ -1,0 +1,407 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "method_spec": {
+      "datasets": [
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "100 data points"
+            }
+          ],
+          "text": "Synthetic tied-mean mixture of Gaussians with 100 data points"
+        },
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "It consists of 32561 observations and 123 fea-"
+            }
+          ],
+          "text": "a9a dataset: 32561 observations, 123 features, random 80/20 train/test split"
+        },
+        {
+          "evidence": [
+            {
+              "page": 6,
+              "quote": "In the \ufb01rst experiment we generated 1000 data-cases"
+            }
+          ],
+          "text": "Artificial ICA data: 1000 data-cases in six channels, three high-kurtosis and three Gaussian"
+        },
+        {
+          "evidence": [
+            {
+              "page": 7,
+              "quote": "There are 122 channels and 17730 time-points, from"
+            }
+          ],
+          "text": "MEG dataset: first 10 of 122 channels, 17730 time points"
+        }
+      ],
+      "environment": {
+        "evidence": [],
+        "text": "Not specified"
+      },
+      "evaluation": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "Results from 50"
+          }
+        ],
+        "text": "Posterior density plots, log joint probability and test accuracy (logistic regression), Amari distance, instability metric, rejection rate vs step size"
+      },
+      "experiments": [
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "we reran"
+            }
+          ],
+          "text": "Mixture of Gaussians demonstration with rejection-rate study"
+        },
+        {
+          "evidence": [
+            {
+              "page": 5,
+              "quote": "Results from 50"
+            }
+          ],
+          "text": "Logistic regression on a9a, 50 runs"
+        },
+        {
+          "evidence": [
+            {
+              "page": 7,
+              "quote": "We then ran stochastic Langevin and corrected Langevin"
+            }
+          ],
+          "text": "ICA on artificial and MEG data compared with corrected Langevin"
+        }
+      ],
+      "initialization": {
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "we \ufb01rst ran fastICA (Hyvarinen, 1999) to \ufb01nd an"
+          }
+        ],
+        "text": "ICA artificial: corrected Langevin initialised from the last SGLD estimate of W; MEG: initialised with fastICA"
+      },
+      "model": {
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "We use a Laplace prior for \u03b2 with a"
+          }
+        ],
+        "text": "Mixture of two Gaussians with tied means; Bayesian logistic regression with Laplace prior; ICA with natural gradient and Gaussian prior on weights"
+      },
+      "objective": {
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "By adding the right amount of noise to a"
+          }
+        ],
+        "text": "Show that stochastic gradient Langevin dynamics (minibatch gradients plus annealed Gaussian noise) samples from the posterior, on a Gaussian mixture, logistic regression and ICA."
+      },
+      "objective_fn": {
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "where the step sizes decrease towards zero at rates sat-"
+          }
+        ],
+        "text": "Log posterior; the SGLD update uses a minibatch gradient scaled by N/n plus N(0, eps_t) noise"
+      },
+      "optimization": {
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "We also anneal the"
+          }
+        ],
+        "text": "SGLD with polynomially annealed step sizes eps_t = a(b+t)^-gamma, no MH step; corrected Langevin (MH, constant step) as the ICA baseline"
+      }
+    },
+    "parameters": [
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "size of 1 and using 10000 sweeps through the whole"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.mog.batch_size",
+        "rationale": "Stated.",
+        "value": "1"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "size of 1 and using 10000 sweeps through the whole"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "simulation.mog.sweeps",
+        "rationale": "Stated.",
+        "value": "10000"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "\u03b3 = .55 and a and b are set such that \u03f5t decreases"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.mog.gamma",
+        "rationale": "Stated.",
+        "value": "0.55"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.85,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "\u03b3 = .55 and a and b are set such that \u03f5t decreases"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.mog.step_range",
+        "rationale": "The decay range is given; a and b are derived from it.",
+        "value": "0.01 to 0.0001"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "features, and we used batch sizes of 10. Results from 50"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "dataset.logreg.batch_size",
+        "rationale": "Stated.",
+        "value": "10"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "high",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "optimization.logreg.step_schedule",
+        "rationale": "Step size schedule not given for logistic regression.",
+        "value": ""
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.7,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "Results are aver-"
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "evaluation.logreg.runs",
+        "rationale": "Figure 3 caption states averaging over 50 runs.",
+        "value": "50"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "a batch-size of 100 for a total of 500,000 iterations"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.ica_artificial.batch_size",
+        "rationale": "Stated.",
+        "value": "100"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "a batch-size of 100 for a total of 500,000 iterations"
+          }
+        ],
+        "impact": "medium",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.ica_artificial.iterations",
+        "rationale": "Stated.",
+        "value": "500000"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.9,
+        "default_source": "",
+        "evidence": [
+          {
+            "page": 7,
+            "quote": "at \u03b1 = 0.1 was met."
+          }
+        ],
+        "impact": "low",
+        "inferable": false,
+        "label": "STATED",
+        "path": "optimization.ica_artificial.sampling_threshold_alpha",
+        "rationale": "Stated.",
+        "value": "0.1"
+      },
+      {
+        "alternatives": [],
+        "confidence": 0.3,
+        "default_source": "",
+        "evidence": [],
+        "impact": "medium",
+        "inferable": true,
+        "label": "ASSUMED",
+        "path": "model.ica.prior_lambda",
+        "rationale": "Gaussian prior variance lambda not given.",
+        "value": ""
+      }
+    ],
+    "profile": {
+      "code_availability": "",
+      "compute_class": "C1",
+      "data_availability": "public_manual",
+      "evidence": [
+        {
+          "page": 5,
+          "quote": "We applied our inference algorithm to the a9a dataset"
+        },
+        {
+          "page": 7,
+          "quote": "There are 122 channels and 17730 time-points, from"
+        }
+      ],
+      "framework": "numpy_scipy",
+      "paper_class": "statistical_analysis"
+    },
+    "targets": [
+      {
+        "description": "Estimated posterior on the mixture of Gaussians closely matches the true posterior",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "tion is very accurate."
+          }
+        ],
+        "figure_ref": "Figure 1",
+        "kind": "qualitative",
+        "metric": "visual match",
+        "primary": true,
+        "split": "",
+        "testable": false,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Rejection probability decreases to zero as step size decreases",
+        "evidence": [
+          {
+            "page": 5,
+            "quote": "probability decreasing to zero as step size decreases."
+          }
+        ],
+        "figure_ref": "Figure 2",
+        "kind": "trend",
+        "metric": "average rejection rate",
+        "primary": false,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "Logistic regression: joint probability converges within 10 sweeps and accuracy within under 1 sweep",
+        "evidence": [
+          {
+            "page": 6,
+            "quote": "while the accuracy converging after less than 1 itera-"
+          }
+        ],
+        "figure_ref": "Figure 3",
+        "kind": "curve",
+        "metric": "log joint probability and test accuracy",
+        "primary": true,
+        "split": "test",
+        "testable": true,
+        "uncertainty": "",
+        "value": ""
+      },
+      {
+        "description": "MEG: the most stable component has kurtosis 15.4 and the least stable has kurtosis 3.4",
+        "evidence": [
+          {
+            "page": 8,
+            "quote": "kurtotic source (kurtosus = 15.4), while the most"
+          }
+        ],
+        "figure_ref": "Figure 6",
+        "kind": "ordering",
+        "metric": "kurtosis",
+        "primary": false,
+        "split": "",
+        "testable": true,
+        "uncertainty": "",
+        "value": "15.4"
+      }
+    ]
+  },
+  "purpose": "extraction",
+  "recorded_at": "2026-11-20T01:22:07.636257+00:00",
+  "request_hash": "0ac998cefe0f4caaa2d41feb15d7e669ad2d139794e54cefc8ccbbcd932fb3e3",
+  "usage": {
+    "cache_creation_input_tokens": 44464,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 61,
+    "output_tokens": 2960
+  }
+}

@@ -23,9 +23,7 @@ SOCKET = "/".join(["", "var", "run", "docker" + ".sock"])
 @pytest.fixture(scope="module")
 def backend() -> ModalBackend:
     settings = Settings(app_env=Environment.LOCAL, compute_backend=ComputeBackendName.MODAL)
-    return ModalBackend(
-        settings, ModalSpendLog(settings.compute_spend_log, stage=settings.compute_stage)
-    )
+    return ModalBackend(settings, ModalSpendLog.for_settings(settings))
 
 
 async def _run(
@@ -141,3 +139,12 @@ async def test_modal_sandbox_security_subset(backend: ModalBackend, tmp_path: Pa
         timeout_s=120,
     )
     assert len(flood.log) <= 2**20  # bounded on our side, whatever the run printed
+
+
+@pytest.mark.timeout(1800)
+async def test_modal_hostile_checkpoints_are_refused(backend: ModalBackend, tmp_path: Path) -> None:
+    """Security L-7 on Modal (Stage 7): the same hostile files, read through Modal's exec path."""
+    from tests.hostile_checkpoints import assert_safe, check, spec_for
+
+    result = await check(backend, spec_for(tmp_path, "", Hardware(cpu=0.5, memory_mb=1024)))
+    assert_safe(result)
