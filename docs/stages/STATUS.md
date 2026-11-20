@@ -5,7 +5,7 @@
 | Stage | State |
 |---|---|
 | **Stage 6** | Merged (PR #9). Report: `docs/stages/stage-6-report.md` |
-| **Stage 7** | **In progress** on `stage/7-deploy-eval`. Plan: `docs/stages/stage-7-plan.md` (your decisions of 16 Nov are recorded at its top) |
+| **Stage 7** | **Merged** (PR #11, squash `43bc9d2`, 21 Nov). Report: `docs/stages/stage-7-report.md` |
 
 ## 20 Nov (seventh session)
 
@@ -55,7 +55,7 @@ versions first, then runs within caps; order items 1-7. Assumptions I made are l
 | 4 | Demo bundle refresh | **Done.** `make demo-export` with CC4 attempt 2 (`cfb8cc81`) added to `DEMO_STUDIES`: its stored report labels the batch-norm deviation ASSUMED and credits the operator script (an agent on the owner's account), not "the owner" (checked in the DB), so it qualifies. 76 files, 6.6 MiB, not committed (real papers inside). `make e2e-demo`: **6 passed** (the journey now expects 5 Studies and the CC4 attempt 2 entry). CC4 attempt 1 (`0c158470`, "added by the owner") stays out |
 | 5 | Final audits | **Security: PASS** (4 LOW: L-a known pairs skip the per-account cap, L-b atomic count before the password, L-c IPv6 /48 budget, L-d one computation priced and frozen; all fixed `c342488`, each test fails without its fix). **Reviewer: CHANGES REQUIRED** → fixed `eda04a6` (S1 panel dead ends, S3 completion side effects, S4 A' tightened, S5 between forms, S6 guess refuses before spending, nits); **B1: the PR goes to `main`**, not `hassan/infra-foundation` (Stages 1–6 were merged into `main`). v1.14 replayed to scratch after S3–S5: identical. **Science: PASS** (3 MEDIUM, 9 LOW fixed or stated, `fa69f00`) |
 | 6 | Stage report | **Done** (`9ebba69`): final, audits and verification filled |
-| 7 | make check, PR, merge, release images | `make check` exit 0 (1434 passed, 37 skipped; harness 19; infer 10). **PR #11 to `main`** opened; waiting for CI. If interrupted: merge with `gh pr merge 11 --squash` only when every check is green, then build release images from main |
+| 7 | make check, PR, merge, release images | **Done.** `make check` exit 0 (1434 passed, 37 skipped; harness 19; infer 10). PR #11 to `main`: all 16 checks green. The pull_request run's sandbox suite first failed once on `test_a_forced_preemption_resumes_with_identical_metrics` (`dropped_after_checkpoint > 0`: the kill landed at a checkpoint, a timing flake; the same commit passed in the push run; no compute code changed this session); re-run once, green. Squash-merged **`43bc9d2`**. **Release images from main: run 44827345722 green (api, web); CI on main green.** |
 
 **E5 real (c), correction:** I first judged that no Study could finish before the 05:30 time
 box because I misread the clock (I took it for about 03:00; it was 02:03 PKT). All four
@@ -65,6 +65,29 @@ so the operator denied R1's and R2's plans (`scripts/deny_plan.py`), as for the 
 SynthPapers under v1.10; `not_possible` comes from the missing library priors, not from it.
 
 Note: Docker Desktop was stopped; I started it (needed Postgres for the $0 replays).
+
+### Deploy (you; I never SSH to the VM)
+
+**Tag `43bc9d21f5993a4eb7006474108d6556f5ff41d3`** (Release images run 44827345722; digests in its
+`image-digests` artifact, checked by `make deploy`):
+
+    make deploy tag=43bc9d21f5993a4eb7006474108d6556f5ff41d3 DEPLOY_HOST=<vm> DEPLOY_USER=<user>
+
+It runs migration **0018** (`inference_studies.base_entries`, nullable; older inferences
+recompute as before). New optional setting `RATE_LOGIN_FAILURES_PER_EMAIL_15MIN` (default 50).
+After it: RUNBOOK "After the first deploy" backup and restore drill.
+
+### Needs Hassan (from this session)
+
+1. Deploy the tag above, then backup + restore drill.
+2. The phone walkthrough (steps 1–6) is not recorded.
+3. E5 on real papers reached no posterior (no library prior for m, v; R3, R4 not reached) and
+   LCBench was not run: decide whether a later stage measures them, under a new plan version.
+4. Found after v1.15's results, not fixed: the tie check reads only a path's last segment (R4
+   `optimization.batch_size.logreg`); F2 looseness ("a 0.001 to 0.1 sweep"). Each needs a plan
+   version before any re-measure.
+5. Residual security items (not new): base images pinned by tag, not digest; no `pids_limit`
+   on the worker. Optional: compare Modal figures with Modal's usage page.
 
 ## 21 Nov: real papers, confirmed scores (v1.13 of record) and diagnosis
 
