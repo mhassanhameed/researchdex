@@ -40,6 +40,8 @@ x-backend: &backend
     FAKE_STEP_SECONDS: ${FAKE_STEP_SECONDS:-2}
     RECONCILER_TICK_SECONDS: ${RECONCILER_TICK_SECONDS:-2}
     PIPELINE_LEASE_SECONDS: ${PIPELINE_LEASE_SECONDS:-900}
+    # The fake OpenID provider for the browser journey (ADR 0017); refused outside development.
+    OIDC_FAKE_ENABLED: ${OIDC_FAKE_ENABLED:-false}
   read_only: true
   tmpfs:
     - /tmp

@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections import Counter
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -768,6 +768,22 @@ def _json(value: Any) -> Any:
     return value
 
 
+def count_settings(run_diffs: Iterable[Sequence[dict[str, Any]]]) -> dict[str, int]:
+    """How many distinct settings carry each run label, over the given runs' config diffs.
+
+    A setting is counted once however many runs or arms used it (ten runs sharing three assumed
+    settings are 3, not 30). A setting labelled differently in different runs is counted under
+    each label, so the counts need not add up to the number of settings. An entry without a
+    label or without a path is skipped: neither is ever invented.
+    """
+    seen: set[tuple[str, str]] = set()
+    for diffs in run_diffs:
+        for raw in diffs:
+            if raw.get("run_label") and raw.get("path"):
+                seen.add((str(raw["path"]), str(raw["run_label"])))
+    return dict(Counter(label for _, label in seen))
+
+
 def _hypothesis(h: Hypothesis) -> dict[str, Any]:
     return {
         "kind": h.kind.value,
@@ -872,11 +888,8 @@ async def build_report(session: AsyncSession, study: Study, revision: Revision) 
         select(DiagnosisRow).where(DiagnosisRow.revision_id == revision.id)
     )
     hypotheses = [HypothesisOut(**h) for h in (diagnosis.hypotheses if diagnosis else [])]
-    settings: Counter[str] = Counter()
-    for r in used_runs.values():  # only the runs the verdicts used
-        for raw in r.config_diff or []:
-            if raw.get("run_label"):  # never invent a label
-                settings[str(raw["run_label"])] += 1
+    # only the runs the verdicts used
+    settings = count_settings(r.config_diff or [] for r in used_runs.values())
     reasons = [r for r in revision.reasons if not str(r).startswith("warning: ")]
     warnings = [
         str(r).removeprefix("warning: ") for r in revision.reasons if str(r).startswith("warning: ")
@@ -892,7 +905,7 @@ async def build_report(session: AsyncSession, study: Study, revision: Revision) 
         verdicts=verdicts,
         hypotheses=hypotheses,
         policy_version=load_policy().version,
-        settings=dict(settings),
+        settings=settings,
         generated_at=datetime.now(UTC),
         scoped=_scoped_out(revision, targets),
     )

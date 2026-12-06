@@ -3,6 +3,48 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.28.0 (2026-12-06)
+
+No field added or removed; a minor bump because one field's meaning is corrected.
+
+- `ComparisonOut.settings` now counts each **distinct setting** once per run label. It used to
+  add one per run, so ten runs sharing three assumed settings read "30" (found on the Results
+  page during the UI overhaul's screenshot review). A setting labelled differently in different
+  runs is counted under each label; entries without a path or label are skipped.
+
+## 0.27.0 (2026-12-06)
+
+Additions only, so a minor bump ("Continue with Google", ADR 0017).
+
+- `AuthState.method` ("password" or "google": how the session signed in).
+- `AuthProviders` (`GET /auth/providers`): whether Google sign-in is offered.
+- Routes outside the versioned API: `GET /api/auth/google/start` and
+  `GET /api/auth/google/callback` (redirects only, not in the OpenAPI schema).
+
+## 0.26.0 (2026-12-06)
+
+Additions only, so a minor bump (UI overhaul).
+
+- `ImplementationOut.origin`, `.failure_reason`, `.created_at`; `ImplementationVersionOut`,
+  `ImplementationViewOut` (`GET /studies/{id}/implementation`) and the text file endpoint
+  `GET /studies/{id}/implementation/{implementation_id}/files/{name}`.
+- `RunOut.implementation_id` and `RunOut.artifacts_note` (the "files not kept" note, split out of
+  `failure_detail`; an expected limit, not a failure). **Changed meaning:** `RunOut.failure_detail`
+  no longer contains that note (the stored column is unchanged).
+- `UsageOut`, `LlmUsageOut`, `ComputeUsageOut` (`GET /studies/{id}/usage`).
+- `ImplementationVersionOut.files`; `InferenceStudyOut.created_at` (attempts listed with dates).
+- `app/contracts/overview.py`: the paper overview (`PaperOverviewOut`, `GET`/`POST
+  /studies/{id}/overview`) and questions (`AskRequest`, `QuestionOut`, `/studies/{id}/questions`).
+
+## 0.25.0 (2026-12-06)
+
+Output types narrowed to existing enums (same values on the wire), so a minor bump. UI overhaul:
+the frontend's plain-language terms are checked against every enum in the schema.
+
+- `StudyOut.status` is the `StudyStatus` enum (moved from `app/studies/states.py` to
+  `app/contracts/studies.py`; `states.py` re-exports it).
+- `ParameterOut.label` is `ProvenanceLabel`; `TargetOut.kind` is `TargetKind`.
+
 ## 0.24.0 (2026-11-17)
 
 Additions only, so a minor bump.

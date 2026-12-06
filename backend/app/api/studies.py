@@ -27,11 +27,13 @@ from app.contracts.comparison import ReportOut, ShareLinkOut
 from app.contracts.execution import (
     ApprovePlanRequest,
     ExecutionOut,
+    ImplementationViewOut,
     LabOut,
     LabRunRequest,
     PlanOut,
     RunDetailOut,
     RunOut,
+    UsageOut,
 )
 from app.contracts.inference import (
     InferencePreviewOut,
@@ -39,8 +41,9 @@ from app.contracts.inference import (
     InferenceStudyOut,
     RevisionDiffOut,
 )
+from app.contracts.overview import AskRequest, PaperOverviewOut, QuestionOut
 from app.contracts.stream import EventPage
-from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut
+from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut, StudyStatus
 from app.contracts.understanding import (
     AddDeviationRequest,
     AddParameterRequest,
@@ -59,12 +62,15 @@ from app.ingest.service import PdfSource
 from app.studies import (
     execution,
     execution_views,
+    implementation_files,
     lab,
+    overview,
     package,
     quotas,
     reports,
     service,
     understanding,
+    usage,
 )
 
 router = APIRouter(prefix="/studies", tags=["studies"])
@@ -97,7 +103,7 @@ def _out(study: Study) -> StudyOut:
     return StudyOut(
         id=study.id,
         title=study.title,
-        status=study.status,
+        status=StudyStatus(study.status),
         is_fake=study.is_fake,
         failure_reason=study.failure_reason,
         created_at=study.created_at,
@@ -342,6 +348,126 @@ async def get_execution(study_id: UUID, principal: CurrentUser, session: DbSessi
     return await execution_views.load_execution(
         session, owner_id=principal.user_id, study_id=study_id
     )
+
+
+@router.get("/{study_id}/implementation", response_model=ImplementationViewOut)
+async def get_implementation(
+    study_id: UUID, principal: CurrentUser, session: DbSession
+) -> ImplementationViewOut:
+    return await implementation_files.load_implementations(
+        session, owner_id=principal.user_id, study_id=study_id
+    )
+
+
+_TEXT_RESPONSE: Final[dict[int | str, dict[str, Any]]] = {
+    200: {"content": {"text/plain": {"schema": {"type": "string"}}}}
+}
+
+
+@router.get(
+    "/{study_id}/implementation/{implementation_id}/files/{name}",
+    response_class=Response,
+    responses=_TEXT_RESPONSE,
+)
+async def get_implementation_file(
+    study_id: UUID,
+    implementation_id: UUID,
+    name: Annotated[str, FastApiPath(max_length=200)],
+    principal: CurrentUser,
+    session: DbSession,
+    store: Store,
+) -> Response:
+    """One file of the generated code, as text (never rendered as HTML by the browser)."""
+    text = await implementation_files.read_file(
+        session,
+        store,
+        owner_id=principal.user_id,
+        study_id=study_id,
+        implementation_id=implementation_id,
+        name=name,
+    )
+    return Response(
+        text,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+# ---------------------------------------------------------------- overview and questions (UI)
+@router.get("/{study_id}/overview", response_model=PaperOverviewOut)
+async def get_overview(
+    study_id: UUID, principal: CurrentUser, session: DbSession
+) -> PaperOverviewOut:
+    return await overview.load_overview(session, owner_id=principal.user_id, study_id=study_id)
+
+
+@router.post("/{study_id}/overview", response_model=PaperOverviewOut)
+async def queue_overview(
+    study_id: UUID,
+    request: Request,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    settings: AppSettings,
+) -> PaperOverviewOut:
+    """Queue the overview for a Study made before overviews existed (the worker writes it)."""
+    await rate_limit(
+        request,
+        name="ask",
+        max_hits=settings.rate_ask_per_hour,
+        window_s=3600,
+        subject=str(principal.user_id),
+    )
+    return await overview.request_overview(session, owner_id=principal.user_id, study_id=study_id)
+
+
+@router.post(
+    "/{study_id}/questions", response_model=QuestionOut, status_code=status.HTTP_202_ACCEPTED
+)
+async def ask_question(
+    study_id: UUID,
+    body: AskRequest,
+    request: Request,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    settings: AppSettings,
+) -> QuestionOut:
+    """Record a question; the worker answers it from the paper (poll the question)."""
+    await rate_limit(
+        request,
+        name="ask",
+        max_hits=settings.rate_ask_per_hour,
+        window_s=3600,
+        subject=str(principal.user_id),
+    )
+    return await overview.ask(
+        session, owner_id=principal.user_id, study_id=study_id, question=body.question
+    )
+
+
+@router.get("/{study_id}/questions", response_model=list[QuestionOut])
+async def list_questions(
+    study_id: UUID, principal: CurrentUser, session: DbSession
+) -> list[QuestionOut]:
+    return await overview.list_questions(session, owner_id=principal.user_id, study_id=study_id)
+
+
+@router.get("/{study_id}/questions/{question_id}", response_model=QuestionOut)
+async def get_question(
+    study_id: UUID, question_id: UUID, principal: CurrentUser, session: DbSession
+) -> QuestionOut:
+    return await overview.get_question(
+        session, owner_id=principal.user_id, study_id=study_id, question_id=question_id
+    )
+
+
+@router.get("/{study_id}/usage", response_model=UsageOut)
+async def get_usage(study_id: UUID, principal: CurrentUser, session: DbSession) -> UsageOut:
+    return await usage.load_usage(session, owner_id=principal.user_id, study_id=study_id)
 
 
 @router.post("/{study_id}/plan/approve", response_model=PlanOut)

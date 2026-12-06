@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NewStudyScreen } from "./NewStudyScreen";
+import { api, ApiError } from "@/api/client";
+import { NewStudyScreen, SAMPLES } from "./NewStudyScreen";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 
@@ -16,6 +17,7 @@ function show() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("NewStudyScreen", () => {
@@ -72,15 +74,8 @@ describe("NewStudyScreen", () => {
   });
 
   it("shows an upload refusal under the file field", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify({ error: { message: "the file is not a PDF" } }), {
-            status: 415,
-          }),
-        ),
-      ),
+    vi.spyOn(api, "uploadStudyWithProgress").mockRejectedValue(
+      new ApiError(415, "the file is not a PDF"),
     );
     show();
     const input = screen.getByLabelText("PDF file");
@@ -89,5 +84,10 @@ describe("NewStudyScreen", () => {
     fireEvent.submit(screen.getByRole("form", { name: "Upload a PDF" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("the file is not a PDF");
     expect(input).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("offers the sample papers", () => {
+    show();
+    expect(screen.getAllByRole("button", { name: "Try this paper" })).toHaveLength(SAMPLES.length);
   });
 });

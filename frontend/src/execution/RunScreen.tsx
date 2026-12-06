@@ -1,22 +1,24 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo } from "react";
+import { ChevronLeft } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { api, runQuery, type RunDetail } from "@/api/client";
 import { ErrorNote } from "@/components/ErrorNote";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Callout } from "@/components/ui/callout";
+import { Card } from "@/components/ui/card";
+import { Disclosure, TechnicalDetails } from "@/components/ui/disclosure";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { Section } from "@/components/ui/section";
+import { LoadingBlock } from "@/components/ui/skeleton";
+import { experimentLabel } from "@/copy/sentences";
+import { failureClass, fidelity, label, runPurpose, runStatus, term } from "@/copy/terms";
 import { useLiveState } from "@/live/liveStore";
 import { useStudyStream } from "@/live/useStudyStream";
 import { MetricChart } from "./MetricChart";
-import { byMetric, mergeSeries, runLabels, usd } from "./runs";
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-2">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
+import { byMetric, mergeSeries, usd } from "./runs";
 
 function Pairs({ data, testId }: { data: Record<string, unknown>; testId?: string }) {
   const entries = Object.entries(data);
@@ -56,7 +58,7 @@ export function RunScreen() {
   }, [client, finished, runId, studyId]);
 
   if (query.error) return <ErrorNote message={query.error.message} />;
-  if (!query.data) return <p className="p-2 text-sm text-muted">Loading the run…</p>;
+  if (!query.data) return <LoadingBlock label="Loading the run…" lines={5} />;
   return <RunDetailView studyId={studyId} run={query.data} events={live.events} />;
 }
 
@@ -79,144 +81,170 @@ export function RunDetailView({
     onSuccess: () => client.invalidateQueries({ queryKey: ["study", studyId] }),
   });
   const seeded = (run.hardware_reported as { seeded?: string[] }).seeded;
+  const status = term(runStatus, run.status);
 
   return (
-    <article className="grid gap-6">
-      <div className="grid gap-2">
+    <article className="grid grid-cols-1 gap-6">
+      <div className="grid gap-3">
         <Link
           to="/studies/$studyId"
           params={{ studyId }}
-          className="inline-flex min-h-11 items-center text-sm text-accent underline"
+          search={{ tab: "results" }}
+          className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted hover:text-ink"
         >
+          <ChevronLeft aria-hidden className="size-3.5" />
           Back to the study
         </Link>
-        <h1 className="text-xl font-semibold break-all">Run {run.entry_key}</h1>
-        <p className="flex flex-wrap gap-x-3 text-sm">
-          <span className="font-mono" data-testid="run-status">
-            {run.status}
-          </span>
-          <span>
-            seed <span data-testid="run-seed">{run.seed}</span>
-          </span>
-          <span>
-            fidelity <span data-testid="run-fidelity">{run.fidelity}</span>
-          </span>
-          <span>{run.purpose}</span>
+        <PageHeader
+          title={`${experimentLabel(run.entry_key)}, repeat ${(run.seed ?? 0) + 1}`}
+          meta={
+            <>
+              <Badge
+                tone={status.tone ?? "neutral"}
+                data-testid="run-status"
+                data-status={run.status}
+              >
+                {status.label}
+              </Badge>
+              <Badge data-testid="run-fidelity" data-fidelity={run.fidelity ?? ""}>
+                {run.fidelity ? label(fidelity, run.fidelity) : "Size not set"}
+              </Badge>
+              <Badge>{label(runPurpose, run.purpose)}</Badge>
+              <span className="text-xs text-muted">
+                Random seed <span data-testid="run-seed">{run.seed}</span>
+              </span>
+            </>
+          }
+        />
+        {run.reused_from ? (
+          <Callout tone="neutral" title="Reused an identical earlier run">
+            Nothing ran again: the code, data and settings were identical, so the earlier result is
+            shown.
+            <TechnicalDetails>{run.reused_from.label}</TechnicalDetails>
+          </Callout>
+        ) : null}
+        <p className="text-sm text-muted">
+          {run.comparable ? "Compared with the paper." : "Not compared with the paper."}
         </p>
-        {runLabels(run).map((label) => (
-          <p key={label} className="text-sm font-medium" data-testid="run-label">
-            {label}
+        {run.artifacts_note ? (
+          <p className="text-xs text-muted">
+            Files created by this run aren&apos;t kept, because cloud runs discard their files when
+            they finish.
           </p>
-        ))}
-        <p className="text-sm">
-          {run.comparable ? "Comparable to the paper: " : "Not comparable to the paper: "}
-          {run.comparable_reason}
-        </p>
+        ) : null}
+        {run.status === "FAILED" ? (
+          <Callout
+            tone="danger"
+            title={run.failure_class ? label(failureClass, run.failure_class) : "This run failed"}
+          >
+            {run.failure_detail ? <TechnicalDetails>{run.failure_detail}</TechnicalDetails> : null}
+          </Callout>
+        ) : null}
       </div>
 
-      <Section title="Metrics">
+      <Section title="What it reported">
         {series.length ? (
-          byMetric(series).map(([name, items]) => (
-            <MetricChart key={name} title={name} series={items} />
-          ))
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            {byMetric(series).map(([name, items]) => (
+              <Card key={name} className="w-full p-4">
+                <MetricChart title={name} series={items} />
+              </Card>
+            ))}
+          </div>
         ) : (
-          <p className="text-sm text-muted">No metric has been logged yet.</p>
+          <EmptyState title="No values reported yet">
+            They appear here live while the run is going.
+          </EmptyState>
         )}
       </Section>
 
-      <Section title="Cost">
-        <p className="text-sm" data-testid="run-cost">
-          {usd(run.cost_usd)} ({run.cost_basis}
-          {run.est_cost_usd !== null ? `; estimated ${usd(run.est_cost_usd)}` : ""}), wall time{" "}
-          {run.wall_s !== null ? `${run.wall_s.toFixed(1)} s` : "—"}
-        </p>
-      </Section>
-
-      <Section title="Cache provenance">
-        <p className="text-sm break-all">Cache key {run.cache_key ?? "—"}</p>
+      <Section title="Record" description="Everything needed to repeat this run exactly.">
+        <div className="grid gap-1 rounded-lg border border-line bg-surface p-2">
+          <Disclosure summary="Machine (recorded by ResearchDex)" technical>
+            <Pairs data={run.hardware} testId="run-hardware" />
+          </Disclosure>
+          <Disclosure summary="Reported by the sandbox (not trusted)" technical>
+            <Pairs data={run.hardware_reported} />
+            {seeded ? <p className="text-sm">Seeded: {seeded.join(", ")}</p> : null}
+          </Disclosure>
+          <Disclosure summary="Settings used" technical>
+            <Pairs data={run.config} />
+            {run.config_diff.length ? (
+              <ul className="grid gap-1 text-sm">
+                {run.config_diff.map((diff) => (
+                  <li key={String(diff.path)}>
+                    <span className="font-mono">{String(diff.path)}</span> ={" "}
+                    <span className="font-mono">{JSON.stringify(diff.run_value)}</span>:{" "}
+                    {String(diff.reason)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </Disclosure>
+          <Disclosure summary="Limits" technical>
+            <Pairs data={run.limits} />
+          </Disclosure>
+          <Disclosure summary="Data checksums" technical>
+            <Pairs data={run.dataset_checksums} />
+          </Disclosure>
+          <Disclosure summary={`Packages (${run.packages.length})`} technical testId="run-packages">
+            <p className="font-mono text-xs break-all">{run.image_digest}</p>
+            <ul className="grid gap-0.5 font-mono text-xs sm:grid-cols-2">
+              {run.packages.map((item) => (
+                <li key={item.name}>
+                  {item.name}=={item.version}
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+          <Disclosure summary="Cost and time" technical>
+            <p className="text-sm" data-testid="run-cost">
+              {usd(run.cost_usd)} ({run.cost_basis}
+              {run.est_cost_usd !== null ? `; estimated ${usd(run.est_cost_usd)}` : ""}), wall time{" "}
+              {run.wall_s !== null ? `${run.wall_s.toFixed(1)} s` : "—"}
+            </p>
+          </Disclosure>
+          <Disclosure summary="Files it produced" technical>
+            {run.artifacts.length ? (
+              <ul className="grid gap-1 text-sm">
+                {run.artifacts.map((item) => (
+                  <li key={item.sha256} className="break-all">
+                    <span className="font-mono">{item.name}</span> {item.bytes} bytes, sha256{" "}
+                    {item.sha256}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">none kept</p>
+            )}
+            {run.artifacts_truncated ? (
+              <p className="text-sm">Some files were cut at the limit.</p>
+            ) : null}
+          </Disclosure>
+          <Disclosure summary="Log (last part)" technical>
+            {run.log_truncated ? (
+              <p className="text-sm">The log was cut at its size limit.</p>
+            ) : null}
+            {run.telemetry_rejected ? (
+              <p className="text-sm">{run.telemetry_rejected} reported line(s) were rejected.</p>
+            ) : null}
+            <pre className="max-h-80 overflow-auto rounded-md border border-line bg-n-50 p-2 text-xs whitespace-pre-wrap">
+              {run.log_tail || "(empty)"}
+            </pre>
+          </Disclosure>
+          <Disclosure summary="Cache" technical>
+            <p className="text-sm break-all">Cache key {run.cache_key ?? "—"}</p>
+          </Disclosure>
+        </div>
         {run.status === "DONE" || run.status === "FAILED" ? (
           <div>
-            <Button variant="quiet" onClick={() => rerun.mutate()} disabled={rerun.isPending}>
-              Re-run without the cache
+            <Button variant="secondary" onClick={() => rerun.mutate()} loading={rerun.isPending}>
+              Run again without reusing results
             </Button>
           </div>
         ) : null}
         {rerun.error ? <ErrorNote message={rerun.error.message} /> : null}
         {rerun.isSuccess ? <p className="text-sm">A new run was queued.</p> : null}
-      </Section>
-
-      <Section title="Hardware (recorded by ResearchDex)">
-        <Pairs data={run.hardware} testId="run-hardware" />
-      </Section>
-      <Section title="Reported by the sandbox (not trusted)">
-        <Pairs data={run.hardware_reported} />
-        {seeded ? <p className="text-sm">Seeded: {seeded.join(", ")}</p> : null}
-      </Section>
-      <Section title="Limits">
-        <Pairs data={run.limits} />
-      </Section>
-      <Section title="Configuration">
-        <Pairs data={run.config} />
-        {run.config_diff.length ? (
-          <ul className="grid gap-1 text-sm">
-            {run.config_diff.map((diff) => (
-              <li key={String(diff.path)}>
-                <span className="font-mono">{String(diff.path)}</span> ={" "}
-                <span className="font-mono">{JSON.stringify(diff.run_value)}</span>:{" "}
-                {String(diff.reason)}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </Section>
-      <Section title="Datasets">
-        <Pairs data={run.dataset_checksums} />
-      </Section>
-      <Section title={`Packages (${run.packages.length})`}>
-        <details className="text-sm" data-testid="run-packages">
-          <summary className="flex min-h-11 cursor-pointer items-center text-accent underline">
-            Show packages and image digest
-          </summary>
-          <p className="break-all font-mono text-xs">{run.image_digest}</p>
-          <ul className="grid gap-0.5 font-mono text-xs">
-            {run.packages.map((item) => (
-              <li key={item.name}>
-                {item.name}=={item.version}
-              </li>
-            ))}
-          </ul>
-        </details>
-      </Section>
-      <Section title="Artifacts">
-        {run.artifacts.length ? (
-          <ul className="grid gap-1 text-sm">
-            {run.artifacts.map((item) => (
-              <li key={item.sha256} className="break-all">
-                <span className="font-mono">{item.name}</span> {item.bytes} bytes, sha256{" "}
-                {item.sha256}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted">none</p>
-        )}
-        {run.artifacts_truncated ? (
-          <p className="text-sm">Some artifacts were cut at the limit.</p>
-        ) : null}
-      </Section>
-      {run.failure_detail ? (
-        <Section title="Failure and notes">
-          <pre className="overflow-x-auto whitespace-pre-wrap text-xs">{run.failure_detail}</pre>
-        </Section>
-      ) : null}
-      <Section title="Log (last part)">
-        {run.log_truncated ? <p className="text-sm">The log was cut at its size limit.</p> : null}
-        {run.telemetry_rejected ? (
-          <p className="text-sm">{run.telemetry_rejected} telemetry line(s) were rejected.</p>
-        ) : null}
-        <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md border border-line bg-surface p-2 text-xs">
-          {run.log_tail || "(empty)"}
-        </pre>
       </Section>
     </article>
   );

@@ -1,0 +1,27 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 1,
+        "quote": "We describe the course of an outbreak in a closed population with a compartmental model.",
+        "text": "The paper uses a compartmental model to describe an outbreak in a closed population."
+      },
+      {
+        "page": 1,
+        "quote": "We use the standard susceptible, infected, removed (SIR) ordinary differential equations.",
+        "text": "Specifically, it uses the standard susceptible, infected, removed (SIR) ordinary differential equations."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:32:22.849204+00:00",
+  "request_hash": "9baaef1475fcbcf301815b35a7d56ccca099c0076186bddf6e354d001f69ee04",
+  "usage": {
+    "cache_creation_input_tokens": 1026,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 200,
+    "output_tokens": 159
+  }
+}

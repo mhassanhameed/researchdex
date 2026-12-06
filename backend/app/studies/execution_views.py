@@ -48,7 +48,7 @@ from app.db.models import (
     RunArtifact,
     Study,
 )
-from app.studies.execution import BYPASS_CACHE
+from app.studies.execution import BYPASS_CACHE, split_artifacts_note
 from app.studies.states import StudyStatus
 
 LOG_TAIL_BYTES: Final = 16_000
@@ -91,6 +91,7 @@ def run_out(run: Run, origin: Run | None = None) -> RunOut:
 
 
 def _run_fields(run: Run, origin: Run | None) -> dict[str, Any]:
+    failure_detail, artifacts_note = split_artifacts_note(run.failure_detail)
     return {
         "id": run.id,
         "entry_key": run.entry_key,
@@ -108,8 +109,10 @@ def _run_fields(run: Run, origin: Run | None) -> dict[str, Any]:
         "ended_at": run.ended_at,
         "wall_s": run.wall_s,
         "failure_class": FailureClass(run.failure_class) if run.failure_class else None,
-        "failure_detail": run.failure_detail,
+        "failure_detail": failure_detail,
         "reused_from": _reused_from(origin),
+        "implementation_id": run.implementation_id,
+        "artifacts_note": artifacts_note,
     }
 
 
@@ -208,7 +211,17 @@ def _implementation_out(
         if environment is not None
         else None,
         repository=repository_of(row),
+        origin="repository" if row.origin == "repository" else "generated",
+        failure_reason=row.failure_reason,
+        created_at=row.created_at,
     )
+
+
+def implementation_out(
+    row: Implementation | None, environment: Environment | None
+) -> ImplementationOut | None:
+    """Public name for the Code tab (app/studies/implementation_files.py)."""
+    return _implementation_out(row, environment)
 
 
 def repository_of(row: Implementation) -> RepositoryOut | None:

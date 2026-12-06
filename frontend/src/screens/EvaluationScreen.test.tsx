@@ -1,11 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithProviders } from "@/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EvaluationScreen, verdictOf, type EvaluationData } from "./EvaluationScreen";
-
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
-}));
+import { EvaluationScreen, plainMetric, verdictOf, type EvaluationData } from "./EvaluationScreen";
 
 const data: EvaluationData = {
   plan: "EVALUATION_PLAN v1.10",
@@ -45,14 +41,17 @@ describe("EvaluationScreen", () => {
   it("shows a missed criterion as missed, with its interval, and an unmeasured one as such", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => Promise.resolve(new Response(JSON.stringify(data)))),
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.startsWith("/api/")
+            ? new Response("{}", { status: 401 })
+            : new Response(JSON.stringify(data)),
+        ),
+      ),
     );
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <EvaluationScreen />
-      </QueryClientProvider>,
-    );
-    expect(await screen.findByText("41/48 = 85.4%, 95% CI [72.8%, 92.8%]")).toBeInTheDocument();
+    renderWithProviders(<EvaluationScreen />);
+    expect(await screen.findByText("41/48")).toBeInTheDocument();
+    expect(screen.getByText("95% interval 72.8%–92.8%")).toBeInTheDocument();
     const verdicts = screen.getAllByTestId("criterion-verdict").map((n) => n.textContent);
     expect(verdicts).toEqual(["missed", "not judged"]);
     expect(screen.getByText("not measured")).toBeInTheDocument();
@@ -61,5 +60,16 @@ describe("EvaluationScreen", () => {
   it("never turns an unknown into a pass", () => {
     expect(verdictOf(null).text).toBe("not judged");
     expect(verdictOf(false).text).toBe("missed");
+  });
+});
+
+describe("plainMetric", () => {
+  it("names the metric in plain words and keeps the plan version apart", () => {
+    expect(plainMetric("Real papers: false-STATED (v1.13, of record)")).toEqual({
+      text: "Real papers: values wrongly marked “from the paper”",
+      version: "v1.13, of record",
+      posthoc: false,
+    });
+    expect(plainMetric("Table values exact (post-hoc, v1.11)").posthoc).toBe(true);
   });
 });

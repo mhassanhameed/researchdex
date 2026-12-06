@@ -180,6 +180,23 @@ def tar_directory(directory: Path) -> bytes:
     return buffer.getvalue()
 
 
+# The prefix of the note appended to `runs.failure_detail` when a run's files are not kept (the
+# Modal sandbox's filesystem ends with its program). An expected limit, not a failure: the run
+# view splits it into `RunOut.artifacts_note` (UI overhaul defect 4).
+ARTIFACTS_SKIPPED: Final = "artifacts skipped: "
+
+
+def split_artifacts_note(detail: str | None) -> tuple[str | None, str | None]:
+    """`failure_detail` as stored → (the failure part or None, the artifacts note or None)."""
+    if not detail:
+        return None, None
+    head, sep, note = detail.partition(ARTIFACTS_SKIPPED)
+    if not sep:
+        return detail, None
+    failure = head.strip().rstrip("|").strip()
+    return failure or None, note.strip() or None
+
+
 def untar_flat(payload: bytes, directory: Path) -> None:
     """Our own stored bundle: flat regular files only, anything else is refused."""
     with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
@@ -1642,7 +1659,7 @@ class Execution:
                 if artifacts_note.skipped:
                     row.failure_detail = (
                         (row.failure_detail or "")
-                        + " | artifacts skipped: "
+                        + f" | {ARTIFACTS_SKIPPED}"
                         + "; ".join(artifacts_note.skipped)[:1500]
                     ).strip(" |")
             if unchanged is not None:

@@ -242,6 +242,7 @@ async def _out(session: AsyncSession, row: InferenceStudy) -> InferenceStudyOut:
         decision=InferenceDecision(row.decision) if row.decision else None,
         decision_reason=row.decision_reason,
         method=row.method,
+        created_at=row.created_at,
         roles=roles,
         roles_confirmed=row.roles_confirmed_by is not None,
         parameters=parameters,

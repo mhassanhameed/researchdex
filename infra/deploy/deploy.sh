@@ -122,6 +122,21 @@ esac
 code=$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' "https://$host/metrics" 2>/dev/null) || true
 [ "$code" = "404" ] || fail smoke "/metrics answered HTTP ${code:-none}, expected 404"
 
+# 4. The model provider is reachable from this region (30 Nov 2026: Anthropic refused every
+#    request from Azure East Asia with 403 "Request not allowed"). The probe runs inside the api
+#    container (which holds no provider key), sends an empty body with NO key, and treats any
+#    401/400-type answer as reachable. Exit 3 = 403 = the region is blocked.
+step anthropic-region
+probe_status=0
+probe_out=$("${COMPOSE[@]}" exec -T api python -m scripts.anthropic_reachability 2>&1) || probe_status=$?
+printf '%s\n' "$probe_out"
+case "$probe_status" in
+  0) ;;
+  3) fail "anthropic-region (403 — region blocked)" \
+       "api.anthropic.com refuses requests from this VM's region. Move the VM to a supported region (docs/RUNBOOK.md)." ;;
+  *) fail anthropic-region "api.anthropic.com did not answer from the api container (exit $probe_status)." ;;
+esac
+
 printf '%s %s\n' "$(date -u +%FT%TZ)" "$RDX_TAG" >> "$ROOT/deployed_tags"
 finished=1
 step "deployed $RDX_TAG"

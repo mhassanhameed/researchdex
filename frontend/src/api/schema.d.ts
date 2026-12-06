@@ -55,6 +55,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Providers
+         * @description Which sign-in buttons to show (ADR 0017): Google only when it is configured.
+         */
+        get: operations["providers_api_v1_auth_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -279,6 +299,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/implementation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Implementation */
+        get: operations["get_implementation_api_v1_studies__study_id__implementation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/implementation/{implementation_id}/files/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Implementation File
+         * @description One file of the generated code, as text (never rendered as HTML by the browser).
+         */
+        get: operations["get_implementation_file_api_v1_studies__study_id__implementation__implementation_id__files__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/{study_id}/inference": {
         parameters: {
             query?: never;
@@ -342,6 +399,27 @@ export interface paths {
         put?: never;
         /** Start Lab Run */
         post: operations["start_lab_run_api_v1_studies__study_id__lab_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Overview */
+        get: operations["get_overview_api_v1_studies__study_id__overview_get"];
+        put?: never;
+        /**
+         * Queue Overview
+         * @description Queue the overview for a Study made before overviews existed (the worker writes it).
+         */
+        post: operations["queue_overview_api_v1_studies__study_id__overview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -433,6 +511,44 @@ export interface paths {
         put?: never;
         /** Deny Plan */
         post: operations["deny_plan_api_v1_studies__study_id__plan_deny_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Questions */
+        get: operations["list_questions_api_v1_studies__study_id__questions_get"];
+        put?: never;
+        /**
+         * Ask Question
+         * @description Record a question; the worker answers it from the paper (poll the question).
+         */
+        post: operations["ask_question_api_v1_studies__study_id__questions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/studies/{study_id}/questions/{question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Question */
+        get: operations["get_question_api_v1_studies__study_id__questions__question_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -576,6 +692,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/{study_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Usage */
+        get: operations["get_usage_api_v1_studies__study_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -709,6 +842,19 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** AskRequest */
+        AskRequest: {
+            /** Question */
+            question: string;
+        };
+        /**
+         * AuthProviders
+         * @description Which sign-in methods this deployment offers besides email and password.
+         */
+        AuthProviders: {
+            /** Google */
+            google: boolean;
+        };
         /**
          * AuthState
          * @description The logged-in user, and the CSRF token to send on every unsafe request.
@@ -716,6 +862,12 @@ export interface components {
         AuthState: {
             /** Csrf Token */
             csrf_token: string;
+            /**
+             * Method
+             * @default password
+             * @enum {string}
+             */
+            method: "password" | "google";
             user: components["schemas"]["UserOut"];
         };
         /** BundleFileOut */
@@ -726,6 +878,32 @@ export interface components {
             name: string;
             /** Sha256 */
             sha256: string;
+        };
+        /** CheckedClaim */
+        CheckedClaim: {
+            /** Evidence Id */
+            evidence_id: string | null;
+            /** Page */
+            page: number;
+            /** Quote */
+            quote: string | null;
+            /** Text */
+            text: string;
+            /** Verified */
+            verified: boolean;
+        };
+        /** CheckedTerm */
+        CheckedTerm: {
+            /** Evidence Id */
+            evidence_id: string | null;
+            /** Meaning */
+            meaning: string;
+            /** Page */
+            page: number;
+            /** Term */
+            term: string;
+            /** Verified */
+            verified: boolean;
         };
         /**
          * ComparisonOut
@@ -754,7 +932,7 @@ export interface components {
             scoped: components["schemas"]["ScopedClassOut"] | null;
             /**
              * Settings
-             * @description Counts of each provenance label among the parameters the runs used.
+             * @description Number of distinct settings per run label in the config diffs of the runs the verdicts used. A setting labelled differently in different runs is counted under each label.
              */
             settings: {
                 [key: string]: number;
@@ -801,6 +979,26 @@ export interface components {
             paused: boolean;
             /** Reason */
             reason: string;
+        };
+        /** ComputeUsageOut */
+        ComputeUsageOut: {
+            cost_basis: components["schemas"]["CostBasis"];
+            /** Cost Usd */
+            cost_usd: string;
+            /** Entry Key */
+            entry_key: string | null;
+            /** Est Cost Usd */
+            est_cost_usd: string | null;
+            fidelity: components["schemas"]["Fidelity"] | null;
+            purpose: components["schemas"]["RunPurpose"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Seed */
+            seed: number | null;
+            status: components["schemas"]["RunStatus"];
         };
         /**
          * ConfigDiff
@@ -904,7 +1102,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.24.0
+             * @default 0.28.0
              */
             schema_version: string;
             /** Seq */
@@ -1194,7 +1392,11 @@ export interface components {
         ImplementationOut: {
             /** Content Hash */
             content_hash: string;
+            /** Created At */
+            created_at: string | null;
             environment: components["schemas"]["EnvironmentOut"] | null;
+            /** Failure Reason */
+            failure_reason: string | null;
             /** Files */
             files: components["schemas"]["BundleFileOut"][];
             /**
@@ -1204,6 +1406,12 @@ export interface components {
             id: string;
             /** L0 Status */
             l0_status: string;
+            /**
+             * Origin
+             * @default generated
+             * @enum {string}
+             */
+            origin: "generated" | "repository";
             /** Repair Rounds */
             repair_rounds: number;
             /** Replayed */
@@ -1228,6 +1436,37 @@ export interface components {
             l0_status: "pending" | "passed" | "failed";
             /** Round */
             round: number;
+        };
+        /**
+         * ImplementationVersionOut
+         * @description One implementation of a Study, newest first in `ImplementationViewOut.versions`.
+         */
+        ImplementationVersionOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Files */
+            files: components["schemas"]["BundleFileOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** L0 Status */
+            l0_status: string;
+            /** Revision Number */
+            revision_number: number | null;
+        };
+        /**
+         * ImplementationViewOut
+         * @description The Code tab: the current revision's implementation and every earlier one.
+         */
+        ImplementationViewOut: {
+            current: components["schemas"]["ImplementationOut"] | null;
+            /** Versions */
+            versions: components["schemas"]["ImplementationVersionOut"][];
         };
         /**
          * InferenceDecision
@@ -1276,6 +1515,8 @@ export interface components {
         InferenceStudyOut: {
             /** Cost Usd */
             cost_usd: string;
+            /** Created At */
+            created_at: string | null;
             /** Created Revision Number */
             created_revision_number: number | null;
             decision: components["schemas"]["InferenceDecision"] | null;
@@ -1424,6 +1665,24 @@ export interface components {
             /** Version */
             version: string;
         };
+        /**
+         * LlmUsageOut
+         * @description Model calls for one step (the gateway's `purpose`), summed.
+         */
+        LlmUsageOut: {
+            /** Calls */
+            calls: number;
+            /** Cost Usd */
+            cost_usd: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Purpose */
+            purpose: string;
+            /** Replayed Calls */
+            replayed_calls: number;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -1508,6 +1767,37 @@ export interface components {
          * @enum {string}
          */
         PaperClass: "ml_training" | "ml_finetune" | "ml_inference_eval" | "rl" | "classical_ml" | "algorithmic" | "scientific_simulation" | "statistical_analysis" | "theory_only" | "non_computational";
+        /**
+         * PaperOverviewContent
+         * @description Stored in `paper_overviews.content`.
+         */
+        PaperOverviewContent: {
+            /** Did */
+            did: components["schemas"]["CheckedClaim"][];
+            /** Found */
+            found: components["schemas"]["CheckedClaim"][];
+            /** Questions */
+            questions: string[];
+            /** Summary */
+            summary: components["schemas"]["CheckedClaim"][];
+            /** Terms */
+            terms: components["schemas"]["CheckedTerm"][];
+        };
+        /** PaperOverviewOut */
+        PaperOverviewOut: {
+            content: components["schemas"]["PaperOverviewContent"] | null;
+            /** Fallback Questions */
+            fallback_questions: string[];
+            /** Generated At */
+            generated_at: string | null;
+            /** Model */
+            model: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "missing" | "pending" | "ready" | "failed";
+        };
         /** ParameterOut */
         ParameterOut: {
             /** Alternatives */
@@ -1527,8 +1817,7 @@ export interface components {
             impact: string | null;
             /** Inferable */
             inferable: boolean;
-            /** Label */
-            label: string;
+            label: components["schemas"]["ProvenanceLabel"];
             /** Path */
             path: string;
             /** Rationale */
@@ -1648,6 +1937,37 @@ export interface components {
             q95: number | null;
             /** Screen Index */
             screen_index: number | null;
+        };
+        /**
+         * ProvenanceLabel
+         * @enum {string}
+         */
+        ProvenanceLabel: "STATED" | "DERIVED" | "DEFAULTED" | "ASSUMED" | "INFERRED" | "USER_CONFIRMED" | "REDUCED";
+        /** QuestionOut */
+        QuestionOut: {
+            /** Answer */
+            answer: components["schemas"]["CheckedClaim"][];
+            /** Answered At */
+            answered_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Found */
+            found: boolean | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Question */
+            question: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "answered" | "failed";
         };
         /** ReadyResponse */
         ReadyResponse: {
@@ -1844,6 +2164,8 @@ export interface components {
         RunDetailOut: {
             /** Artifacts */
             artifacts: components["schemas"]["ArtifactOut"][];
+            /** Artifacts Note */
+            artifacts_note: string | null;
             /** Artifacts Truncated */
             artifacts_truncated: boolean;
             backend: components["schemas"]["ComputeBackendName"] | null;
@@ -1893,6 +2215,8 @@ export interface components {
             id: string;
             /** Image Digest */
             image_digest: string | null;
+            /** Implementation Id */
+            implementation_id: string | null;
             /** Limits */
             limits: {
                 [key: string]: unknown;
@@ -1964,6 +2288,8 @@ export interface components {
         };
         /** RunOut */
         RunOut: {
+            /** Artifacts Note */
+            artifacts_note: string | null;
             backend: components["schemas"]["ComputeBackendName"] | null;
             /** Comparable */
             comparable: boolean;
@@ -1987,6 +2313,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Implementation Id */
+            implementation_id: string | null;
             purpose: components["schemas"]["RunPurpose"];
             reused_from: components["schemas"]["ReusedFrom"] | null;
             /** Seed */
@@ -2138,8 +2466,7 @@ export interface components {
             id: string;
             /** Is Fake */
             is_fake: boolean;
-            /** Status */
-            status: string;
+            status: components["schemas"]["StudyStatus"];
             /** Title */
             title: string;
             /**
@@ -2164,6 +2491,12 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * StudyStatus
+         * @description The states of a Study (ADR 0007; transitions in app/studies/states.py).
+         * @enum {string}
+         */
+        StudyStatus: "CREATED" | "INGESTING" | "EXTRACTING" | "PLANNING" | "GENERATING" | "EXECUTING" | "COMPARING" | "DIAGNOSING" | "INFERRING" | "REVISING" | "AWAITING_INPUT" | "AWAITING_APPROVAL" | "PAUSED" | "CLASSIFIED" | "FAILED" | "BLOCKED" | "CANCELLED";
         /**
          * StudyTransitionPayload
          * @description One change of a Study's state.
@@ -2203,6 +2536,11 @@ export interface components {
             /** Targets */
             targets: components["schemas"]["TargetOut"][];
         };
+        /**
+         * TargetKind
+         * @enum {string}
+         */
+        TargetKind: "scalar" | "curve" | "ordering" | "trend" | "qualitative";
         /** TargetOut */
         TargetOut: {
             /**
@@ -2224,8 +2562,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Kind */
-            kind: string;
+            kind: components["schemas"]["TargetKind"];
             /** Metric */
             metric: string | null;
             /** Observed */
@@ -2262,6 +2599,30 @@ export interface components {
             prior: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * UsageOut
+         * @description Everything a Study has cost so far (UI overhaul: one collapsed "Usage & cost" panel).
+         */
+        UsageOut: {
+            /** Budget Usd */
+            budget_usd: string;
+            /** Compute */
+            compute: components["schemas"]["ComputeUsageOut"][];
+            /** Compute Cost Usd */
+            compute_cost_usd: string;
+            /** Llm */
+            llm: components["schemas"]["LlmUsageOut"][];
+            /** Llm Cost Usd */
+            llm_cost_usd: string;
+            /** Plan Actual Usd */
+            plan_actual_usd: string | null;
+            /** Plan Estimate Usd */
+            plan_estimate_usd: string | null;
+            /** Remaining Usd */
+            remaining_usd: string;
+            /** Spent Usd */
+            spent_usd: string;
         };
         /** UserOut */
         UserOut: {
@@ -2461,6 +2822,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthState"];
+                };
+            };
+        };
+    };
+    providers_api_v1_auth_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthProviders"];
                 };
             };
         };
@@ -2863,6 +3244,70 @@ export interface operations {
             };
         };
     };
+    get_implementation_api_v1_studies__study_id__implementation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImplementationViewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_implementation_file_api_v1_studies__study_id__implementation__implementation_id__files__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+                implementation_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_inferences_api_v1_studies__study_id__inference_get: {
         parameters: {
             query?: never;
@@ -3029,6 +3474,68 @@ export interface operations {
             };
         };
     };
+    get_overview_api_v1_studies__study_id__overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperOverviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    queue_overview_api_v1_studies__study_id__overview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperOverviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_package_api_v1_studies__study_id__package_get: {
         parameters: {
             query?: never;
@@ -3179,6 +3686,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_questions_api_v1_studies__study_id__questions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_question_api_v1_studies__study_id__questions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_question_api_v1_studies__study_id__questions__question_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionOut"];
                 };
             };
             /** @description Validation Error */
@@ -3467,6 +4072,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudyUnderstanding"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_usage_api_v1_studies__study_id__usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"];
                 };
             };
             /** @description Validation Error */

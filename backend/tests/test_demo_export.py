@@ -45,7 +45,7 @@ async def test_a_classified_study_exports_without_private_values(
     assert report["status"] == 200
     assert report["body"]["report"]["classification"]
     me = json.loads(files["auth/me.json"])["body"]
-    assert me["user"]["email"] == "offline demo"  # never the owner's address
+    assert me["user"]["email"] == "Offline mode"  # never the owner's address
     assert b"o@x.org" not in b"".join(files.values())  # the owner's e-mail
     manifest = json.loads(files["manifest.json"])
     assert manifest["studies"][0]["hardware"] == "fake, CPU"

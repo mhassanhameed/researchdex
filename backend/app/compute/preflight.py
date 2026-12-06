@@ -11,6 +11,8 @@ download and never changes what a run sees) are reported as warnings.
 
 from __future__ import annotations
 
+import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +26,18 @@ from app.core.errors import AppError
 
 class MissingPathsError(AppError):
     code = "missing_paths"
+
+
+class UnwritablePathsError(AppError):
+    code = "unwritable_paths"
+
+
+# The 30 Nov 2026 incident: the worker (uid 10001) found its state volume root-owned and failed
+# on the first spend-log write, deep inside a run. The image now creates the directory owned by
+# 10001 (new volumes inherit it); a volume created before that needs this once (RUNBOOK).
+VOLUME_FIX_HINT = (
+    "docker run --rm -v researchdex_worker-state:/v alpine:3.20 chown -R 10001:10001 /v"
+)
 
 
 @dataclass(frozen=True)
@@ -113,3 +127,57 @@ def check_paths(checks: list[PathCheck]) -> list[PathCheck]:
             details=[str(c.path) for c in required],
         )
     return missing
+
+
+def writable_paths(settings: Settings) -> list[PathCheck]:
+    """Directories this worker writes to: each spend log when its provider is in use (the LLM log
+    in live mode, the compute log with Modal: both in production), and recordings when live."""
+    checks: list[PathCheck] = []
+    if settings.llm_mode is LlmModeName.LIVE:
+        checks += [
+            PathCheck("LLM spend log (LLM_SPEND_LOG)", settings.llm_spend_log.parent, True, True),
+            PathCheck(
+                "LLM recordings (LLM_RECORDINGS_DIR)", settings.llm_recordings_dir, True, True
+            ),
+            PathCheck(
+                "Coder recordings (LLM_CODER_RECORDINGS_DIR)",
+                settings.llm_coder_recordings_dir,
+                True,
+                True,
+            ),
+        ]
+    if settings.resolved_compute_backend is ComputeBackendName.MODAL:
+        checks.append(
+            PathCheck(
+                "compute spend log (COMPUTE_SPEND_LOG)",
+                settings.compute_spend_log.parent,
+                True,
+                True,
+            )
+        )
+    return checks
+
+
+def _writable(directory: Path) -> bool:
+    """Create the directory if needed, then prove a file can be written there."""
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=".preflight-", dir=directory)
+        os.close(fd)
+        Path(name).unlink()
+    except OSError:
+        return False
+    return True
+
+
+def check_writable(checks: list[PathCheck]) -> None:
+    """Raise naming every directory this process cannot write, with the fix for the volume."""
+    bad = [c for c in checks if not _writable(c.path)]
+    if bad:
+        names = "; ".join(f"{c.purpose}: {c.path}" for c in bad)
+        raise UnwritablePathsError(
+            f"the worker (uid {os.getuid()}) cannot write {len(bad)} path(s): {names}. "
+            "In production the state volume must be owned by uid 10001; fix an existing "
+            f"volume once with: {VOLUME_FIX_HINT}",
+            details=[str(c.path) for c in bad],
+        )

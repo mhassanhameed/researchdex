@@ -12,11 +12,13 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import dev, events
 from app.api.router import API_V1_PREFIX, root_router
+from app.auth.fake_oidc import FakeOidc
 from app.core.artifacts import S3ArtifactStore
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -47,6 +49,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     session_factory = create_session_factory(engine)
     bus = EventBus(redis)
     arxiv_http = create_arxiv_http_client()
+    # ADR 0017: the OpenID token and key endpoints (Google, or the developers' fake provider).
+    oidc_http = httpx.AsyncClient(follow_redirects=False, timeout=15)
 
     app.state.engine = engine
     app.state.session_factory = session_factory
@@ -55,6 +59,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.event_store = EventStore(session_factory, bus)
     app.state.artifact_store = S3ArtifactStore(settings)
     app.state.arxiv_fetcher = ArxivFetcher(arxiv_http, timeout_s=settings.arxiv_timeout_s)
+    app.state.oidc_http = oidc_http
+    app.state.fake_oidc = FakeOidc() if settings.oidc_fake_enabled else None
     app.state.background_tasks = set()  # in-process tasks (e.g. fake runs), cancelled below
     logger.info("startup", env=settings.app_env.value, version=settings.app_version)
     try:
@@ -62,6 +68,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     finally:
         await _cancel_background_tasks(app.state.background_tasks)
         await arxiv_http.aclose()
+        await oidc_http.aclose()
         await redis.aclose()
         await engine.dispose()
         logger.info("shutdown")

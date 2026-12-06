@@ -1,25 +1,69 @@
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
-const buttonVariants = cva(
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55",
+export const buttonVariants = cva(
+  [
+    "inline-flex min-h-11 select-none items-center justify-center gap-2 whitespace-nowrap rounded-md",
+    "font-medium transition-[background-color,border-color,color,box-shadow] duration-150",
+    "disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
+    "sm:min-h-9 [&_svg]:size-4 [&_svg]:shrink-0",
+  ],
   {
     variants: {
       variant: {
-        primary: "bg-accent text-white hover:bg-accent-strong",
-        quiet: "border border-line bg-surface text-ink hover:bg-paper",
+        primary:
+          "bg-accent text-white shadow-xs hover:bg-accent-strong active:bg-a-800 focus-visible:outline-offset-2",
+        secondary:
+          "border border-line-strong bg-surface text-ink shadow-xs hover:border-n-300 hover:bg-n-50 active:bg-n-100",
+        ghost: "text-ink-soft hover:bg-n-100 hover:text-ink active:bg-n-150",
+        danger: "bg-danger text-white shadow-xs hover:bg-[#9a1d13] active:bg-[#7f180f]",
+        link: "min-h-0 px-0 text-accent underline-offset-4 hover:underline sm:min-h-0",
+      },
+      size: {
+        sm: "px-2.5 text-sm",
+        md: "px-3.5 text-sm",
+        lg: "px-5 text-base sm:min-h-11",
       },
     },
-    defaultVariants: { variant: "primary" },
+    compoundVariants: [{ variant: "link", className: "px-0" }],
+    defaultVariants: { variant: "primary", size: "md" },
   },
 );
 
 type ButtonProps = ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & { asChild?: boolean };
+  VariantProps<typeof buttonVariants> & { asChild?: boolean; loading?: boolean };
 
-export function Button({ className, variant, asChild = false, ...props }: ButtonProps) {
+/** `quiet` is the Stage 1-7 name of `secondary`, kept so older call sites read the same. */
+export function Button({
+  className,
+  variant,
+  size,
+  asChild = false,
+  loading = false,
+  children,
+  disabled,
+  ...props
+}: Omit<ButtonProps, "variant"> & { variant?: ButtonProps["variant"] | "quiet" }) {
   const Component = asChild ? Slot : "button";
-  return <Component className={cn(buttonVariants({ variant }), className)} {...props} />;
+  const resolved = variant === "quiet" ? "secondary" : variant;
+  return (
+    <Component
+      className={cn(buttonVariants({ variant: resolved, size }), className)}
+      disabled={asChild ? undefined : disabled || loading}
+      aria-busy={loading || undefined}
+      {...props}
+    >
+      {asChild ? (
+        children
+      ) : (
+        <>
+          {loading ? <Loader2 aria-hidden className="animate-spin" /> : null}
+          {children}
+        </>
+      )}
+    </Component>
+  );
 }

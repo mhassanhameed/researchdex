@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Comparison, VerdictView } from "@/api/client";
-import { ReportView } from "./ReportView";
+import { plainHypothesis, ReportView } from "./ReportView";
 
 const VERDICT: VerdictView = {
   id: "v1",
@@ -59,20 +59,67 @@ const REPORT: Comparison = {
 };
 
 describe("ReportView", () => {
-  it("shows the class, reasons and outcomes exactly as the backend returns them", () => {
+  it("counts the settings the runs chose, by label, in one always-true sentence", () => {
     render(<ReportView report={REPORT} />);
-    expect(screen.getByTestId("classification")).toHaveTextContent("PARTIAL");
+    expect(
+      screen.getByText(
+        "Settings the runs had to choose or change, by where the value came from: " +
+          "4 our assumption · 2 standard default.",
+        { exact: false },
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows plain labels backed by the exact backend values", () => {
+    render(<ReportView report={REPORT} />);
+    const cls = screen.getByTestId("classification");
+    expect(cls).toHaveTextContent("Partial");
+    expect(cls).toHaveAttribute("data-formal", "PARTIAL");
+    expect(
+      screen.getByText("Some main results matched the paper and others didn't."),
+    ).toBeInTheDocument();
     expect(within(screen.getByTestId("reasons")).getByText(/^PARTIAL because/)).toBeInTheDocument();
-    const outcomes = screen.getAllByTestId("verdict-outcome").map((o) => o.textContent);
-    expect(outcomes).toEqual(["not_equivalent", "equivalent_approximate"]);
+    const outcomes = screen.getAllByTestId("verdict-outcome");
+    expect(outcomes.map((o) => o.textContent)).toEqual(["Doesn't match", "Close match"]);
+    expect(outcomes.map((o) => o.getAttribute("data-formal"))).toEqual([
+      "not_equivalent",
+      "equivalent_approximate",
+    ]);
     expect(screen.getAllByText(/1 reused from the cache/)).toHaveLength(2);
     expect(screen.getAllByText(/Table 1/).length).toBeGreaterThan(0);
-    expect(screen.getByRole("img", { name: /90% interval/ })).toBeInTheDocument();
     expect(screen.getByText("figure and table disagree")).toBeInTheDocument();
     expect(screen.getAllByText(/reused from run o1 \(2026-11-11, modal, 1 CPU\)/)).toHaveLength(2);
   });
 
-  it("shows the scoped class next to the whole-paper class, with every excluded target", () => {
+  it("writes the scalar verdict as a sentence and draws paper, ours and the bands", () => {
+    const report: Comparison = {
+      ...REPORT,
+      verdicts: [
+        {
+          ...VERDICT,
+          stats: {
+            ...VERDICT.stats,
+            paper: 99.54,
+            mean: 94.44,
+            n: 5,
+            family: "accuracy",
+            level: 0.9,
+          },
+        },
+      ],
+    };
+    render(<ReportView report={report} />);
+    expect(
+      screen.getByText(
+        "Paper: 99.54%. Our runs (5 repeats): 94.44% on average, 5.1 points lower. That's outside the ±1.5-point range we count as a close match.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /Paper 99.54%; ours 94.44% on average, 90% interval/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the scoped class first and lists every excluded target", () => {
     const scoped: Comparison = {
       ...REPORT,
       classification: "INCONCLUSIVE",
@@ -90,19 +137,34 @@ describe("ReportView", () => {
         ],
       },
     };
-    render(<ReportView report={scoped} />);
-    expect(screen.getByTestId("scoped-classification")).toHaveTextContent(
-      "APPROXIMATE within approved scope",
-    );
-    expect(screen.getByTestId("classification")).toHaveTextContent("INCONCLUSIVE");
-    expect(screen.getByText("Whole paper")).toBeInTheDocument();
+    render(<ReportView report={scoped} formal />);
+    expect(screen.getByTestId("scoped-classification")).toHaveTextContent("Approximate");
+    expect(screen.getByTestId("classification")).toHaveTextContent("Inconclusive");
+    expect(screen.getByText("APPROXIMATE within approved scope")).toBeInTheDocument();
     const excluded = within(screen.getByTestId("scope-excluded"));
     expect(excluded.getByText("ImageNet top-5 error")).toBeInTheDocument();
-    expect(excluded.getByText("undetermined")).toBeInTheDocument();
+    expect(excluded.getByText("Not enough evidence to tell")).toBeInTheDocument();
+  });
+
+  it("marks a fitted verdict as not independent evidence", () => {
+    render(<ReportView report={{ ...REPORT, verdicts: [{ ...VERDICT, fitted: true }] }} />);
+    expect(screen.getByText(/isn't\s+independent evidence/)).toBeInTheDocument();
   });
 
   it("never says reproduced", () => {
-    const { container } = render(<ReportView report={REPORT} />);
+    const { container } = render(<ReportView report={REPORT} formal />);
     expect(container.textContent?.toLowerCase()).not.toContain("reproduced");
+  });
+});
+
+describe("plainHypothesis", () => {
+  it("writes the explanation from its kind, keeping the engine's words out of the main text", () => {
+    const h = REPORT.hypotheses[0];
+    if (!h) throw new Error("fixture");
+    expect(plainHypothesis(h).title).toBe("Learning rate may matter");
+    expect(plainHypothesis(h).text).not.toMatch(/ASSUMED/);
+    expect(plainHypothesis({ ...h, kind: "health" }).title).toBe(
+      "Our runs may not have trained properly",
+    );
   });
 });

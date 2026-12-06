@@ -1,10 +1,28 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { LogOut } from "lucide-react";
+import type { ReactNode } from "react";
 import { api, meQuery } from "@/api/client";
+import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/toast";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { DEMO } from "@/demo/demo";
 import { DemoBanner } from "@/demo/DemoBanner";
 
+function NavLink({ to, children }: { to: "/" | "/evaluation" | "/ops"; children: ReactNode }) {
+  return (
+    <Link
+      to={to}
+      activeOptions={{ exact: to === "/" }}
+      className="inline-flex min-h-11 shrink-0 items-center rounded-md px-2.5 text-sm whitespace-nowrap font-medium text-muted transition-colors hover:bg-n-100 hover:text-ink data-[status=active]:text-ink sm:min-h-8"
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** The frame around every signed-in page. */
 export function Shell() {
   const { data } = useSuspenseQuery(meQuery);
   const client = useQueryClient();
@@ -18,31 +36,64 @@ export function Shell() {
   });
 
   return (
-    <div className="min-h-dvh">
-      <DemoBanner />
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2">
-          <Link to="/" className="inline-flex min-h-11 items-center font-mono text-sm text-accent">
-            ResearchDex
-          </Link>
-          <div className="flex min-w-0 items-center gap-3">
-            {data.user.role === "admin" ? (
-              <Link to="/ops" className="inline-flex min-h-11 items-center text-sm text-accent">
-                Ops
-              </Link>
-            ) : null}
-            <span className="hidden truncate text-sm text-muted sm:inline">{data.user.email}</span>
-            {DEMO ? null : (
-              <Button variant="quiet" onClick={() => logout.mutate()} disabled={logout.isPending}>
-                Log out
-              </Button>
-            )}
+    <TooltipProvider>
+      <div className="min-h-dvh">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-md"
+        >
+          Skip to content
+        </a>
+        <DemoBanner />
+        <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/75">
+          <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
+            <Link
+              to="/"
+              className="mr-1 inline-flex min-h-11 shrink-0 items-center rounded-md"
+              aria-label="ResearchDex, your studies"
+            >
+              {/* An admin has a third link: on a phone the mark alone leaves room for it. */}
+              <Logo compact={data.user.role === "admin"} />
+            </Link>
+            <nav aria-label="Main" className="flex min-w-0 items-center gap-0.5">
+              <NavLink to="/">Studies</NavLink>
+              <NavLink to="/evaluation">Evaluation</NavLink>
+              {data.user.role === "admin" ? <NavLink to="/ops">Ops</NavLink> : null}
+            </nav>
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              <span
+                className="hidden max-w-64 truncate text-sm text-muted md:inline"
+                title={`${data.user.email}, signed in with ${data.method === "google" ? "Google" : "email and password"}`}
+                data-testid="account"
+              >
+                {data.user.email}
+                {DEMO ? null : (
+                  <span className="text-faint">
+                    {" "}
+                    · {data.method === "google" ? "Google" : "Password"}
+                  </span>
+                )}
+              </span>
+              {DEMO ? null : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => logout.mutate()}
+                  disabled={logout.isPending}
+                  aria-label="Log out"
+                >
+                  <LogOut aria-hidden />
+                  <span className="hidden sm:inline">Log out</span>
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
-        <Outlet />
-      </main>
-    </div>
+        </header>
+        <main id="main" className="mx-auto max-w-6xl px-4 pt-6 pb-16 sm:px-6 sm:pt-8">
+          <Outlet />
+        </main>
+        <Toaster />
+      </div>
+    </TooltipProvider>
   );
 }

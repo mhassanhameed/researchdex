@@ -66,6 +66,7 @@ async def test_password_is_stored_as_argon2id_and_token_only_as_a_hash(
         user = (await session.scalars(select(User))).one()
         stored = (await session.scalars(select(UserSession))).one()
 
+    assert user.password_hash is not None  # a password account (Google-only accounts have none)
     assert user.password_hash.startswith("$argon2id$")
     assert PASSWORD not in user.password_hash
     assert stored.token_hash != token

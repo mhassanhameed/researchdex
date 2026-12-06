@@ -1,0 +1,22 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 1,
+        "quote": "We use the digits dataset distributed with scikit-learn, which has 1797 images of 8 by 8 pixels.",
+        "text": "The dataset is the digits dataset distributed with scikit-learn, and it contains 1797 images."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:31:52.810894+00:00",
+  "request_hash": "92db73c6edbad1ea4e6f99e2f5532613be435b538d081985fbc2cbc3cfb2b59d",
+  "usage": {
+    "cache_creation_input_tokens": 1207,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 203,
+    "output_tokens": 101
+  }
+}

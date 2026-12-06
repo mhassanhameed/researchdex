@@ -1,0 +1,27 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 8,
+        "quote": "In the current setup with full-batch gradient descent, memory requirement grows linearly in the size of the dataset.",
+        "text": "With full-batch gradient descent, the memory needed grows linearly with the size of the dataset."
+      },
+      {
+        "page": 8,
+        "quote": "We have shown that for large graphs that do not \ufb01t in GPU memory, training on CPU can still be a viable option. Mini-batch stochastic gradient descent can alleviate this issue.",
+        "text": "The paper says training on CPU can still work for large graphs that do not fit in GPU memory, and that mini-batch stochastic gradient descent could ease the memory issue."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:35:38.894273+00:00",
+  "request_hash": "f09f79f629d582737acf9bc972a9729ae1ae7135ccdd8f86ece8d724ceb72209",
+  "usage": {
+    "cache_creation_input_tokens": 1634,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 205,
+    "output_tokens": 227
+  }
+}

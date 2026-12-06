@@ -1,0 +1,125 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "did": [
+      {
+        "page": 2,
+        "quote": "Formally, denoting the desired underlying mapping as H(x), we let the stacked nonlinear layers \ufb01t another mapping of F(x) := H(x)\u2212x.",
+        "text": "They reformulated stacked layers to fit a residual function F(x) = H(x) - x, so the block outputs F(x) + x."
+      },
+      {
+        "page": 2,
+        "quote": "Identity shortcut connections add neither extra parameter nor computational complexity.",
+        "text": "They used shortcut connections that skip layers and add the input to the output, with no extra parameters for identity shortcuts."
+      },
+      {
+        "page": 7,
+        "quote": "We construct 101-layer and 152-layer ResNets by using more 3-layer blocks (Table 1).",
+        "text": "They compared plain and residual networks on ImageNet, using 18- and 34-layer versions and deeper bottleneck versions."
+      },
+      {
+        "page": 8,
+        "quote": "We set n = 200 that leads to a 1202-layer network, which is trained as described above.",
+        "text": "On CIFAR-10 they tested residual nets of 20 to 1202 layers."
+      }
+    ],
+    "found": [
+      {
+        "page": 5,
+        "quote": "34-layer plain net has higher training error throughout the whole training procedure",
+        "text": "The deeper plain network had higher training error than the shallower one, which the authors call the degradation problem."
+      },
+      {
+        "page": 5,
+        "quote": "First, the situation is reversed with residual learning \u2013 the 34-layer ResNet is better than the 18-layer ResNet (by 2.8%).",
+        "text": "With residual learning the 34-layer net beat the 18-layer one, reversing the plain-net result."
+      },
+      {
+        "page": 7,
+        "quote": "Our 152-layer ResNet has a single-model top-5 validation error of 4.49%.",
+        "text": "The 152-layer ResNet reached 4.49% single-model top-5 validation error, and an ensemble reached 3.57% top-5 test error."
+      },
+      {
+        "page": 7,
+        "quote": "the 152-layer ResNet (11.3 billion FLOPs) still has lower complexity than VGG-16/19 nets (15.3/19.6 billion FLOPs).",
+        "text": "The 152-layer ResNet has lower complexity than VGG-16/19 despite being much deeper."
+      },
+      {
+        "page": 8,
+        "quote": "The testing result of this 1202-layer network is worse than that of our 110-layer network",
+        "text": "The 1202-layer CIFAR-10 net trained without difficulty but tested worse than the 110-layer net; the authors attribute this to overfitting."
+      },
+      {
+        "page": 8,
+        "quote": "we ob-\ntain a 6.0% increase in COCO\u2019s standard metric (mAP@[.5, .95]), which is a 28% relative improvement.",
+        "text": "On COCO detection, replacing VGG-16 with ResNet-101 gave a 28% relative improvement."
+      }
+    ],
+    "questions": [
+      "Why do deeper plain networks get worse?",
+      "How do identity shortcuts avoid adding parameters?",
+      "How deep did the networks go on ImageNet and CIFAR-10?",
+      "Do the gains carry over to tasks beyond classification?",
+      "What limits are reported for very deep models?"
+    ],
+    "summary": [
+      {
+        "page": 1,
+        "quote": "We present a residual learning framework to ease the training of networks that are substantially deeper than those used previously.",
+        "text": "Very deep neural networks are hard to train, and adding layers can raise training error. The paper proposes residual learning, where layers learn a correction to their input instead of a full mapping."
+      },
+      {
+        "page": 1,
+        "quote": "We provide comprehensive empirical evidence showing that these residual networks are easier to optimize, and can gain accuracy from considerably increased depth.",
+        "text": "The authors report that these residual networks are easier to optimize and gain accuracy from greater depth."
+      }
+    ],
+    "terms": [
+      {
+        "meaning": "Layers learn the difference between the desired output and the input, rather than the full output.",
+        "page": 2,
+        "quote": "we explicitly let these layers \ufb01t a residual mapping.",
+        "term": "Residual learning"
+      },
+      {
+        "meaning": "A link that skips one or more layers and adds the input to a later output.",
+        "page": 2,
+        "quote": "Shortcut connections [2, 34, 49] are those skipping one or more layers.",
+        "term": "Shortcut connection"
+      },
+      {
+        "meaning": "Adding layers to an already deep network makes accuracy saturate and then get worse, even on training data.",
+        "page": 1,
+        "quote": "with the network depth increasing, accuracy gets saturated (which might be unsurprising) and then degrades rapidly.",
+        "term": "Degradation problem"
+      },
+      {
+        "meaning": "The same architecture as a ResNet but without shortcut connections.",
+        "page": 2,
+        "quote": "the counterpart \u201cplain\u201d nets (that simply stack layers)",
+        "term": "Plain network"
+      },
+      {
+        "meaning": "A three-layer block (1\u00d71, 3\u00d73, 1\u00d71 convolutions) that shrinks then restores dimensions to save compute.",
+        "page": 6,
+        "quote": "The three layers are 1\u00d71, 3\u00d73, and 1\u00d71 convolutions, where the 1\u00d71 layers are responsible for reducing and then increasing (restoring) dimensions",
+        "term": "Bottleneck design"
+      },
+      {
+        "meaning": "A layer that normalizes signals during training; used after each convolution here.",
+        "page": 4,
+        "quote": "We adopt batch normalization (BN) [16] right after each convolution and before activation, following [16].",
+        "term": "Batch normalization (BN)"
+      }
+    ]
+  },
+  "purpose": "overview",
+  "recorded_at": "2026-12-06T11:35:03.632450+00:00",
+  "request_hash": "0fc1d1abc937ed88817a6444f2891cbc6296e921a834153864713d8ad90e0671",
+  "usage": {
+    "cache_creation_input_tokens": 26669,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 235,
+    "output_tokens": 1739
+  }
+}

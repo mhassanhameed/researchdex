@@ -3,40 +3,198 @@
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
+/*
+ * ResearchDex design tokens (UI overhaul, Dec 2026). One neutral scale, one accent (deep teal),
+ * four semantic colours with tinted backgrounds, a 4px spacing grid (Tailwind's default), and
+ * radius / shadow / type scales. Text colours meet WCAG AA on white and on the canvas:
+ * ink 16:1, muted 5.9:1, accent 7.4:1, every semantic fg ≥ 5:1 on its own bg.
+ */
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --color-paper: #f6f4ee;
-  --color-surface: #fffefb;
-  --color-ink: #1b2428;
-  --color-muted: #5a676d;
-  --color-line: #dcd8cc;
-  --color-accent: #0c5c63;
-  --color-accent-strong: #08444a;
-  --color-sim-bg: #fbedc8;
-  --color-sim-ink: #6b4800;
-  --color-danger: #a12a2a;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  /* neutral */
+  --color-n-0: #ffffff;
+  --color-n-25: #fbfcfc;
+  --color-n-50: #f6f7f7;
+  --color-n-100: #eef0f0;
+  --color-n-150: #e5e8e8;
+  --color-n-200: #d9dddd;
+  --color-n-300: #c2c8c8;
+  --color-n-400: #98a1a3;
+  --color-n-500: #6c7779;
+  --color-n-600: #545f61;
+  --color-n-700: #3e484a;
+  --color-n-800: #283133;
+  --color-n-900: #172022;
+  --color-n-950: #0d1415;
+
+  /* accent: deep teal */
+  --color-a-50: #eef7f7;
+  --color-a-100: #d6ecec;
+  --color-a-200: #acd7d8;
+  --color-a-300: #76bbbd;
+  --color-a-400: #3f9a9d;
+  --color-a-500: #1d7c80;
+  --color-a-600: #0c5c63;
+  --color-a-700: #0a4b51;
+  --color-a-800: #093c41;
+  --color-a-900: #082f33;
+
+  /* semantic: fg / bg / border */
+  --color-success: #1a6b3c;
+  --color-success-bg: #ecf7f0;
+  --color-success-line: #b9e2c7;
+  --color-warning: #8a5300;
+  --color-warning-bg: #fdf6e7;
+  --color-warning-line: #efd59b;
+  --color-danger: #b42318;
+  --color-danger-bg: #fdf1f0;
+  --color-danger-line: #f2c4c0;
+  --color-info: #1d5fa8;
+  --color-info-bg: #eff5fd;
+  --color-info-line: #c3d8f2;
+
+  /* roles (names kept from Stages 1-7 so every screen reads the same tokens) */
+  --color-paper: var(--color-n-50);
+  --color-surface: var(--color-n-0);
+  --color-raised: var(--color-n-25);
+  --color-ink: var(--color-n-900);
+  --color-ink-soft: var(--color-n-700);
+  --color-muted: var(--color-n-600);
+  --color-faint: #5d686a; /* ≥ 4.9:1 on the tinted backgrounds (axe, Phase 9) */
+  --color-line: var(--color-n-150);
+  --color-line-strong: var(--color-n-200);
+  --color-accent: var(--color-a-600);
+  --color-accent-strong: var(--color-a-700);
+  --color-accent-soft: var(--color-a-50);
+  --color-sim-bg: var(--color-warning-bg);
+  --color-sim-ink: var(--color-warning);
+
+  /* type scale (px / line-height) */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.6rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.375rem;
+
+  /* radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  /* shadow: hairline first, then soft depth */
+  --shadow-xs: 0 1px 0 rgb(13 20 21 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(13 20 21 / 0.06), 0 0 0 1px rgb(13 20 21 / 0.03);
+  --shadow-md: 0 4px 12px -2px rgb(13 20 21 / 0.08), 0 2px 4px -2px rgb(13 20 21 / 0.06);
+  --shadow-lg: 0 16px 40px -8px rgb(13 20 21 / 0.18), 0 6px 12px -6px rgb(13 20 21 / 0.1);
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-slide-in: slide-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes slide-in {
+    from {
+      transform: translateX(16px);
+      opacity: 0;
+    }
+  }
+  @keyframes pulse-soft {
+    50% {
+      opacity: 0.55;
+    }
+  }
+}
+
+:root {
+  --measure: 72ch;
+  --header-h: 3.5rem;
+  color-scheme: light;
 }
 
 html {
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: 16px;
   -webkit-text-size-adjust: 100%;
+  font-feature-settings: "cv11", "ss01";
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   overflow-wrap: anywhere;
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
+}
+
+/* Numbers line up in tables and values. */
+.tabular,
+td,
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+.measure {
+  max-width: var(--measure);
 }
 
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+  border-radius: 2px;
+}
+
+::selection {
+  background: var(--color-a-100);
+}
+
+/* Native disclosure: hide the default marker; our chevron carries the state. */
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary .disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
   .timeline-enter {
     animation: timeline-enter 180ms ease-out;
   }

@@ -4,6 +4,35 @@
 # RDX_TLS=internal use Caddy's own CA.
 # No proxy sits in front of Caddy, so no client-sent X-Forwarded-For is ever trusted.
 
+# Security audit L4 and ADR 0017: no Caddy log line ever holds a share token, a CSRF token or
+# an OAuth query. Caddy already redacts Cookie and Authorization; share tokens are in the path
+# (/r/<token>, the page; /api/v1/shared/<token>, its data), the CSRF token is a custom header,
+# the Google sign-in callback carries the one-time code and state in its query and the start URL
+# the invite code. The same filter is used by the access log (the site's `log`) and by the
+# default logger, which receives the error log (`http.log.error`, written with the full request
+# when the API is unreachable). Response Location headers are dropped too. CI checks all three.
+(redacted_log) {
+	output stdout
+	format filter {
+		wrap json
+		fields {
+			# Everything after a share prefix, and the whole query of the two Google routes
+			# (also with a trailing slash, doubled slashes or another letter case).
+			request>uri regexp "(?i)^(/+(?:r|api/v1/shared)/+|/+api/auth/google/(?:callback|start)[^?]*\?).*" "${1}REDACTED"
+			request>headers>X-Csrf-Token delete
+			request>headers>Referer delete
+			# The start route answers with a redirect to Google whose URL holds state and nonce.
+			resp_headers>Location delete
+		}
+	}
+}
+
+{
+	log default {
+		import redacted_log
+	}
+}
+
 {$RDX_HOST:localhost} {
 	# Production: RDX_TLS is the ACME e-mail (Let's Encrypt). Local prod-like: "internal".
 	tls {$RDX_TLS:internal}
@@ -54,18 +83,7 @@
 		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' wss://{$RDX_HOST:localhost}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
-	# Security audit L4: the access log never holds a share token or a CSRF token. Caddy
-	# already redacts Cookie and Authorization; share tokens are in the path (/r/<token>, the
-	# page; /api/v1/shared/<token>, its data) and the CSRF token is a custom header.
 	log {
-		output stdout
-		format filter {
-			wrap json
-			fields {
-				request>uri regexp "^/(r|api/v1/shared)/[^/?#]+" "/${1}/REDACTED"
-				request>headers>X-Csrf-Token delete
-				request>headers>Referer delete
-			}
-		}
+		import redacted_log
 	}
 }

@@ -9,7 +9,13 @@ from uuid import UUID
 from pydantic import Field, JsonValue
 
 from app.contracts.common import Contract
-from app.contracts.extraction import MethodSpec, ParameterValue, ReproducibilityProfile
+from app.contracts.extraction import (
+    MethodSpec,
+    ParameterValue,
+    ProvenanceLabel,
+    ReproducibilityProfile,
+    TargetKind,
+)
 
 
 class EvidenceOut(Contract):
@@ -26,7 +32,7 @@ class ParameterOut(Contract):
     id: UUID
     path: str
     value: ParameterValue
-    label: str
+    label: ProvenanceLabel
     evidence_ids: list[UUID]
     confidence: float | None
     inferable: bool
@@ -38,7 +44,7 @@ class ParameterOut(Contract):
 
 class TargetOut(Contract):
     id: UUID
-    kind: str
+    kind: TargetKind
     description: str
     metric: str | None
     split: str | None

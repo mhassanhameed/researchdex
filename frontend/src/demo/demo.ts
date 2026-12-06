@@ -12,7 +12,7 @@ import type { StreamMessage, StudyEvent } from "@/live/eventReducer";
 export const DEMO = import.meta.env.VITE_DEMO === "1";
 export const DEMO_ROOT = "/demo";
 export const REFUSAL =
-  "Offline demo: nothing runs live here, so this action is switched off. The Studies shown were recorded earlier.";
+  "Offline mode: nothing runs live here, so this action is switched off. The studies shown are replayed from recordings.";
 
 export interface DemoStudyInfo {
   id: string;
@@ -40,7 +40,7 @@ export class DemoResponseError extends Error {
 export function demoFile(path: string): string {
   const clean = path.split("?")[0]?.replace(/\/+$/, "") ?? "";
   if (!/^\/[A-Za-z0-9/_.-]+$/.test(clean) || clean.includes("..")) {
-    throw new DemoResponseError(404, "Not part of the offline demo.");
+    throw new DemoResponseError(404, "This isn't part of the recording shown in offline mode.");
   }
   return `${DEMO_ROOT}${clean}.json`;
 }
@@ -68,10 +68,11 @@ export async function demoRequest<T>(path: string, init: RequestInit = {}): Prom
   // A static host answers a missing file with 404, or with index.html (an SPA fallback).
   const type = response.headers.get("content-type") ?? "";
   if (!response.ok || !type.includes("json")) {
-    throw new DemoResponseError(404, "Not part of the offline demo.");
+    throw new DemoResponseError(404, "This isn't part of the recording shown in offline mode.");
   }
   const recorded: unknown = await response.json();
-  if (!isRecorded(recorded)) throw new DemoResponseError(404, "Not part of the offline demo.");
+  if (!isRecorded(recorded))
+    throw new DemoResponseError(404, "This isn't part of the recording shown in offline mode.");
   if (recorded.status >= 400) {
     const error = (recorded.body as { error?: { message?: string; details?: unknown } }).error;
     throw new DemoResponseError(

@@ -91,13 +91,13 @@ async def test_the_lab_needs_a_classified_study_with_an_inference(
     study_id, owner = await _classified(pipeline, settings, "l1" * 32)
     async with pipeline.sessions() as session:
         closed = await lab.view(session, owner_id=owner, study_id=study_id)
-        with pytest.raises(ConflictError, match="inference"):
+        with pytest.raises(ConflictError, match="estimate of the missing values"):
             await lab.start(
                 session, settings, owner_id=owner, study_id=study_id,
                 request=LabRunRequest(experiment="mlp_h64", values={}),
             )  # fmt: skip
     assert closed.available is False
-    assert "Infer missing details" in (closed.reason or "")
+    assert "Estimate the missing values" in (closed.reason or "")
 
 
 async def test_a_lab_run_runs_and_changes_nothing_the_study_concluded(

@@ -3,31 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from enum import StrEnum
 from typing import Final
 
+from app.contracts.studies import (
+    StudyStatus as StudyStatus,  # re-exported: domain code imports it here
+)
 from app.core.errors import AppError
-
-
-class StudyStatus(StrEnum):
-    CREATED = "CREATED"
-    INGESTING = "INGESTING"
-    EXTRACTING = "EXTRACTING"
-    PLANNING = "PLANNING"
-    GENERATING = "GENERATING"
-    EXECUTING = "EXECUTING"
-    COMPARING = "COMPARING"
-    DIAGNOSING = "DIAGNOSING"
-    INFERRING = "INFERRING"
-    REVISING = "REVISING"
-    AWAITING_INPUT = "AWAITING_INPUT"
-    AWAITING_APPROVAL = "AWAITING_APPROVAL"
-    PAUSED = "PAUSED"
-    CLASSIFIED = "CLASSIFIED"
-    FAILED = "FAILED"
-    BLOCKED = "BLOCKED"
-    CANCELLED = "CANCELLED"
-
 
 S = StudyStatus
 

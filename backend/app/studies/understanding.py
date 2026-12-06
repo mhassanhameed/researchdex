@@ -51,6 +51,7 @@ from app.db.models import (
 )
 from app.ingest.verify import build_page_index
 from app.spec.checks import check_user_parameter, check_user_target
+from app.studies import overview
 from app.studies.service import get_study
 from app.studies.states import StudyStatus, assert_transition
 
@@ -87,7 +88,7 @@ def parameter_out(row: Parameter) -> ParameterOut:
         id=row.id,
         path=row.path,
         value=row.value,
-        label=row.label,
+        label=ProvenanceLabel(row.label),
         evidence_ids=row.evidence_ids,
         confidence=row.confidence,
         inferable=row.inferable,
@@ -101,7 +102,7 @@ def parameter_out(row: Parameter) -> ParameterOut:
 def target_out(row: Target) -> TargetOut:
     return TargetOut(
         id=row.id,
-        kind=row.kind,
+        kind=TargetKind(row.kind),
         description=row.description,
         metric=row.metric,
         split=row.split,
@@ -198,6 +199,7 @@ async def load_understanding(
     wanted |= {evidence_id for row in parameters for evidence_id in row.evidence_ids}
     wanted |= {row.evidence_id for row in targets}
     wanted |= {figure.evidence_id for figure in figures}
+    wanted |= await overview.evidence_ids_for(session, study)
     evidence = await session.scalars(select(Evidence).where(Evidence.id.in_(wanted)))
     return StudyUnderstanding(
         profile=profile,

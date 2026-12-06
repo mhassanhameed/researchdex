@@ -1,0 +1,22 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 2,
+        "quote": "The outbreak peaks on day 60 with 152.3 people infected.",
+        "text": "The outbreak peaks on day 60, when 152.3 people are infected."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:36:02.878480+00:00",
+  "request_hash": "15910f71aafd5a0daa8ee082d9c799efdfa61dcde6bf2aa405727692a517805b",
+  "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1418,
+    "input_tokens": 209,
+    "output_tokens": 78
+  }
+}

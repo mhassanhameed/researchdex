@@ -1,280 +1,342 @@
 import type { ReactNode } from "react";
-import { CheckCircle2, CircleHelp, MinusCircle, XCircle } from "lucide-react";
+import { Lightbulb } from "lucide-react";
 import type { Comparison, Hypothesis, VerdictView } from "@/api/client";
+import { ClassPill, OutcomePill } from "@/components/pills";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { TechnicalDetails } from "@/components/ui/disclosure";
+import { Section } from "@/components/ui/section";
+import {
+  fidelity,
+  label,
+  provenance,
+  studyClass,
+  targetKind,
+  term,
+  verdictOutcome,
+} from "@/copy/terms";
+import { settingName, verdictSentence } from "@/copy/sentences";
+import { OrderingVisual, ScalarVisual } from "./VerdictVisual";
 
-/** Outcomes and classes are shown exactly as the backend returns them, with an icon as well:
- *  colour is never the only signal. */
-const PASS = new Set(["equivalent_strict", "equivalent_approximate", "confirmed"]);
-const FAIL = new Set(["not_equivalent", "contradicted"]);
-
-function OutcomeIcon({ outcome }: { outcome: string }) {
-  if (PASS.has(outcome)) return <CheckCircle2 aria-hidden className="size-4 shrink-0" />;
-  if (FAIL.has(outcome)) return <XCircle aria-hidden className="size-4 shrink-0" />;
-  if (outcome === "not_testable") return <MinusCircle aria-hidden className="size-4 shrink-0" />;
-  return <CircleHelp aria-hidden className="size-4 shrink-0" />;
-}
-
-function Outcome({ outcome }: { outcome: string }) {
-  return (
-    <span
-      className="inline-flex items-center gap-1 font-mono text-xs"
-      data-testid="verdict-outcome"
-    >
-      <OutcomeIcon outcome={outcome} />
-      {outcome}
+function Formal({ show, children }: { show: boolean; children: ReactNode }) {
+  return show ? (
+    <span className="font-mono text-[11px] text-faint" data-technical="true">
+      {children}
     </span>
-  );
-}
-
-function num(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-/** The CI of d against ±τ_strict and ±τ_approx, on one axis. Text carries the same numbers. */
-export function IntervalBar({ stats }: { stats: Record<string, unknown> }) {
-  const ci = Array.isArray(stats.ci) ? stats.ci.map(num) : [];
-  const strict = num(stats.tau_strict);
-  const approx = num(stats.tau_approx);
-  const low = ci[0];
-  const high = ci[1];
-  if (low == null || high == null || strict == null || approx == null) return null;
-  const span = Math.max(Math.abs(low), Math.abs(high), approx) * 1.15 || 1;
-  const x = (v: number) => `${((v + span) / (2 * span)) * 100}%`;
-  return (
-    <div className="grid gap-1">
-      <div
-        className="relative h-6 rounded bg-surface"
-        role="img"
-        aria-label={`90% interval from ${low.toPrecision(3)} to ${high.toPrecision(3)}; strict margin ±${strict}, approximate ±${approx}`}
-      >
-        <div
-          className="absolute inset-y-0 border-x border-dashed border-muted"
-          style={{ left: x(-approx), right: `calc(100% - ${x(approx)})` }}
-        />
-        <div
-          className="absolute inset-y-1 border-x border-line bg-line/40"
-          style={{ left: x(-strict), right: `calc(100% - ${x(strict)})` }}
-        />
-        <div className="absolute inset-y-0 w-px bg-muted" style={{ left: x(0) }} />
-        <div
-          className="absolute top-2 h-2 rounded bg-accent"
-          style={{ left: x(low), width: `calc(${x(high)} - ${x(low)})` }}
-        />
-      </div>
-      <p className="text-xs text-muted">
-        d CI [{low.toPrecision(3)}, {high.toPrecision(3)}] · τ strict ±{strict} · τ approx ±{approx}
-      </p>
-    </div>
-  );
+  ) : null;
 }
 
 function VerdictCard({
   verdict,
   evidenceLink,
+  formal,
 }: {
   verdict: VerdictView;
-  evidenceLink?: (id: string) => ReactNode;
+  evidenceLink?: (id: string, page: number) => ReactNode;
+  formal: boolean;
 }) {
+  const sentence = verdictSentence(verdict);
   return (
-    <li
-      className="grid gap-2 rounded-md border border-line bg-surface p-3 text-sm"
-      data-testid="verdict"
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Outcome outcome={verdict.outcome} />
-        <span className="font-semibold">{verdict.target}</span>
-        <span className="text-xs text-muted">
-          {verdict.kind}
-          {verdict.primary ? ", primary" : ""}
-          {verdict.fidelity ? `, ${verdict.fidelity}` : ""}
-          {verdict.fitted
-            ? ", fitted: used for calibration, so consistent after fitting, not evidence on its own"
-            : ""}
-        </span>
-      </div>
-      <p className="break-words">{verdict.reason}</p>
-      {verdict.kind === "scalar" ? <IntervalBar stats={verdict.stats} /> : null}
-      {verdict.notes.length ? (
-        <ul className="grid list-disc gap-0.5 pl-5 text-xs text-muted">
-          {verdict.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      ) : null}
-      <p className="text-xs text-muted">
-        {verdict.run_ids.length} run(s)
-        {verdict.reused_runs ? `, ${verdict.reused_runs} reused from the cache` : ""}
-        {verdict.experiments.length ? ` · ${verdict.experiments.join(", ")}` : ""} · policy{" "}
-        {verdict.policy_version}
-      </p>
-      {verdict.provenance.length ? (
-        <details className="text-xs text-muted">
-          <summary className="min-h-11 cursor-pointer py-2">Runs and their provenance</summary>
-          <ul className="grid gap-0.5 pl-4" data-testid="verdict-provenance">
-            {verdict.provenance.map((line) => (
-              <li key={line} className="break-words">
-                {line}
-              </li>
+    <li data-testid="verdict" className="min-w-0">
+      <Card className="w-full">
+        <div className="grid gap-3 p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="grid min-w-0 gap-1.5">
+              <h4 className="text-sm font-semibold text-ink">{verdict.target}</h4>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge>{label(targetKind, verdict.kind)}</Badge>
+                {verdict.primary ? <Badge tone="accent">Main result</Badge> : null}
+                {verdict.fidelity && verdict.fidelity !== "L3" ? (
+                  <Badge tone="warning">{label(fidelity, verdict.fidelity)}</Badge>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex flex-col items-end gap-1">
+              <OutcomePill outcome={verdict.outcome} fitted={verdict.fitted} />
+              <Formal show={formal}>{verdict.outcome}</Formal>
+            </div>
+          </div>
+          {sentence ? <p className="measure text-sm leading-relaxed text-ink">{sentence}</p> : null}
+          {verdict.fitted ? (
+            <p className="rounded-md bg-info-bg px-3 py-2 text-sm text-info">
+              We used this result to estimate missing settings, so agreeing with it is expected and
+              isn&apos;t independent evidence.
+            </p>
+          ) : null}
+          {verdict.fidelity === "L2" ? (
+            <p className="rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">
+              From a scaled-down run: a projection, never counted as a match.
+            </p>
+          ) : null}
+          {verdict.kind === "scalar" ? <ScalarVisual stats={verdict.stats} /> : null}
+          {verdict.kind === "ordering" || verdict.kind === "trend" ? (
+            <OrderingVisual verdict={verdict} />
+          ) : null}
+          {verdict.evidence ? (
+            <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
+              Where the paper says it
+              {verdict.evidence.location ? ` (${verdict.evidence.location})` : ""}:
+              {evidenceLink
+                ? evidenceLink(verdict.evidence.evidence_id, verdict.evidence.page)
+                : ` p. ${verdict.evidence.page}`}
+            </p>
+          ) : null}
+          <TechnicalDetails>
+            <span>{verdict.reason}</span>
+            <span>
+              outcome {verdict.outcome} · kind {verdict.kind} · fidelity {verdict.fidelity ?? "–"} ·
+              fitted {String(verdict.fitted)} · verdict policy {verdict.policy_version}
+            </span>
+            <span>
+              {verdict.run_ids.length} run(s)
+              {verdict.reused_runs ? `, ${verdict.reused_runs} reused from the cache` : ""}
+              {verdict.experiments.length ? ` · ${verdict.experiments.join(", ")}` : ""}
+            </span>
+            <span>stats: {JSON.stringify(verdict.stats)}</span>
+            {verdict.notes.map((n) => (
+              <span key={n}>note: {n}</span>
             ))}
-          </ul>
-        </details>
-      ) : null}
-      {verdict.evidence ? (
-        <blockquote className="border-l-2 border-line pl-3 text-xs">
-          <span className="text-muted">
-            p. {verdict.evidence.page}
-            {verdict.evidence.location ? `, ${verdict.evidence.location}` : ""}:{" "}
-          </span>
-          <q className="break-words">{verdict.evidence.quote}</q>{" "}
-          {evidenceLink ? evidenceLink(verdict.evidence.evidence_id) : null}
-        </blockquote>
-      ) : null}
+            {verdict.provenance.map((p) => (
+              <span key={p}>run: {p}</span>
+            ))}
+            {verdict.evidence ? (
+              <span>
+                quote (p. {verdict.evidence.page}): “{verdict.evidence.quote}”
+              </span>
+            ) : null}
+          </TechnicalDetails>
+        </div>
+      </Card>
     </li>
   );
 }
 
-function Hypotheses({ items }: { items: Hypothesis[] }) {
+/** A plain sentence for each diagnosis kind (app/compare/diagnose.py); the engine's own title and
+ *  detail stay in Technical details. */
+export function plainHypothesis(h: Hypothesis): { title: string; text: string } {
+  const path = /^([a-z0-9_]+(?:\.[a-z0-9_]+)+)\s*=/.exec(h.title)?.[1];
+  switch (h.kind) {
+    case "sensitivity":
+      return {
+        title: path
+          ? `${settingName(path)} may matter`
+          : "A setting the paper doesn't give may matter",
+        text: "The paper doesn't give this value, so we chose one. A different choice could change the result.",
+      };
+    case "metric_definition":
+      return {
+        title: "The paper may measure this differently",
+        text: "We had to interpret how the paper reports this number (for example its scale). A different reading would change the verdict.",
+      };
+    case "health":
+      return {
+        title: "Our runs may not have trained properly",
+        text: "Something in our runs' own numbers looks off, so their results may not reflect the method.",
+      };
+    default:
+      return { title: "A possible cause", text: "Checked by code against the runs." };
+  }
+}
+
+function Explanations({ items }: { items: Hypothesis[] }) {
   if (!items.length) return null;
   return (
-    <div className="grid gap-2">
-      <h3 className="text-sm font-semibold">Diagnosis (code checks; hypotheses, not verdicts)</h3>
+    <Section
+      level={3}
+      title="Possible explanations"
+      description="Checked by code against the runs. These are leads, not proven causes."
+    >
       <ul className="grid gap-2">
-        {items.map((h) => (
-          <li key={`${h.kind}-${h.title}`} className="rounded-md border border-line p-3 text-sm">
-            <p>
-              <span className="font-mono text-xs">{h.kind}</span> {h.title}
-            </p>
-            <p className="text-muted">{h.detail}</p>
-            {h.supporting_runs.length ? (
-              <p className="text-xs text-muted">Supported by {h.supporting_runs.length} run(s)</p>
-            ) : null}
-          </li>
-        ))}
+        {items.map((h) => {
+          const plain = plainHypothesis(h);
+          return (
+            <li
+              key={`${h.kind}-${h.title}`}
+              className="flex gap-3 rounded-lg border border-line bg-surface p-3 text-sm"
+            >
+              <Lightbulb aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+              <div className="grid min-w-0 gap-0.5">
+                <p className="font-medium text-ink">{plain.title}</p>
+                <p className="text-muted">{plain.text}</p>
+                <TechnicalDetails>
+                  <span>{h.title}</span>
+                  <span>{h.detail}</span>
+                  <span>
+                    {h.kind}
+                    {h.supporting_runs.length
+                      ? ` · supported by ${h.supporting_runs.length} run(s)`
+                      : ""}
+                  </span>
+                </TechnicalDetails>
+              </div>
+            </li>
+          );
+        })}
       </ul>
-    </div>
+    </Section>
   );
 }
 
-function ScopedClass({ scoped }: { scoped: NonNullable<Comparison["scoped"]> }) {
-  return (
-    <section
-      className="grid gap-2 rounded-md border border-line bg-surface p-3"
-      data-testid="scoped"
-    >
-      <h3 className="text-sm font-semibold">
-        Within the approved scope (verdict policy 1.3, decided after seeing CC4)
-      </h3>
-      <ol className="grid list-decimal gap-1 pl-5 text-sm">
-        {scoped.reasons.map((reason, i) => (
-          <li key={`${i}-${reason}`} className="break-words">
-            {reason}
-          </li>
-        ))}
-      </ol>
-      {scoped.excluded.length ? (
-        <>
-          <h4 className="text-sm font-semibold">Excluded: outside the approved scope</h4>
-          <ul className="grid gap-1 text-sm" data-testid="scope-excluded">
-            {scoped.excluded.map((e) => (
-              <li key={e.target_id} className="flex flex-wrap items-center gap-2 break-words">
-                <Outcome outcome={e.outcome} />
-                <span>{e.target}</span>
-                {e.primary ? <span className="text-xs text-muted">primary</span> : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </section>
+/** "2 main results: 1 trend confirmed, 2 not enough evidence to tell." */
+export function outcomeSummary(verdicts: VerdictView[]): string {
+  const primary = verdicts.filter((v) => v.primary);
+  if (!primary.length) return "No main results were compared.";
+  const counts = new Map<string, number>();
+  for (const v of primary) counts.set(v.outcome, (counts.get(v.outcome) ?? 0) + 1);
+  const parts = [...counts.entries()].map(
+    ([o, n]) => `${n} ${term(verdictOutcome, o).label.toLowerCase()}`,
   );
+  return `${primary.length} main ${primary.length === 1 ? "result" : "results"}: ${parts.join(", ")}.`;
+}
+
+export function settingsSummary(settings: Record<string, number>): string | null {
+  const entries = Object.entries(settings).filter(([, n]) => n > 0);
+  if (!entries.length) return null;
+  return entries.map(([key, n]) => `${n} ${term(provenance, key).label.toLowerCase()}`).join(" · ");
 }
 
 export function ReportView({
   report,
   evidenceLink,
+  formal = false,
 }: {
   report: Comparison;
-  evidenceLink?: (evidenceId: string) => ReactNode;
+  evidenceLink?: (evidenceId: string, page: number) => ReactNode;
+  /** The share page: formal terms next to the plain ones, so the record stays exact. */
+  formal?: boolean;
 }) {
   const primary = report.verdicts.filter((v) => v.primary);
   const other = report.verdicts.filter((v) => !v.primary);
+  const shown = report.scoped?.classification ?? report.classification;
+  const settings = settingsSummary(report.settings);
   return (
-    <article className="grid gap-5" aria-labelledby="report-heading">
-      <header className="grid gap-1">
-        <h2 id="report-heading" className="text-lg font-semibold">
-          Report, revision {report.revision_number}
-        </h2>
-        {report.scoped?.label ? (
-          <p className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted">Within approved scope</span>
-            <span className="font-mono text-base font-semibold" data-testid="scoped-classification">
-              {report.scoped.label}
-            </span>
-          </p>
-        ) : null}
-        <p className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted">
-            {report.scoped ? "Whole paper" : "Classification"}
-          </span>
-          <span className="font-mono text-base font-semibold" data-testid="classification">
-            {report.classification ?? "none"}
-          </span>
-        </p>
-        <p className="text-xs text-muted">
-          Verdict policy {report.policy_version} · generated{" "}
-          {new Date(report.generated_at).toLocaleString()}
-        </p>
-      </header>
-      <div className="grid gap-2">
-        <h3 className="text-sm font-semibold">Reasons (generated by code from the verdicts)</h3>
-        <ol className="grid list-decimal gap-1 pl-5 text-sm" data-testid="reasons">
-          {report.reasons.map((reason, i) => (
-            <li key={`${i}-${reason}`} className="break-words">
-              {reason}
-            </li>
-          ))}
-        </ol>
-      </div>
-      {report.scoped ? <ScopedClass scoped={report.scoped} /> : null}
-      {report.warnings.length ? (
-        <div className="grid gap-1">
-          <h3 className="text-sm font-semibold">Warnings</h3>
-          <ul className="grid list-disc gap-1 pl-5 text-sm">
-            {report.warnings.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
+    <article className="grid grid-cols-1 gap-8" aria-labelledby="report-heading">
+      <Card className="w-full">
+        <div className="grid gap-4 p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="grid gap-2">
+              <h2 id="report-heading" className="text-sm font-medium text-muted">
+                How our runs compare with the paper
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                {report.scoped?.classification ? (
+                  <ClassPill
+                    value={report.scoped.classification}
+                    testId="scoped-classification"
+                    suffix="within the scope you approved"
+                  />
+                ) : (
+                  <ClassPill value={report.classification} />
+                )}
+                <Formal show={formal}>{report.scoped?.label ?? shown ?? "none"}</Formal>
+              </div>
+              {report.scoped?.classification ? (
+                <p className="measure text-md text-ink" data-testid="scoped-meaning">
+                  Within the scope you approved (
+                  {primary.length - report.scoped.excluded.filter((e) => e.primary).length} of the
+                  paper&apos;s{" "}
+                  {primary.length +
+                    report.scoped.excluded.filter(
+                      (e) => e.primary && !primary.some((v) => v.target_id === e.target_id),
+                    ).length}{" "}
+                  main results): {term(studyClass, shown).explanation.charAt(0).toLowerCase()}
+                  {term(studyClass, shown).explanation.slice(1)}
+                </p>
+              ) : (
+                <p className="measure text-md text-ink">{term(studyClass, shown).explanation}</p>
+              )}
+              <p className="text-sm text-muted">{outcomeSummary(report.verdicts)}</p>
+            </div>
+            <p className="text-xs text-faint">
+              Revision {report.revision_number} · {new Date(report.generated_at).toLocaleString()}
+            </p>
+          </div>
+          {report.scoped?.classification ? (
+            <div className="grid gap-1 rounded-md bg-n-50 p-3 text-sm">
+              <p className="text-ink-soft">
+                This class covers only the results you chose to test. For the whole paper:{" "}
+                <ClassPill value={report.classification} />{" "}
+                <span className="text-muted">
+                  {term(studyClass, report.classification).explanation}
+                </span>
+              </p>
+              {report.scoped.excluded.length ? (
+                <div className="grid gap-1">
+                  <p className="text-muted">Outside the scope you approved:</p>
+                  <ul className="grid gap-1" data-testid="scope-excluded">
+                    {report.scoped.excluded.map((e) => (
+                      <li key={e.target_id} className="flex flex-wrap items-center gap-2">
+                        <span>{e.target}</span>
+                        {e.primary ? <Badge tone="accent">Main result</Badge> : null}
+                        <OutcomePill outcome={e.outcome} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {settings ? (
+            <p className="text-xs text-muted">
+              Settings the runs had to choose or change, by where the value came from: {settings}.
+            </p>
+          ) : null}
+          {report.warnings.length ? (
+            <ul className="grid gap-1 text-sm text-warning">
+              {report.warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          ) : null}
+          {formal ? (
+            <div className="grid gap-1" data-technical="true">
+              <h3 className="text-xs font-semibold text-muted">
+                Reasons (generated by code from the verdicts)
+              </h3>
+              <ol
+                className="grid list-decimal gap-1 pl-5 font-mono text-xs text-muted"
+                data-testid="reasons"
+              >
+                {report.reasons.map((r, i) => (
+                  <li key={`${i}-${r}`}>{r}</li>
+                ))}
+              </ol>
+            </div>
+          ) : (
+            <TechnicalDetails summary="Why: the formal reasons, written by code">
+              <ol className="grid list-decimal gap-1 pl-4" data-testid="reasons">
+                {report.reasons.map((r, i) => (
+                  <li key={`${i}-${r}`}>{r}</li>
+                ))}
+              </ol>
+              <span>verdict policy {report.policy_version}</span>
+              {report.scoped ? <span>scoped: {report.scoped.reasons.join(" | ")}</span> : null}
+            </TechnicalDetails>
+          )}
         </div>
-      ) : null}
-      <div className="grid gap-2">
-        <h3 className="text-sm font-semibold">Primary targets</h3>
-        <ul className="grid gap-3">
+      </Card>
+
+      <Section level={3} title="Main results">
+        <ul className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
           {primary.map((v) => (
-            <VerdictCard key={v.id} verdict={v} evidenceLink={evidenceLink} />
+            <VerdictCard key={v.id} verdict={v} evidenceLink={evidenceLink} formal={formal} />
           ))}
         </ul>
-      </div>
+      </Section>
       {other.length ? (
-        <div className="grid gap-2">
-          <h3 className="text-sm font-semibold">
-            Other targets (never decide the whole-paper class)
-          </h3>
-          <ul className="grid gap-3">
+        <Section
+          level={3}
+          title="Other results"
+          description="Shown for context; they never decide the class."
+        >
+          <ul className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
             {other.map((v) => (
-              <VerdictCard key={v.id} verdict={v} evidenceLink={evidenceLink} />
+              <VerdictCard key={v.id} verdict={v} evidenceLink={evidenceLink} formal={formal} />
             ))}
           </ul>
-        </div>
+        </Section>
       ) : null}
-      <Hypotheses items={report.hypotheses} />
-      {Object.keys(report.settings).length ? (
-        <p className="text-xs text-muted">
-          Settings used by the runs:{" "}
-          {Object.entries(report.settings)
-            .map(([label, count]) => `${label} ${count}`)
-            .join(" · ")}
-        </p>
-      ) : null}
+      <Explanations items={report.hypotheses} />
     </article>
   );
 }

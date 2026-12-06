@@ -17,8 +17,16 @@ function newInvite(): string {
   return code;
 }
 
-function ledgerCard(page: Page, path: string) {
-  return page.getByRole("heading", { name: path, exact: true }).locator("xpath=../..");
+function ledgerRow(page: Page, path: string) {
+  return page.locator(`[data-testid="ledger-row"][data-path="${path}"]`);
+}
+
+async function status(page: Page, value: string, timeout: number) {
+  await expect(page.getByTestId("study-status")).toHaveAttribute("data-status", value, { timeout });
+}
+
+async function tab(page: Page, name: string) {
+  await page.getByRole("tab", { name, exact: true }).click();
 }
 
 async function capture(page: Page, name: string): Promise<void> {
@@ -54,19 +62,24 @@ test("a real paper is understood, planned, executed, classified and shared", asy
   await page.getByRole("button", { name: "Upload PDF" }).click();
 
   await expect(page.getByRole("heading", { name: "CC1 real study" })).toBeVisible();
-  await expect(page.getByTestId("study-status")).toHaveText("AWAITING_INPUT", { timeout: 60_000 });
+  await status(page, "AWAITING_INPUT", 60_000);
   await expect(page.getByText("Simulated pipeline", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/Reused extraction: recorded/)).toBeVisible();
-
-  const learningRate = ledgerCard(page, "optimization.learning_rate");
-  await expect(learningRate.getByTestId("provenance-label")).toHaveText("ASSUMED");
-  await expect(learningRate.getByText("no value extracted")).toBeVisible();
+  await tab(page, "The paper");
+  await expect(page.getByText("Reused reading")).toBeVisible();
+  const learningRate = ledgerRow(page, "optimization.learning_rate");
+  await expect(learningRate.getByTestId("provenance-label")).toHaveAttribute(
+    "data-formal",
+    "ASSUMED",
+  );
+  await expect(learningRate.getByTestId("provenance-label")).toHaveText("Our assumption");
+  await expect(learningRate.getByText("Not given")).toBeVisible();
   await capture(page, `${project}-understanding`);
 
-  const batchSize = ledgerCard(page, "optimization.batch_size");
-  await expect(batchSize.getByTestId("provenance-label")).toHaveText("STATED");
+  const batchSize = ledgerRow(page, "optimization.batch_size");
+  await expect(batchSize.getByTestId("provenance-label")).toHaveAttribute("data-formal", "STATED");
+  await expect(batchSize.getByTestId("provenance-label")).toHaveText("From the paper");
   await batchSize
-    .getByRole("link", { name: /Open evidence on page/ })
+    .getByRole("link", { name: /Open the paper at page/ })
     .first()
     .click();
 
@@ -93,67 +106,79 @@ test("a real paper is understood, planned, executed, classified and shared", asy
     .toBeGreaterThan(500);
   await capture(page, `${project}-evidence`);
 
-  await page.getByRole("link", { name: "Back to the study" }).click();
-  const confirm = page.getByRole("button", { name: /^Confirm \d+ targets$/ });
+  await page.getByRole("button", { name: "Back" }).click();
+  const confirm = page.getByTestId("confirm-targets");
   await expect(confirm).toBeEnabled();
   await confirm.click();
 
-  // Stage 3: the recorded Coder writes the experiment, L0 passes, and the plan waits for approval.
-  await expect(page.getByTestId("study-status")).toHaveText("AWAITING_APPROVAL", {
-    timeout: 120_000,
-  });
-  await expect(page.getByTestId("plan-approval")).toHaveText("pending");
-  // Stage 5: the re-recorded CC1 reads its unstated values from the ledger's alternatives (ASSUMED),
-  // so the gate asks to confirm that reading rather than listing implementation choices.
+  // The recorded Coder writes the experiment, the quick check passes, and the plan waits.
+  await status(page, "AWAITING_APPROVAL", 120_000);
+  await tab(page, "Results");
+  await expect(page.getByTestId("plan-approval")).toHaveAttribute("data-state", "pending");
+  await expect(page.getByTestId("plan-cost")).toContainText("Estimated cost:");
+  // The re-recorded CC1 reads its unstated values from the ledger's alternatives (ASSUMED), so
+  // the gate asks to confirm that reading; the reason is in the plan's technical details.
+  await page.getByText("Why approval is needed").click();
   await expect(page.getByText(/values the ledger lists, read as alternatives/)).toBeVisible();
   await expect(page.getByText(/reproduced/i)).toHaveCount(0);
   await capture(page, `${project}-plan`);
   await page.getByRole("button", { name: "Approve plan" }).click();
 
-  await expect(page.getByTestId("study-status")).toHaveText("CLASSIFIED", { timeout: 150_000 });
-  await expect(page.getByTestId("classification")).toHaveText(
-    /^(STRONG|APPROXIMATE|PARTIAL|FAILED|INCONCLUSIVE|BLOCKED)$/,
-  );
+  await status(page, "CLASSIFIED", 150_000);
+  await tab(page, "Results");
+  await expect(
+    page.getByTestId("classification").or(page.getByTestId("scoped-classification")).first(),
+  ).toHaveAttribute("data-formal", /^(STRONG|APPROXIMATE|PARTIAL|FAILED|INCONCLUSIVE|BLOCKED)$/);
+  await page.getByText("Why: the formal reasons, written by code").click();
   await expect(page.getByTestId("reasons").getByRole("listitem").first()).toBeVisible();
   await expect(page.getByTestId("verdict").first()).toBeVisible();
   await expect(page.getByText(/reproduced/i)).toHaveCount(0);
   await capture(page, `${project}-report`);
 
-  // A share link opens the frozen report logged out, with no PDF.
+  // A share link opens the frozen report logged out, with no PDF links.
   await page.getByRole("button", { name: "Create share link" }).click();
   const shareUrl = await page.getByLabel("Share link").inputValue();
   expect(shareUrl).toContain("/r/");
   const anonymous = await browser.newContext({ viewport: { width: 375, height: 812 } });
   const shared = await anonymous.newPage();
   await shared.goto(shareUrl);
-  await expect(shared.getByTestId("classification")).toHaveText(
-    /^(STRONG|APPROXIMATE|PARTIAL|FAILED|INCONCLUSIVE|BLOCKED)$/,
-    { timeout: 20_000 }, // a cold public fetch under a loaded dev server
-  );
-  await expect(shared.getByText(/read-only snapshot/)).toBeVisible();
-  await expect(shared.getByText(/open in the PDF/)).toHaveCount(0);
+  await expect(
+    shared.getByTestId("classification").or(shared.getByTestId("scoped-classification")).first(),
+  ).toHaveAttribute("data-formal", /^(STRONG|APPROXIMATE|PARTIAL|FAILED|INCONCLUSIVE|BLOCKED)$/, {
+    timeout: 20_000, // a cold public fetch under a loaded dev server
+  });
+  await expect(shared.getByText(/read-only snapshot/i)).toBeVisible();
+  await expect(shared.getByRole("link", { name: /Open the paper at page/ })).toHaveCount(0);
   await capture(shared, `${project}-shared-phone`);
   await anonymous.close();
 
-  // Stage 5: "Infer missing details" previews the unknowns and the code-assigned roles, then starts.
+  // Estimating missing details previews the unknowns and the suggested roles, then starts.
+  await tab(page, "Missing details");
   const start = page.getByTestId("infer-start");
   await expect(start).toBeVisible({ timeout: 20_000 });
-  await expect(start.getByText("optimization.learning_rate")).toBeVisible();
+  await expect(start.locator('[data-path="optimization.learning_rate"]')).toBeVisible();
   await expect(start.getByRole("combobox").first()).toBeVisible();
   await capture(page, `${project}-infer-preview`);
   await start.getByRole("button", { name: "Confirm roles and start" }).click();
-  await expect(page.getByTestId("study-status")).toHaveText("INFERRING", { timeout: 20_000 });
+  await status(page, "INFERRING", 20_000);
   const card = page.getByTestId("inference").first();
   await expect(card).toBeVisible({ timeout: 20_000 });
-  await expect(card.getByText(/Roles confirmed by you/)).toBeVisible();
+  await expect(card.getByText(/You confirmed these roles/)).toBeVisible();
   await expect(page.getByText(/reproduced/i)).toHaveCount(0);
   await capture(page, `${project}-inferring`);
 
-  await page.getByTestId("run-list").getByRole("link").first().click();
-  await expect(page.getByTestId("run-status")).toHaveText("DONE");
+  await tab(page, "Results");
+  await page
+    .getByTestId("run-list")
+    .getByRole("link", { name: /^Details of/ })
+    .first()
+    .click();
+  await expect(page.getByTestId("run-status")).toHaveAttribute("data-status", "DONE");
   await expect(page.getByTestId("run-seed")).not.toBeEmpty();
-  await expect(page.getByTestId("run-fidelity")).toHaveText("L3");
+  await expect(page.getByTestId("run-fidelity")).toHaveAttribute("data-fidelity", "L3");
+  await page.getByText("Machine (recorded by ResearchDex)").click();
   await expect(page.getByTestId("run-hardware")).toContainText("backend");
+  await page.getByText("Cost and time").click();
   await expect(page.getByTestId("run-cost")).toContainText("$");
   await expect(page.getByTestId("run-packages")).toBeVisible();
   await expect(page.getByTestId("metric-chart").first()).toBeVisible();

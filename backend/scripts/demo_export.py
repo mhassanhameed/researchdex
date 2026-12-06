@@ -34,7 +34,7 @@ from app.main import create_app
 
 OUT: Final = Path(__file__).resolve().parents[2] / "frontend" / "public" / "demo"
 DEMO_USER: Final = {
-    "user": {"id": "00000000-0000-0000-0000-000000000000", "email": "offline demo", "role": "user"},
+    "user": {"id": "00000000-0000-0000-0000-000000000000", "email": "Offline mode", "role": "user"},
     "csrf_token": "",
 }
 # Never in a demo file, whatever the Study holds.
@@ -88,8 +88,27 @@ async def export_study(
 ) -> dict[str, Any]:
     base = f"/studies/{study_id}"
     study = await _get(client, files, base)
-    for part in ("understanding", "inference", "inference/preview"):
+    for part in (
+        "understanding",
+        "inference",
+        "inference/preview",
+        "overview",
+        "questions",
+        "usage",
+    ):
         await _get(client, files, f"{base}/{part}")
+    # UI overhaul: the Code tab reads the implementation and each file's text.
+    implementation = await _get(client, files, f"{base}/implementation") or {}
+    versions = {v["id"]: v.get("files", []) for v in implementation.get("versions", [])}
+    current = implementation.get("current")
+    if current:
+        versions.setdefault(current["id"], current.get("files", []))
+    for implementation_id, manifest in versions.items():
+        for entry in manifest:
+            path = f"{base}/implementation/{implementation_id}/files/{entry['name']}"
+            response = await client.get(f"/api/v1{path}")
+            body = response.text if response.status_code < 400 else response.json()
+            _record(files, path, response.status_code, body)
     execution = await _get(client, files, f"{base}/execution") or {}
     # The Lab as it stood; the demo shows it read-only (any run request is refused).
     lab = await _get(client, files, f"{base}/lab") or {}

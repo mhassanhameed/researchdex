@@ -15,7 +15,7 @@ from procrastinate.jobs import DeleteJobCondition, Status
 from procrastinate.manager import JobManager
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.compute.preflight import check_paths, required_paths
+from app.compute.preflight import check_paths, check_writable, required_paths, writable_paths
 from app.core.artifacts import S3ArtifactStore
 from app.core.config import Settings, get_settings
 from app.core.events import EventBus, EventStore
@@ -23,6 +23,7 @@ from app.core.llm.gateway import build_gateway
 from app.core.logging import configure_logging, get_logger
 from app.db.redis import create_redis
 from app.db.session import create_engine, create_session_factory
+from app.studies.overview import Assistant, due_overviews, due_questions
 from app.studies.pipeline import Pipeline, build_pipeline, due_real_studies
 from app.studies.reconciler import tick
 
@@ -31,6 +32,8 @@ logger = get_logger(__name__)
 TICK_TASK: Final = "reconciler.tick"
 STEP_TASK: Final = "pipeline.advance_study"
 CLEANUP_TASK: Final = "reconciler.clear_stalled"
+OVERVIEW_TASK: Final = "assist.overview"
+QUESTION_TASK: Final = "assist.question"
 QUEUE: Final = "reconciler"
 PIPELINE_QUEUE: Final = "pipeline"
 STALLED_AFTER_SECONDS: Final = 60
@@ -55,7 +58,7 @@ async def reconcile_once(
 async def clear_stalled_jobs(manager: JobManager) -> int:
     """A killed worker leaves its job in `doing` forever. These jobs are safe to drop."""
     cleared = 0
-    for task_name in (TICK_TASK, CLEANUP_TASK, STEP_TASK):
+    for task_name in (TICK_TASK, CLEANUP_TASK, STEP_TASK, OVERVIEW_TASK, QUESTION_TASK):
         stalled = await manager.get_stalled_jobs(
             seconds_since_heartbeat=STALLED_AFTER_SECONDS, task_name=task_name
         )
@@ -81,8 +84,30 @@ async def enqueue_due_steps(app: procrastinate.App, factory: SessionFactory) -> 
     return queued
 
 
+async def enqueue_due_assists(app: procrastinate.App, factory: SessionFactory) -> int:
+    """Queue pending paper overviews and questions (UI overhaul), each at most once."""
+    queued = 0
+    for task, ids in (
+        (OVERVIEW_TASK, await due_overviews(factory)),
+        (QUESTION_TASK, await due_questions(factory)),
+    ):
+        for item_id in ids:
+            try:
+                await app.configure_task(
+                    task, queue=PIPELINE_QUEUE, queueing_lock=f"{task}:{item_id}"
+                ).defer_async(item_id=str(item_id))
+            except AlreadyEnqueued:
+                continue
+            queued += 1
+    return queued
+
+
 def build_app(
-    settings: Settings, store: EventStore, factory: SessionFactory, pipeline: Pipeline
+    settings: Settings,
+    store: EventStore,
+    factory: SessionFactory,
+    pipeline: Pipeline,
+    assistant: Assistant | None = None,
 ) -> procrastinate.App:
     connector = procrastinate.PsycopgConnector(conninfo=libpq_url(str(settings.database_url)))
     app = procrastinate.App(connector=connector)
@@ -92,10 +117,22 @@ def build_app(
     async def reconciler_tick(timestamp: int) -> None:
         await reconcile_once(settings, factory, store)
         await enqueue_due_steps(app, factory)
+        if assistant is not None:
+            await enqueue_due_assists(app, factory)
 
     @app.task(name=STEP_TASK, queue=PIPELINE_QUEUE)
     async def advance_study(study_id: str) -> None:
         await pipeline.advance(UUID(study_id))
+
+    @app.task(name=OVERVIEW_TASK, queue=PIPELINE_QUEUE)
+    async def write_overview(item_id: str) -> None:
+        if assistant is not None:
+            await assistant.overview(UUID(item_id))
+
+    @app.task(name=QUESTION_TASK, queue=PIPELINE_QUEUE)
+    async def answer_question(item_id: str) -> None:
+        if assistant is not None:
+            await assistant.answer(UUID(item_id))
 
     @app.periodic(cron="* * * * *")
     @app.task(name=CLEANUP_TASK, queue=QUEUE, queueing_lock=CLEANUP_TASK)
@@ -111,8 +148,9 @@ async def run(settings: Settings) -> None:
     factory = create_session_factory(engine)
     store = EventStore(factory, EventBus(redis))
     artifacts = S3ArtifactStore(settings)
-    pipeline = build_pipeline(settings, factory, store, artifacts, build_gateway(settings, factory))
-    app = build_app(settings, store, factory, pipeline)
+    gateway = build_gateway(settings, factory)
+    pipeline = build_pipeline(settings, factory, store, artifacts, gateway)
+    app = build_app(settings, store, factory, pipeline, Assistant(factory, artifacts, gateway))
     logger.info("worker_started", fake_pipeline=settings.fake_pipeline_enabled)
     try:
         async with app.open_async():
@@ -145,7 +183,9 @@ def main() -> None:
 
 
 def preflight(settings: Settings) -> None:
-    """Stop before taking any job if a path the pipeline reads is not visible here."""
+    """Stop before taking any job if a path the pipeline reads is not visible here, or a
+    directory it writes (the spend logs) is not writable."""
+    check_writable(writable_paths(settings))
     for check in check_paths(required_paths(settings)):
         logger.warning("worker_optional_path_missing", purpose=check.purpose, path=str(check.path))
 

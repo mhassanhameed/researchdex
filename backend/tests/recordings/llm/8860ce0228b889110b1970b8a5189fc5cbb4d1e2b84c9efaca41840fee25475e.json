@@ -1,0 +1,77 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "did": [
+      {
+        "page": 1,
+        "quote": "We use the standard susceptible, infected, removed (SIR) ordinary differential equations.",
+        "text": "They used the standard susceptible, infected, removed (SIR) differential equations."
+      },
+      {
+        "page": 1,
+        "quote": "The population has 1000 individuals, of whom 5 are infected on day 0, and we integrate for 160 days.",
+        "text": "The population had 1000 people, 5 of them infected on day 0, and the model ran for 160 days."
+      },
+      {
+        "page": 1,
+        "quote": "The transmission and recovery rates were calibrated to surveillance data that is not reproduced here.",
+        "text": "Transmission and recovery rates were calibrated to surveillance data that is not reproduced in the paper."
+      }
+    ],
+    "found": [
+      {
+        "page": 2,
+        "quote": "The outbreak peaks on day 30 with 247.4 people infected.",
+        "text": "The simulated outbreak peaks on day 30 with 247.4 people infected."
+      }
+    ],
+    "questions": [
+      "What model does the paper use?",
+      "How large is the population and how many people start out infected?",
+      "How long is the simulation run?",
+      "When does the outbreak peak and how many are infected then?",
+      "Where do the transmission and recovery rates come from?"
+    ],
+    "summary": [
+      {
+        "page": 1,
+        "quote": "We describe the course of an outbreak in a closed population with a compartmental model.",
+        "text": "The paper describes how an outbreak unfolds in a closed population, using a compartmental model."
+      },
+      {
+        "page": 1,
+        "quote": "The transmission and recovery rates were calibrated to surveillance data that is not reproduced here.",
+        "text": "The model is the standard SIR set of differential equations, with rates calibrated to surveillance data that the paper does not show."
+      }
+    ],
+    "terms": [
+      {
+        "meaning": "A model that splits a population into susceptible, infected and removed groups and tracks how people move between them.",
+        "page": 1,
+        "quote": "We use the standard susceptible, infected, removed (SIR) ordinary differential equations.",
+        "term": "SIR model"
+      },
+      {
+        "meaning": "A model that sorts a population into groups (compartments) and describes how people move between them.",
+        "page": 1,
+        "quote": "We describe the course of an outbreak in a closed population with a compartmental model.",
+        "term": "Compartmental model"
+      },
+      {
+        "meaning": "A population in which no one enters or leaves during the outbreak.",
+        "page": 1,
+        "quote": "We describe the course of an outbreak in a closed population with a compartmental model.",
+        "term": "Closed population"
+      }
+    ]
+  },
+  "purpose": "overview",
+  "recorded_at": "2026-12-06T11:32:20.396952+00:00",
+  "request_hash": "8860ce0228b889110b1970b8a5189fc5cbb4d1e2b84c9efaca41840fee25475e",
+  "usage": {
+    "cache_creation_input_tokens": 1782,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 235,
+    "output_tokens": 773
+  }
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from enum import StrEnum
 from typing import Final
 from uuid import UUID
 
@@ -34,10 +35,32 @@ class ArxivImportRequest(Contract):
         return value
 
 
+class StudyStatus(StrEnum):
+    """The states of a Study (ADR 0007; transitions in app/studies/states.py)."""
+
+    CREATED = "CREATED"
+    INGESTING = "INGESTING"
+    EXTRACTING = "EXTRACTING"
+    PLANNING = "PLANNING"
+    GENERATING = "GENERATING"
+    EXECUTING = "EXECUTING"
+    COMPARING = "COMPARING"
+    DIAGNOSING = "DIAGNOSING"
+    INFERRING = "INFERRING"
+    REVISING = "REVISING"
+    AWAITING_INPUT = "AWAITING_INPUT"
+    AWAITING_APPROVAL = "AWAITING_APPROVAL"
+    PAUSED = "PAUSED"
+    CLASSIFIED = "CLASSIFIED"
+    FAILED = "FAILED"
+    BLOCKED = "BLOCKED"
+    CANCELLED = "CANCELLED"
+
+
 class StudyOut(Contract):
     id: UUID
     title: str
-    status: str
+    status: StudyStatus
     is_fake: bool
     failure_reason: str | None
     created_at: datetime

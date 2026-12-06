@@ -763,3 +763,17 @@ Optuna TPE with the same simulation budget; ABC rejection.
      the scoring found after seeing results goes to a new version, both numbers reported.
   7. **Reporting.** Apart from SynthPapers and from v1.13/v1.14; per copy; Wilson intervals; the
      line-rewrite method stated next to every number.
+- **Note on the v1.14 track (2026-12-06, UI overhaul item 10): list values — measured, NOT merged.**
+  No criterion, margin or threshold changes; v1.13/v1.14 stay the results of record. A text value
+  listing numbers ("32, 64") is matched only literally, so "one hidden layer of either 32 or 64
+  units" never holds it (a genuine false negative, found from the live CC1 Study). A fix (a list
+  matches only when the quote prints the same numbers as one whole list) is on branch
+  `fix/list-value-quotes` (`6ee10fb`, property tests both ways). Replaying every recorded
+  extraction with and without it: real papers identical; SynthPapers' scored numbers identical,
+  `E1.unscored_stated_entries` 2 → 14 (the MLP papers' `model.hidden_units`, which the keys do not
+  score); `eval/results/stage7/item10_list_values_posthoc.json` on that branch. **Not merged**
+  because it changes the CC1-family ledgers, so the recorded Coder conversations for `cc1_mlp` and
+  `cc5_fabricated` no longer replay (80 integration tests): merging needs those two re-recorded
+  (about $0.70) and a new baseline for every replayed MLP Study. Investigated and not changed:
+  percent ↔ fraction and `0.0001` ↔ `1e-4` ↔ `10^-4` already match; "20 percent … for testing" fails
+  the tie window by design; number words ("one hidden layer") are not parsed.

@@ -55,6 +55,13 @@ COPY --from=infer --chown=researchdex:researchdex . ./infer/rdx_infer
 # by `make harness-wheel` first). Owned by root: the app only reads them.
 COPY --from=images . /infra/images
 
+# Production state (spend logs, live recordings; app/core/config.py PRODUCTION_STATE_DIR). The
+# 30 Nov incident: a named volume created on a root-owned mount point stays root-owned and the
+# worker cannot write its spend log. Docker copies a mount point's ownership into a NEW volume,
+# so creating the directory owned by the app user here fixes every volume made from now on.
+# A volume made before this needs a one-off chown (docs/RUNBOOK.md "Upgrading the worker volume").
+RUN install -d -o ${APP_UID} -g ${APP_UID} -m 0750 /var/lib/researchdex
+
 USER researchdex
 EXPOSE 8000
 

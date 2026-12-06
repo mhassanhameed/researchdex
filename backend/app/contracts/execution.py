@@ -367,6 +367,27 @@ class ImplementationOut(Contract):
     turns: int | None
     environment: EnvironmentOut | None
     repository: RepositoryOut | None = None
+    # UI overhaul (0.26.0): what the Code tab shows next to the files.
+    origin: Literal["generated", "repository"] = "generated"
+    failure_reason: str | None = None
+    created_at: datetime | None = None
+
+
+class ImplementationVersionOut(Contract):
+    """One implementation of a Study, newest first in `ImplementationViewOut.versions`."""
+
+    id: UUID
+    revision_number: int | None
+    l0_status: str
+    created_at: datetime
+    files: list[BundleFileOut] = Field(default_factory=list)
+
+
+class ImplementationViewOut(Contract):
+    """The Code tab: the current revision's implementation and every earlier one."""
+
+    current: ImplementationOut | None
+    versions: list[ImplementationVersionOut]
 
 
 class ReusedFrom(Contract):
@@ -395,6 +416,10 @@ class RunOut(Contract):
     failure_class: FailureClass | None
     failure_detail: str | None
     reused_from: ReusedFrom | None
+    # UI overhaul (0.26.0): the code this run executed, and the files it could not keep (an
+    # expected limit of cloud sandboxes, not a failure; split out of `failure_detail`).
+    implementation_id: UUID | None = None
+    artifacts_note: str | None = None
 
 
 class MetricSeriesOut(Contract):
@@ -492,3 +517,40 @@ class LabOut(Contract):
 class LabRunRequest(Contract):
     experiment: str = Field(max_length=200)
     values: dict[str, float | int | str] = Field(max_length=20)
+
+
+class LlmUsageOut(Contract):
+    """Model calls for one step (the gateway's `purpose`), summed."""
+
+    purpose: str
+    calls: int
+    replayed_calls: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal
+
+
+class ComputeUsageOut(Contract):
+    run_id: UUID
+    entry_key: str | None
+    purpose: RunPurpose
+    fidelity: Fidelity | None
+    seed: int | None
+    status: RunStatus
+    cost_usd: Decimal
+    est_cost_usd: Decimal | None
+    cost_basis: CostBasis
+
+
+class UsageOut(Contract):
+    """Everything a Study has cost so far (UI overhaul: one collapsed "Usage & cost" panel)."""
+
+    budget_usd: Decimal
+    spent_usd: Decimal
+    remaining_usd: Decimal
+    llm: list[LlmUsageOut]
+    llm_cost_usd: Decimal
+    compute: list[ComputeUsageOut]
+    compute_cost_usd: Decimal
+    plan_estimate_usd: Decimal | None
+    plan_actual_usd: Decimal | None

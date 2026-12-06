@@ -319,13 +319,26 @@
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.24.0/inference_study.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.28.0/inference_study.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
     "cost_usd": {
       "title": "Cost Usd",
       "type": "string"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
     },
     "created_revision_number": {
       "anyOf": [
@@ -469,9 +482,10 @@
     "diagnostics",
     "validation",
     "robustness",
-    "created_revision_number"
+    "created_revision_number",
+    "created_at"
   ],
   "title": "InferenceStudyOut",
   "type": "object",
-  "x-schema-version": "0.24.0"
+  "x-schema-version": "0.28.0"
 }

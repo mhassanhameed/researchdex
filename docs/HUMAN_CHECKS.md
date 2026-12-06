@@ -109,3 +109,19 @@ Run in this order. Evidence and context: `docs/stages/stage-6-report.md`.
    testers', is the first real data.
 8. **The VM** (RUNBOOK "One-time VM setup"), then `make deploy tag=<sha>` and the restore drill on
    the VM: these finish the DoD items "public URL" and "backup/restore drill passes".
+
+## Product UI overhaul (December 2026)
+
+Check by eye, on the live site, at phone and desktop width:
+
+- [ ] No internal code on the main screens (no L0–L3, STATED, "Stage", τ, policy numbers). Formal
+      terms appear only under **Technical details**, in small grey text on the share page, and on Ops.
+- [ ] Each verdict sentence agrees with its chart: the paper's value, our average, the range.
+- [ ] "Our assumption" never appears next to a value the page also calls "From the paper".
+- [ ] The CC1 seed count explains why we ran 5 repeats while the paper averaged 3.
+- [ ] Every summary sentence and answer has a **p.** link that opens the right page; a sentence
+      marked "Not verified" is never shown as fact.
+- [ ] **Usage & cost** is closed until you open it; no run row shows a price.
+- [ ] A cloud Lab run's "files aren't kept" note is grey text, not a red alert.
+- [ ] **Continue with Google** (when configured): a new address without an invite is refused with
+      the plain message; with an invite it signs you in; the header says "Google".

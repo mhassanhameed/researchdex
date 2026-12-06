@@ -1,0 +1,32 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 6,
+        "quote": "For the citation network datasets, we optimize hyperparameters on Cora only and use the same set of parameters for Citeseer and Pubmed.",
+        "text": "The citation network datasets are Cora, Citeseer and Pubmed. Hyperparameters were tuned on Cora only and reused for the other two."
+      },
+      {
+        "page": 6,
+        "quote": "For training, we only use 20 labels per class, but all feature vectors.",
+        "text": "For training, the paper uses 20 labels per class, while all feature vectors are used."
+      },
+      {
+        "page": 14,
+        "quote": "We report results on a 5-fold cross-validation experiment on the Cora, Citeseer and Pubmed datasets (Sen et al., 2008) using all labels.",
+        "text": "In the model depth experiments, a 5-fold cross-validation was run on Cora, Citeseer and Pubmed using all labels."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:35:42.031034+00:00",
+  "request_hash": "5381a373b800bdb9e15750355477dcfae5a5e8b197813221db394ff06734367d",
+  "usage": {
+    "cache_creation_input_tokens": 1687,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 205,
+    "output_tokens": 300
+  }
+}

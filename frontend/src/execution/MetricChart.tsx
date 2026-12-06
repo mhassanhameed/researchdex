@@ -17,6 +17,10 @@ const GRID = "#dcd8cc";
 export function MetricChart({ title, series }: { title: string; series: MetricSeries[] }) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<ReturnType<typeof init> | null>(null);
+  const points = series.reduce((total, item) => total + item.steps.length, 0);
+  // One reported value is a number, not a chart with a lone dot on invented axes.
+  const only = points === 1 ? series.find((item) => item.steps.length === 1) : undefined;
+  const single = only !== undefined && Number.isFinite(only.values[0]);
 
   useEffect(() => {
     if (!host.current) return;
@@ -29,7 +33,7 @@ export function MetricChart({ title, series }: { title: string; series: MetricSe
       instance.dispose();
       chart.current = null;
     };
-  }, []);
+  }, [single]);
 
   useEffect(() => {
     const several = series.length > 1;
@@ -54,21 +58,36 @@ export function MetricChart({ title, series }: { title: string; series: MetricSe
       },
       true,
     );
-  }, [series]);
+  }, [series, single]);
 
   const nonfinite = series.reduce((total, item) => total + item.nonfinite, 0);
-  const points = series.reduce((total, item) => total + item.steps.length, 0);
   return (
-    <figure className="grid gap-1" data-testid="metric-chart">
+    <figure className="grid min-w-0 gap-1 overflow-hidden" data-testid="metric-chart">
       <figcaption className="text-sm font-semibold">
-        {title} <span className="font-normal text-muted">({points} points)</span>
+        {title}{" "}
+        <span className="font-normal text-muted">
+          ({points} {points === 1 ? "point" : "points"})
+        </span>
       </figcaption>
-      <div
-        ref={host}
-        role="img"
-        aria-label={`Values of ${title} by step`}
-        className="h-52 w-full"
-      />
+      {single ? (
+        <p className="py-2" data-testid="metric-single">
+          {/* Six significant digits to read; the exact value is in the title. */}
+          <span className="text-2xl font-semibold tabular" title={String(only.values[0])}>
+            {Number(Number(only.values[0]).toPrecision(6))}
+          </span>{" "}
+          <span className="text-sm text-muted">
+            at step {only.steps[0]}
+            {series.length > 1 ? ` (${only.split})` : ""}
+          </span>
+        </p>
+      ) : (
+        <div
+          ref={host}
+          role="img"
+          aria-label={`Values of ${title} by step`}
+          className="h-52 w-full min-w-0 overflow-hidden"
+        />
+      )}
       {nonfinite ? (
         <p className="text-sm text-muted">{nonfinite} non-finite value(s) are shown as gaps.</p>
       ) : null}

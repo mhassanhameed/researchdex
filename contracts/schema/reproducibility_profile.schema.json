@@ -50,7 +50,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.24.0/reproducibility_profile.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.28.0/reproducibility_profile.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -96,5 +96,5 @@
   ],
   "title": "ReproducibilityProfile",
   "type": "object",
-  "x-schema-version": "0.24.0"
+  "x-schema-version": "0.28.0"
 }

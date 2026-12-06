@@ -1,0 +1,27 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 2,
+        "quote": "We present successfully trained models on this dataset with over 100 layers, and explore models with over 1000 layers.",
+        "text": "On CIFAR-10, the paper says it trained models with over 100 layers and explored models with over 1000 layers."
+      },
+      {
+        "page": 2,
+        "quote": "On the ImageNet classi\ufb01cation dataset [36], we obtain excellent results by extremely deep residual nets.",
+        "text": "For ImageNet, the excerpts say only that the residual nets were extremely deep. They give no layer count."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:35:12.714459+00:00",
+  "request_hash": "49a541f6c4fbf31aada867639a71abcf669841868ad8fd93e188e699eb105263",
+  "usage": {
+    "cache_creation_input_tokens": 1505,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 215,
+    "output_tokens": 190
+  }
+}

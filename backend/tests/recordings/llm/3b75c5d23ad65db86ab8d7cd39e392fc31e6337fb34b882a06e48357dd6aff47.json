@@ -1,0 +1,32 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 1,
+        "quote": "Solely due to our ex- tremely deep representations, we obtain a 28% relative im- provement on the COCO object detection dataset.",
+        "text": "The paper says deeper representations alone gave a 28% relative improvement on COCO object detection."
+      },
+      {
+        "page": 1,
+        "quote": "we also won the 1st places on the tasks of ImageNet detection, ImageNet local- ization, COCO detection, and COCO segmentation.",
+        "text": "The authors also report first-place finishes in ImageNet detection, ImageNet localization, COCO detection, and COCO segmentation."
+      },
+      {
+        "page": 10,
+        "quote": "ResNet-101 improves the mAP by >3% over VGG-16.",
+        "text": "With Faster R-CNN, ResNet-101 improved mAP by more than 3% over VGG-16."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:35:15.531750+00:00",
+  "request_hash": "3b75c5d23ad65db86ab8d7cd39e392fc31e6337fb34b882a06e48357dd6aff47",
+  "usage": {
+    "cache_creation_input_tokens": 1417,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 210,
+    "output_tokens": 283
+  }
+}

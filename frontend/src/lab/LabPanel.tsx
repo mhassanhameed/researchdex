@@ -9,8 +9,19 @@ import {
   type LabRun,
   type MetricSeries,
 } from "@/api/client";
+import { ArrowUpRight, Code2, FlaskConical } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { ErrorNote } from "@/components/ErrorNote";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Callout } from "@/components/ui/callout";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { inputClass } from "@/components/ui/field";
+import { LoadingBlock } from "@/components/ui/skeleton";
+import { settingName } from "@/copy/sentences";
+import { inferenceDecision, runStatus, term } from "@/copy/terms";
+import { DEMO } from "@/demo/demo";
 import { MetricChart } from "@/execution/MetricChart";
 
 const STEPS = 1000;
@@ -60,19 +71,19 @@ function Slider({
   if (parameter.kind === "categorical") {
     return (
       <div className="grid gap-1">
-        <label htmlFor={id} className="font-mono text-sm">
-          {parameter.path}
+        <label htmlFor={id} className="text-sm font-medium">
+          {settingName(parameter.path)}
         </label>
         <select
           id={id}
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}
-          className="min-h-11 rounded-md border border-line bg-surface px-3 text-sm"
+          className={inputClass}
         >
           {parameter.categories.map((c) => (
             <option key={c} value={c}>
               {c}
-              {c === parameter.map_category ? " (posterior mode)" : ""}
+              {c === parameter.map_category ? " (most likely)" : ""}
             </option>
           ))}
         </select>
@@ -87,7 +98,7 @@ function Slider({
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className="flex flex-wrap justify-between gap-x-3 text-sm">
-        <span className="font-mono">{parameter.path}</span>
+        <span className="font-medium">{settingName(parameter.path)}</span>
         <span className="font-mono" data-testid="lab-value">
           {fmt(numeric)}
         </span>
@@ -111,13 +122,13 @@ function Slider({
         />
       </div>
       <p className="text-xs text-muted">
-        Prior range [{fmt(parameter.low ?? 0)}, {fmt(parameter.high ?? 1)}]
-        {parameter.kind === "log_uniform" ? ", log scale" : ""}.{" "}
+        Possible range {fmt(parameter.low ?? 0)} to {fmt(parameter.high ?? 1)}
+        {parameter.kind === "log_uniform" ? " (log scale)" : ""}.{" "}
         {band && typeof parameter.median === "number"
-          ? `Posterior 90% interval [${fmt(parameter.q05 ?? 0)}, ${fmt(parameter.q95 ?? 0)}] (shaded), median ${fmt(parameter.median)}. `
-          : "No posterior interval for this unknown. "}
+          ? `The estimate is most likely around ${fmt(parameter.median)}, 90% likely between ${fmt(parameter.q05 ?? 0)} and ${fmt(parameter.q95 ?? 0)} (shaded). `
+          : "No estimate for this value yet. "}
         {typeof parameter.ledger_value === "number"
-          ? `The current revision runs ${fmt(parameter.ledger_value)}.`
+          ? `The current settings use ${fmt(parameter.ledger_value)}.`
           : null}
       </p>
     </div>
@@ -129,10 +140,12 @@ function LabResult({
   studyId,
   run,
   ghostRunId,
+  onCode,
 }: {
   studyId: string;
   run: LabRun;
   ghostRunId?: string;
+  onCode?: (implementationId: string) => void;
 }) {
   const lab = useQuery({ ...runQuery(studyId, run.run.id), enabled: run.run.status === "DONE" });
   const ghost = useQuery({
@@ -148,39 +161,79 @@ function LabResult({
         ...mine.filter((s) => s.name === name).map((s) => ({ ...s, split: `Lab · ${s.split}` })),
         ...theirs
           .filter((s) => s.name === name)
-          .map((s) => ({ ...s, split: `reproduction (ghost) · ${s.split}` })),
+          .map((s) => ({ ...s, split: `earlier run · ${s.split}` })),
       ];
       return { name, series };
     });
   }, [lab.data, ghost.data]);
+  const status = term(runStatus, run.run.status);
   return (
-    <li className="grid gap-2 rounded-md border border-line bg-surface p-3" data-testid="lab-run">
-      <p className="flex flex-wrap gap-x-3 font-mono text-xs">
-        <span data-testid="lab-run-status">{run.run.status}</span>
-        <span>{run.experiment}</span>
-        <span>seed {run.run.seed}</span>
-        <span>{run.run.fidelity}</span>
-      </p>
-      <p className="break-words font-mono text-xs">
-        {Object.entries(run.values).length === 0
-          ? "the current revision's values"
-          : Object.entries(run.values)
-              .map(
-                ([path, value]) =>
-                  `${path} = ${typeof value === "number" ? fmt(value) : String(value)}`,
-              )
-              .join(", ")}
-      </p>
-      <p className="text-xs text-muted">{run.run.comparable_reason}</p>
-      {run.run.failure_detail ? <ErrorNote message={run.run.failure_detail} /> : null}
-      {charts.map((chart) => (
-        <MetricChart key={chart.name} title={chart.name} series={chart.series} />
-      ))}
+    <li data-testid="lab-run">
+      <Card className="w-full">
+        <div className="grid gap-3 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              tone={status.tone ?? "neutral"}
+              data-testid="lab-run-status"
+              data-status={run.run.status}
+            >
+              {status.label}
+            </Badge>
+            <span className="font-mono text-xs text-ink-soft">{run.experiment}</span>
+            <span className="ml-auto flex items-center gap-1">
+              {run.run.implementation_id && onCode ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onCode(run.run.implementation_id ?? "")}
+                >
+                  <Code2 aria-hidden />
+                  Code
+                </Button>
+              ) : null}
+              <Button variant="ghost" size="sm" asChild>
+                <Link to="/studies/$studyId/runs/$runId" params={{ studyId, runId: run.run.id }}>
+                  Details
+                  <ArrowUpRight aria-hidden />
+                </Link>
+              </Button>
+            </span>
+          </div>
+          <p className="text-sm break-words text-ink-soft">
+            {Object.entries(run.values).length === 0
+              ? "With the current settings."
+              : Object.entries(run.values)
+                  .map(
+                    ([path, value]) =>
+                      `${settingName(path)} ${typeof value === "number" ? fmt(value) : String(value)}`,
+                  )
+                  .join(", ")}
+          </p>
+          {run.run.status === "FAILED" && run.run.failure_detail ? (
+            <ErrorNote message={`This run failed: ${run.run.failure_detail}`} />
+          ) : null}
+          {run.run.artifacts_note ? (
+            <p className="text-xs text-muted" data-testid="artifacts-note">
+              Files created by this run aren&apos;t kept, because cloud runs discard their files
+              when they finish.
+            </p>
+          ) : null}
+          {charts.map((chart) => (
+            <MetricChart key={chart.name} title={chart.name} series={chart.series} />
+          ))}
+        </div>
+      </Card>
     </li>
   );
 }
 
-export function LabPanel({ studyId }: { studyId: string }) {
+export function LabPanel({
+  studyId,
+  onCode,
+}: {
+  studyId: string;
+  onCode?: (implementationId: string) => void;
+}) {
   const client = useQueryClient();
   const { data, error } = useQuery(labQuery(studyId));
   const execution = useQuery(executionQuery(studyId));
@@ -196,16 +249,15 @@ export function LabPanel({ studyId }: { studyId: string }) {
     onSuccess: (lab) => client.setQueryData(labQuery(studyId).queryKey, lab),
   });
   if (error || !data) {
-    // Never hide the Lab silently: say it is loading, or why it could not be shown.
     return (
       <section aria-labelledby="lab" className="grid gap-2" data-testid="lab">
         <h2 id="lab" className="text-lg font-semibold">
           Lab
         </h2>
         {error ? (
-          <ErrorNote message={`The Lab could not be loaded: ${error.message}`} />
+          <ErrorNote message={`The Lab couldn't be loaded: ${error.message}`} />
         ) : (
-          <p className="text-sm text-muted">Loading the Lab…</p>
+          <LoadingBlock label="Loading the Lab…" />
         )}
       </section>
     );
@@ -216,66 +268,94 @@ export function LabPanel({ studyId }: { studyId: string }) {
     execution.data?.runs.find(
       (r) => r.status === "DONE" && r.comparable && (r.entry_key ?? "").startsWith(`${name}:`),
     )?.id;
+  const decision = data.inference_decision
+    ? term(inferenceDecision, data.inference_decision)
+    : null;
   return (
-    <section aria-labelledby="lab" className="grid gap-4" data-testid="lab">
-      <h2 id="lab" className="text-lg font-semibold">
-        Lab
-      </h2>
-      <p className="text-sm text-muted">
-        Try other values for the unknowns the inference worked on and run one seed. Lab runs are
-        exploratory: they are never compared with the paper and change nothing in this Study.
-      </p>
-      {!data.available ? (
-        <p className="text-sm" data-testid="lab-closed">
-          {data.reason}
+    <section aria-labelledby="lab" className="grid grid-cols-1 gap-6" data-testid="lab">
+      <div className="grid gap-1">
+        <h2 id="lab" className="text-lg font-semibold">
+          Lab
+        </h2>
+        <p className="measure text-sm text-muted">
+          Try other values for the settings the paper leaves out, and run one repeat. Lab runs are
+          for exploring: they are never compared with the paper and change nothing in this study.
         </p>
+      </div>
+      {!data.available ? (
+        <EmptyState
+          icon={FlaskConical}
+          title="The Lab isn't open for this study"
+          className="text-left"
+        >
+          <span data-testid="lab-closed">{data.reason}</span>
+        </EmptyState>
       ) : (
-        <div className="grid gap-4 rounded-md border border-line bg-surface p-4">
-          <p className="text-xs text-muted">
-            Sliders from inference {data.inference_id?.slice(0, 8)} ({data.inference_decision}).
-          </p>
-          {data.experiments.length > 1 ? (
-            <label className="grid gap-1 text-sm">
-              Experiment
-              <select
-                value={chosen}
-                onChange={(event) => setExperiment(event.target.value)}
-                className="min-h-11 rounded-md border border-line bg-paper px-3"
+        <Card className="w-full">
+          <div className="grid gap-5 p-5">
+            {decision ? (
+              <p className="text-xs text-muted">
+                Starting points come from the latest estimate
+                {data.inference_decision === "accepted"
+                  ? "."
+                  : ` (${decision.label.toLowerCase()}: ${decision.explanation.charAt(0).toLowerCase()}${decision.explanation.slice(1)} Treat them as rough.)`}
+              </p>
+            ) : null}
+            {data.experiments.length > 1 ? (
+              <label className="grid gap-1 text-sm font-medium">
+                Experiment
+                <select
+                  value={chosen}
+                  onChange={(event) => setExperiment(event.target.value)}
+                  className={inputClass}
+                >
+                  {data.experiments.map((e) => (
+                    <option key={e.experiment} value={e.experiment}>
+                      {e.experiment}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {data.parameters.map((p) => (
+              <Slider
+                key={p.path}
+                parameter={p}
+                value={values[p.path] ?? startingValue(p)}
+                onChange={(value) => setValues((current) => ({ ...current, [p.path]: value }))}
+              />
+            ))}
+            {start.error ? <ErrorNote message={start.error.message} /> : null}
+            <div>
+              <Button
+                onClick={() => start.mutate()}
+                disabled={busy || DEMO}
+                loading={start.isPending}
               >
-                {data.experiments.map((e) => (
-                  <option key={e.experiment} value={e.experiment}>
-                    {e.experiment}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          {data.parameters.map((p) => (
-            <Slider
-              key={p.path}
-              parameter={p}
-              value={values[p.path] ?? startingValue(p)}
-              onChange={(value) => setValues((current) => ({ ...current, [p.path]: value }))}
-            />
-          ))}
-          {start.error ? <ErrorNote message={start.error.message} /> : null}
-          <Button onClick={() => start.mutate()} disabled={busy || start.isPending}>
-            {busy ? "A Lab run is running…" : "Run in the Lab"}
-          </Button>
-        </div>
+                <FlaskConical aria-hidden />
+                {busy ? "A Lab run is running…" : "Run in the Lab"}
+              </Button>
+            </div>
+          </div>
+        </Card>
       )}
       {data.runs.length > 0 ? (
-        <ul className="grid gap-3">
-          {data.runs.map((run) => (
-            <LabResult
-              key={run.run.id}
-              studyId={studyId}
-              run={run}
-              ghostRunId={ghostOf(run.experiment)}
-            />
-          ))}
-        </ul>
+        <div className="grid gap-3">
+          <h3 className="text-md font-semibold">Lab runs</h3>
+          <ul className="grid gap-3">
+            {data.runs.map((run) => (
+              <LabResult
+                key={run.run.id}
+                studyId={studyId}
+                run={run}
+                ghostRunId={ghostOf(run.experiment)}
+                onCode={onCode}
+              />
+            ))}
+          </ul>
+        </div>
       ) : null}
+      {DEMO ? <Callout tone="info">New Lab runs are switched off in offline mode.</Callout> : null}
     </section>
   );
 }

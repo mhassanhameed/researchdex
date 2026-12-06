@@ -123,7 +123,11 @@ class ComparisonOut(Contract):
     hypotheses: list[HypothesisOut]
     policy_version: str
     settings: dict[str, int] = Field(
-        description="Counts of each provenance label among the parameters the runs used."
+        description=(
+            "Number of distinct settings per run label in the config diffs of the runs the "
+            "verdicts used. A setting labelled differently in different runs is counted under "
+            "each label."
+        )
     )
     generated_at: datetime
     scoped: ScopedClassOut | None = None

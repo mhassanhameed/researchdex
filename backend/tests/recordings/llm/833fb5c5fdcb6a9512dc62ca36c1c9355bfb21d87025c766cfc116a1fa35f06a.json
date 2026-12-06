@@ -1,0 +1,22 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 1,
+        "quote": "Each configuration is repeated with 3 random seeds.",
+        "text": "Each configuration was repeated with 3 random seeds."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:31:55.073941+00:00",
+  "request_hash": "833fb5c5fdcb6a9512dc62ca36c1c9355bfb21d87025c766cfc116a1fa35f06a",
+  "usage": {
+    "cache_creation_input_tokens": 1491,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 206,
+    "output_tokens": 67
+  }
+}

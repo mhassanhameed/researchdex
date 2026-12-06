@@ -41,6 +41,7 @@ class Principal:
     role: str
     session_id: UUID
     csrf_token: str
+    method: str = "password"  # how this session signed in (ADR 0017)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,13 +86,16 @@ async def set_role(session: AsyncSession, *, email: str, role: str) -> None:
     await session.commit()
 
 
-async def _open_session(session: AsyncSession, user: User, ttl: timedelta) -> NewSession:
+async def _open_session(
+    session: AsyncSession, user: User, ttl: timedelta, *, method: str = "password"
+) -> NewSession:
     token = secrets.token_urlsafe(32)
     record = UserSession(
         user_id=user.id,
         token_hash=_hash_token(token),
         csrf=secrets.token_urlsafe(32),
         expires_at=_now() + ttl,
+        method=method,
     )
     session.add(record)
     await session.flush()
@@ -103,6 +107,7 @@ async def _open_session(session: AsyncSession, user: User, ttl: timedelta) -> Ne
             role=user.role,
             session_id=record.id,
             csrf_token=record.csrf,
+            method=method,
         ),
     )
 
@@ -155,9 +160,13 @@ async def login(
     if user is not None:
         session.expunge(user)  # stays readable after the rollback
     await session.rollback()  # do not hold a connection while hashing
-    if user is None:
+    if user is None or user.password_hash is None:  # no account, or a Google-only account
         await burn_verification_time(password)
-    if user is None or not await verify_password(user.password_hash, password):
+    if (
+        user is None
+        or user.password_hash is None
+        or not await verify_password(user.password_hash, password)
+    ):
         _audit(
             session,
             "auth.login_failed",
@@ -194,6 +203,7 @@ async def resolve_session(session: AsyncSession, token: str) -> Principal | None
         role=user.role,
         session_id=record.id,
         csrf_token=record.csrf,
+        method=record.method,
     )
 
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api import auth, health, ops, shared, studies
+from app.api import auth, google_auth, health, ops, shared, studies
 
 API_V1_PREFIX = "/api/v1"
 
@@ -24,3 +24,4 @@ api_v1.include_router(ops.router)
 root_router = APIRouter()
 root_router.include_router(health.router)
 root_router.include_router(api_v1)
+root_router.include_router(google_auth.router)  # /api/auth/google/... (ADR 0017)

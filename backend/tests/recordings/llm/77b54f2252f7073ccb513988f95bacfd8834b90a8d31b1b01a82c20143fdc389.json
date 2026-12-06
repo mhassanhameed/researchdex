@@ -1,0 +1,32 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 2,
+        "quote": "These gates are data-dependent and have parameters, in contrast to our identity shortcuts that are parameter-free.",
+        "text": "The paper says identity shortcuts have no parameters, unlike the gated shortcuts in highway networks, which are data-dependent and have parameters."
+      },
+      {
+        "page": 4,
+        "quote": "The identity shortcuts (Eqn.(1)) can be directly used when the input and output are of the same dimensions",
+        "text": "Identity shortcuts can be used directly when the input and output have the same dimensions."
+      },
+      {
+        "page": 6,
+        "quote": "(A) zero-padding shortcuts are used for increasing dimensions, and all shortcuts are parameter- free",
+        "text": "When dimensions increase, option A keeps all shortcuts parameter-free by using zero-padding. Projection shortcuts (options B and C) add parameters."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:35:10.151854+00:00",
+  "request_hash": "77b54f2252f7073ccb513988f95bacfd8834b90a8d31b1b01a82c20143fdc389",
+  "usage": {
+    "cache_creation_input_tokens": 1519,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 210,
+    "output_tokens": 294
+  }
+}

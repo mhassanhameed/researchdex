@@ -1,11 +1,19 @@
 # Production runbook
 
-How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/0015`.
+How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/0015`,
+`docs/adr/0016` (region).
+
+**Production host:** `researchdex.austriaeast.cloudapp.azure.com` (Azure **Austria East**, VM
+alias `researchdex-eu`). Production moved there on 30 Nov 2026 because Anthropic refuses API
+requests from Azure East Asia (Hong Kong) with `403 {"type":"forbidden","message":"Request not
+allowed"}`. Pick only regions the Anthropic API supports; the deploy checks this (step
+`anthropic-region`).
 
 ## One-time VM setup (Hassan, ~30 minutes)
 
 1. Create the VM (stage-7-plan.md, "What you must do yourself"): Ubuntu 24.04, B2as_v2,
-   64 GB Standard SSD, static IP, DNS label, NSG 22 (your IP only), 80 and 443.
+   64 GB Standard SSD, static IP, DNS label, NSG 22 (your IP only), 80 and 443. **Region:
+   Austria East** (or another region the Anthropic API serves; never East Asia, ADR 0016).
 2. On the VM:
    ```bash
    # Docker from Docker's own apt repository (docker-ce + the compose plugin), not Ubuntu's docker.io:
@@ -46,15 +54,20 @@ How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/
    `git tag images-<short sha> <sha> && git push origin images-<short sha>`. ("Run workflow" in
    GitHub Actions appears only once `images.yml` is on the default branch.) Wait for "Release
    images" to go green; its summary shows the image tag (the full commit sha).
-2. From your machine: `make deploy tag=<sha> DEPLOY_HOST=<vm> DEPLOY_USER=<user>`.
+2. From your machine: `make deploy tag=<sha> DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser`.
    - It first fetches, with `gh`, the image digests that the green "Release images" run recorded
      for that commit (artifact `image-digests`), and the VM refuses any other image
      (`DEPLOY FAILED at: verify`; security audit L5).
    - A tag built before the digests were recorded (19 Nov, e.g. `157a9e2`) has none: add
      `unverified=1` to deploy it anyway; the output then says the digests were NOT checked.
 3. The deploy stops at the first failed step. The last line of a failed deploy is always
-   `DEPLOY FAILED at: <step>` (`checks`, `pull`, `verify`, `migrate`, `up` or `smoke`); "deployed"
-   is printed only after every smoke check passed.
+   `DEPLOY FAILED at: <step>` (`checks`, `pull`, `verify`, `migrate`, `up`, `smoke` or
+   `anthropic-region`); "deployed" is printed only after every smoke check passed.
+   - `anthropic-region`: from inside the api container (which holds no provider key) the deploy
+     POSTs an empty body to `https://api.anthropic.com/v1/messages` **without any key**. A
+     401/400-type answer means reachable. `DEPLOY FAILED at: anthropic-region (403 — region
+     blocked)` means Anthropic refuses this VM's region: move the VM (ADR 0016). The real key is
+     never sent by this check.
    - The smoke step waits up to 2 minutes for HTTPS. On the very first deploy Caddy has no
      certificate until Let's Encrypt issues one, so a few `waiting for https://…` lines with a TLS
      error are normal; after 2 minutes it fails and names the Caddy log command.
@@ -149,6 +162,54 @@ cat "$(ls -d /var/backups/researchdex/2*/ | sort | tail -1)/drill.json"
 
 Send me the drill's output (the PASS/FAIL lines and `drill.json`; neither contains a secret) and
 I record it as the DoD evidence. A FAIL prints the differing tables or objects; send those too.
+
+## Upgrading the worker volume (images from December 2026 on)
+
+The worker runs as uid 10001. Before the 30 Nov fix the `worker-state` volume was created
+root-owned and the worker failed with `PermissionError` on `modal_spend.jsonl`. New images create
+`/var/lib/researchdex` owned by 10001, so **new** volumes are correct. An **existing** volume
+keeps its old owner: fix it once on the VM, then restart the worker:
+
+```bash
+docker run --rm -v researchdex_worker-state:/v alpine:3.20 chown -R 10001:10001 /v
+docker compose -f /opt/researchdex/compose.prod.yml --env-file /opt/researchdex/.env restart worker
+```
+
+The worker now checks this at start-up and stops with `the worker (uid 10001) cannot write ...`
+naming the path and this command, instead of failing in the middle of a run.
+
+Writable paths: production defaults put every file the app writes under `/var/lib/researchdex`
+(`app/core/config.py` `PRODUCTION_PATH_DEFAULTS`: `spend.jsonl`, `modal_spend.jsonl`,
+`recordings/llm`, `recordings/coder`). The `LLM_RECORDINGS_DIR`, `LLM_CODER_RECORDINGS_DIR`,
+`LLM_SPEND_LOG` and `COMPUTE_SPEND_LOG` lines in the VM's `.env` are now redundant; leaving
+them is harmless as long as they point to the same places.
+
+## Google sign-in
+
+Design: `docs/adr/0017-google-sign-in.md`. Off (and the button hidden) until both variables are set.
+
+1. **Where the client lives:** Google Cloud console → APIs & Services → Credentials → the OAuth
+   2.0 Client ID "ResearchDex" (type *Web application*). Authorised redirect URIs:
+   - `https://researchdex.austriaeast.cloudapp.azure.com/api/auth/google/callback`
+   - `http://localhost:5173/api/auth/google/callback` (local, through the Vite proxy)
+   No JavaScript origins are needed (no Google script runs in the browser).
+2. **Settings** in `/opt/researchdex/.env` (mode 600; you type them, never me):
+   `GOOGLE_OAUTH_CLIENT_ID=...`, `GOOGLE_OAUTH_CLIENT_SECRET=...`. Optional
+   `GOOGLE_OAUTH_REDIRECT_URI` (default `https://$RDX_HOST/api/auth/google/callback`). Only the
+   api container receives the secret. Restart: `docker compose -f /opt/researchdex/compose.prod.yml
+   --env-file /opt/researchdex/.env up -d api`.
+3. **Publishing status:** while the OAuth consent screen is in *Testing*, only the Google
+   accounts listed under *Test users* can sign in (others see Google's "access blocked" page,
+   which lands back on our login page as "Google sign-in was cancelled"). Add test users there,
+   or publish the app (*In production*) when ready; scopes are only `openid email profile`.
+4. **New people still need an invite:** on the register page they enter the code, then
+   "Continue with Google". Existing password accounts are linked automatically when the Google
+   address is verified and equal to theirs.
+5. **Rotating the secret:** create a new secret on the same client in the console, put it in
+   `.env`, restart the api (step 2), check a sign-in, then delete the old secret in the console.
+6. **Troubleshooting:** the api logs `oidc_refused reason=<state|denied|exchange|token|unverified|
+   no_account|invite>` for every refusal (never a code or token). `redirect_uri_mismatch` at
+   Google means the URI in step 1 differs from the one the api sends.
 
 ## Roll back
 

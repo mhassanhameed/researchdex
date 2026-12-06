@@ -69,9 +69,12 @@ async def _inference(session: AsyncSession, study: Study) -> InferenceStudy | No
 
 def _why_closed(study: Study, inference: InferenceStudy | None) -> str | None:
     if StudyStatus(study.status) is not StudyStatus.CLASSIFIED:
-        return "the Lab opens once the Study is classified"
+        return "The Lab opens once this study has a result."
     if inference is None:
-        return "the Lab's sliders come from an inference: run 'Infer missing details' first"
+        return (
+            "The Lab starts from an estimate of the missing values. Run “Estimate the missing "
+            "values” on the Missing details tab first."
+        )
     return None
 
 

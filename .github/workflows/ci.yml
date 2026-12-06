@@ -262,21 +262,50 @@ jobs:
             -e RDX_HOST=example.org -e RDX_TLS=ops@example.org \
             caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile
 
-      - name: Caddy's access log holds no share or CSRF token (security audit L4)
+      - name: Caddy's access and error logs hold no share, CSRF or OAuth value (audit L4, ADR 0017)
         run: |
-          docker run -d --name caddy-log -p 18443:443 \
+          docker network create caddy-log-net
+          docker run -d --name caddy-log --network caddy-log-net -p 18443:443 \
             -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             -e RDX_HOST=localhost -e RDX_TLS=internal caddy:2.10.2-alpine
           for _ in $(seq 1 30); do curl -ksS -o /dev/null https://localhost:18443/ && break; sleep 1; done
           curl -ksS -o /dev/null -H "X-CSRF-Token: csrfVALUE123" https://localhost:18443/r/shareTOKEN123
-          curl -ksS -o /dev/null -H "Referer: https://localhost/r/shareTOKEN123" \
-            https://localhost:18443/api/v1/shared/shareTOKEN456
+          # No API runs yet, so every /api request also writes an error-log line (http.log.error).
+          curl -ksS -o /dev/null -H "X-CSRF-Token: csrfVALUE456" \
+            -H "Referer: https://localhost/r/shareTOKEN123" \
+            "https://localhost:18443/api/v1/shared/shareTOKEN456?x=shareTOKEN457"
+          curl -ksS -o /dev/null \
+            "https://localhost:18443/api/auth/google/callback?state=stateVALUE789&code=codeVALUE789"
+          curl -ksS -o /dev/null \
+            "https://localhost:18443/api/auth/google/start?mode=register&invite=inviteVALUE789"
+          # Shapes nobody generates but a log must still not keep: trailing slash, doubled slash, case.
+          curl -ksS -o /dev/null --path-as-is \
+            "https://localhost:18443/api/auth/google/callback/?state=stateVALUE790&code=codeVALUE790"
+          curl -ksS -o /dev/null --path-as-is "https://localhost:18443//R/shareTOKEN458"
+          # Now a stand-in API that answers like the start route: a redirect whose Location holds
+          # state and nonce. The access log must not keep that response header.
+          docker run -d --name api --network caddy-log-net caddy:2.10.2-alpine caddy respond \
+            --listen :8000 --status 302 \
+            --header "Location: https://accounts.google.com/o/oauth2/v2/auth?state=stateVALUE791&nonce=nonceVALUE791"
+          sleep 2
+          test "$(curl -ksS -o /dev/null -w '%{http_code}' \
+            "https://localhost:18443/api/auth/google/start?mode=login&invite=inviteVALUE792")" = 302
           sleep 1
           docker logs caddy-log > caddy.log 2>&1
           grep -c '"/r/REDACTED"' caddy.log
           grep -c '"/api/v1/shared/REDACTED"' caddy.log
-          ! grep -E 'shareTOKEN|csrfVALUE' caddy.log
-          docker rm -f caddy-log
+          grep -c '"/api/auth/google/callback?REDACTED"' caddy.log
+          grep -c '"/api/auth/google/start?REDACTED"' caddy.log
+          grep -c '"/api/auth/google/callback/?REDACTED"' caddy.log
+          # The error log is exercised (4 lines) and each of its lines is redacted as well.
+          test "$(grep -c '"logger":"http.log.error' caddy.log)" -ge 4
+          test "$(grep '"logger":"http.log.error' caddy.log | grep -c 'REDACTED"')" -ge 4
+          # `! grep` never fails a step under `bash -e`; this does.
+          if grep -E 'shareTOKEN|csrfVALUE|stateVALUE|codeVALUE|inviteVALUE|nonceVALUE' caddy.log; then
+            echo "a secret value reached a Caddy log"; exit 1
+          fi
+          docker rm -f caddy-log api
+          docker network rm caddy-log-net
 
       - name: Build the web image (not pushed)
         run: docker build -q --build-context caddy=infra/caddy -t researchdex-web:ci frontend

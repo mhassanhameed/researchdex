@@ -1,0 +1,93 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "did": [
+      {
+        "page": 1,
+        "quote": "which has 1797 images of 8 by 8 pixels",
+        "text": "They used the scikit-learn digits dataset of 8 by 8 pixel images."
+      },
+      {
+        "page": 1,
+        "quote": "We hold out 20 percent of the images for testing and standardise each feature using the training set statistics.",
+        "text": "They held out 20 percent of images for testing and standardised features using training set statistics."
+      },
+      {
+        "page": 1,
+        "quote": "The model is a perceptron with one hidden layer of either 32 or 64 units and rectified linear activations,",
+        "text": "The model had one hidden layer of 32 or 64 units with rectified linear activations, trained on cross-entropy loss."
+      },
+      {
+        "page": 1,
+        "quote": "We optimise with Adam using a batch size of 64 for 40 epochs, with an",
+        "text": "They trained with Adam, batch size 64, for 40 epochs, with an L2 penalty of 0.0001."
+      },
+      {
+        "page": 1,
+        "quote": "Each configuration is repeated with 3 random seeds.",
+        "text": "Each configuration was repeated with 3 random seeds."
+      }
+    ],
+    "found": [
+      {
+        "page": 2,
+        "quote": "The network with 64 units reaches a test accuracy of 84.91 percent, and the network with 32 units reaches 66.94 percent.",
+        "text": "The 64-unit network reached 84.91 percent test accuracy and the 32-unit network reached 66.94 percent."
+      },
+      {
+        "page": 2,
+        "quote": "A wider hidden layer gives a small improvement on this dataset.",
+        "text": "The authors conclude that a wider hidden layer gives a small improvement on this dataset."
+      }
+    ],
+    "questions": [
+      "How many images does the dataset contain?",
+      "How many random seeds were used for each configuration?",
+      "What test accuracy did each hidden layer width reach?",
+      "How was the step size chosen?",
+      "What does the paper conclude about wider hidden layers?"
+    ],
+    "summary": [
+      {
+        "page": 1,
+        "quote": "We study how the width of a single hidden layer affects the classification of handwritten digits with a small multilayer perceptron.",
+        "text": "The paper studies how the width of one hidden layer affects how well a small neural network classifies handwritten digits."
+      }
+    ],
+    "terms": [
+      {
+        "meaning": "The number of units in the layer between input and output of the network.",
+        "page": 1,
+        "quote": "We study how the width of a single hidden layer affects the classification of handwritten digits",
+        "term": "Hidden layer width"
+      },
+      {
+        "meaning": "An optimisation method used to update the network's weights during training.",
+        "page": 1,
+        "quote": "We optimise with Adam using a batch size of 64 for 40 epochs",
+        "term": "Adam"
+      },
+      {
+        "meaning": "A regularisation term that discourages large weights.",
+        "page": 1,
+        "quote": "with an",
+        "term": "L2 penalty"
+      },
+      {
+        "meaning": "One full pass through the training data.",
+        "page": 1,
+        "quote": "We optimise with Adam using a batch size of 64 for 40 epochs",
+        "term": "Epoch"
+      }
+    ]
+  },
+  "purpose": "overview",
+  "recorded_at": "2026-12-06T11:31:49.705159+00:00",
+  "request_hash": "d3e39834ded5a9ffb814d58226050b23fd22cb5a54406d537e36b37d7b89b7d2",
+  "usage": {
+    "cache_creation_input_tokens": 1990,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 235,
+    "output_tokens": 936
+  }
+}

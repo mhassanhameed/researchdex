@@ -1,0 +1,22 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 1,
+        "quote": "The step size was chosen by hand beforehand.",
+        "text": "The paper says the step size was chosen by hand, and that this was done beforehand."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:32:00.104666+00:00",
+  "request_hash": "ba050c74f69142a4714ada0b8d5cb047c22042cb4e50baca9c24929912104b4c",
+  "usage": {
+    "cache_creation_input_tokens": 1157,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 201,
+    "output_tokens": 71
+  }
+}

@@ -30,6 +30,20 @@ class Environment(StrEnum):
 _BACKEND_DIR: Final = Path(__file__).resolve().parents[2]
 DEVELOPER_ENVIRONMENTS: Final = frozenset({Environment.LOCAL, Environment.TEST, Environment.CI})
 
+# Production state (30 Nov 2026 incident): the image filesystem is read-only, so every file the
+# app writes lives on the worker's named volume. These defaults equal what the VM's env file and
+# infra/compose.prod.yml set, so those overrides are redundant rather than conflicting: the
+# recordings keep their path after `/app/tests/`; the two spend logs keep the names compose gives
+# them (compose's `environment` wins over the env file, so those are the effective values).
+PRODUCTION_STATE_DIR: Final = Path("/var/lib/researchdex")
+PRODUCTION_PATH_DEFAULTS: Final[dict[str, Path]] = {
+    "compute_spend_log": PRODUCTION_STATE_DIR / "modal_spend.jsonl",
+    "compute_spend_snapshots": PRODUCTION_STATE_DIR / "recordings",
+    "llm_recordings_dir": PRODUCTION_STATE_DIR / "recordings" / "llm",
+    "llm_spend_log": PRODUCTION_STATE_DIR / "spend.jsonl",
+    "llm_coder_recordings_dir": PRODUCTION_STATE_DIR / "recordings" / "coder",
+}
+
 
 class LlmModeName(StrEnum):
     REPLAY = "replay"
@@ -154,9 +168,21 @@ class Settings(BaseSettings):
     rate_package_per_hour: int = Field(default=6, ge=0)  # per user
     rate_share_per_hour: int = Field(default=20, ge=0)  # per user
     rate_lab_per_hour: int = Field(default=20, ge=0)  # per user: Lab runs started
+    rate_ask_per_hour: int = Field(default=30, ge=0)  # per user: questions about a paper
     quota_studies_per_day: int = Field(default=5, ge=0)
     quota_llm_tokens_per_day: int = Field(default=1_500_000, ge=0)
     quota_compute_usd_per_day: Decimal = Field(default=Decimal("3.00"), ge=0)
+
+    # ---- "Continue with Google" (ADR 0017). Off, and the button hidden, unless both are set.
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: SecretStr | None = None
+    # Default: https://<RDX_HOST>/api/auth/google/callback when deployed; the Vite dev server's
+    # http://localhost:5173/api/auth/google/callback on developer machines.
+    google_oauth_redirect_uri: str | None = None
+    rdx_host: str | None = None  # the public host name (also read by Caddy)
+    rate_oidc_per_15min: int = Field(default=30, ge=0)  # per address: start and callback each
+    # A fake OpenID provider served by this API, for the browser journey. Developers only.
+    oidc_fake_enabled: bool = False
 
     # ---- event streaming
     ws_heartbeat_s: float = Field(default=15.0, gt=0, le=120)
@@ -219,6 +245,20 @@ class Settings(BaseSettings):
         return self.app_env in DEVELOPER_ENVIRONMENTS
 
     @property
+    def google_enabled(self) -> bool:
+        return self.oidc_fake_enabled or bool(
+            self.google_oauth_client_id and self.google_oauth_client_secret
+        )
+
+    @property
+    def google_redirect_uri(self) -> str:
+        if self.google_oauth_redirect_uri:
+            return self.google_oauth_redirect_uri
+        if self.app_env in DEVELOPER_ENVIRONMENTS or not self.rdx_host:
+            return "http://localhost:5173/api/auth/google/callback"
+        return f"https://{self.rdx_host}/api/auth/google/callback"
+
+    @property
     def resolved_compute_backend(self) -> ComputeBackendName | None:
         """Unset: `fake` in test/ci, `docker` locally, and nothing elsewhere. Never Modal."""
         if self.compute_backend is not None:
@@ -264,6 +304,34 @@ class Settings(BaseSettings):
                     raise ValueError(
                         f"CORS_ORIGINS outside development must be exact https origins: {origin!r}"
                     )
+        return self
+
+    @model_validator(mode="after")
+    def _production_paths_outside_the_image(self) -> Settings:
+        """Production writes only under PRODUCTION_STATE_DIR; an explicit setting still wins."""
+        if self.app_env is Environment.PRODUCTION:
+            for name, path in PRODUCTION_PATH_DEFAULTS.items():
+                if name not in self.model_fields_set:
+                    setattr(self, name, path)
+        return self
+
+    @model_validator(mode="after")
+    def _google_redirect_explicit_when_deployed(self) -> Settings:
+        """Audit L7: deployed with Google on, the redirect URI must not fall back to localhost."""
+        configured = bool(self.google_oauth_client_id and self.google_oauth_client_secret)
+        if (
+            configured
+            and self.app_env not in DEVELOPER_ENVIRONMENTS
+            and not (self.rdx_host or self.google_oauth_redirect_uri)
+        ):
+            raise ValueError("Google sign-in needs RDX_HOST or GOOGLE_OAUTH_REDIRECT_URI")
+        return self
+
+    @model_validator(mode="after")
+    def _fake_oidc_only_for_developers(self) -> Settings:
+        """ADR 0017: the fake OpenID provider signs any identity; never outside development."""
+        if self.oidc_fake_enabled and self.app_env not in DEVELOPER_ENVIRONMENTS:
+            raise ValueError("OIDC_FAKE_ENABLED is only allowed in local, test and ci")
         return self
 
     @model_validator(mode="after")

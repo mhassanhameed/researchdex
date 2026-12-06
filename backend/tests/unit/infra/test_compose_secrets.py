@@ -30,7 +30,7 @@ PROVIDER = {"ANTHROPIC_API_KEY", "SHADOW_API_KEY", "MODAL_TOKEN_ID", "MODAL_TOKE
 NEEDS: dict[str, set[str]] = {
     "migrate": set(),  # (the database through DATABASE_URL)
     "bucket-init": {"S3_SECRET_KEY"},
-    "api": {"S3_SECRET_KEY"},
+    "api": {"S3_SECRET_KEY", "GOOGLE_OAUTH_CLIENT_SECRET"},  # ADR 0017: sign-in runs in the API
     "worker": {"S3_SECRET_KEY"} | PROVIDER,
 }
 

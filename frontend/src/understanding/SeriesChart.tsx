@@ -60,7 +60,7 @@ export function SeriesChart({ figure }: { figure: DigitisedFigure }) {
         ref={host}
         role="img"
         aria-label={`Digitised curves from ${figure.reference ?? "a figure"}`}
-        className="h-56 w-full"
+        className="h-56 w-full min-w-0 overflow-hidden"
       />
       <details className="text-sm">
         <summary className="flex min-h-11 cursor-pointer items-center text-accent underline">

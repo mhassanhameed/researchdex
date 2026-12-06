@@ -97,6 +97,9 @@ llm-batch: ## SPENDS MONEY at batch prices (half). Record extractions as one Mes
 coder-record: ## SPENDS MONEY. Record one Coder conversation (Stage 7 cap $3.50): make coder-record case=cc1_mlp
 	$(LLM_CAPS) LLM_MODE=live $(UV) run python -m scripts.coder_record $(case)
 
+overview-record: ## SPENDS MONEY (UI overhaul cap $2.00). Record a paper overview + answers: make overview-record case=cc1_mlp
+	LLM_STAGE=ui-overhaul LLM_STAGE_CAP_USD=2.00 LLM_SPEND_CAP_USD=8.50 LLM_MODE=live $(UV) run python -m scripts.overview_record $(case)
+
 spend-snapshot: ## Stage end: commit a dated copy of the live Modal spend log (backend/var; the Postgres ledger is the figure of record)
 	@src=backend/var/modal_spend.jsonl; dst=backend/tests/recordings/modal_spend_snapshot_$$(date -u +%F).jsonl; \
 	test -s "$$src" || { echo "no live spend log at $$src"; exit 1; }; \
@@ -206,6 +209,9 @@ web-types-check: web-types ## Fail if the committed API types are stale
 
 web-check: ## Frontend types, lint, formatting and unit tests
 	cd frontend && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test
+
+e2e-stack: ## Product journey on the local compose stack (needs `OIDC_FAKE_ENABLED=true make up-sandbox`)
+	cd frontend && pnpm exec playwright test -c playwright.stack.config.ts
 
 e2e: ## Browser tests on Chromium and WebKit at phone and tablet sizes (needs `make up-deps`)
 	@url="$$($(UV) run python -m tests.e2e_setup)" && cd frontend && RDX_E2E_DATABASE_URL="$$url" pnpm exec playwright test

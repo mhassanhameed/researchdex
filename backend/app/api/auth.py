@@ -19,7 +19,13 @@ from app.api.deps import (
 )
 from app.auth import service
 from app.auth.service import NewSession, Principal
-from app.contracts.auth import AuthState, LoginRequest, RegisterRequest, UserOut
+from app.contracts.auth import (
+    AuthProviders,
+    AuthState,
+    LoginRequest,
+    RegisterRequest,
+    UserOut,
+)
 from app.core import ratelimit
 from app.core.config import Settings
 
@@ -30,6 +36,7 @@ def _auth_state(principal: Principal) -> AuthState:
     return AuthState(
         user=UserOut(id=principal.user_id, email=principal.email, role=principal.role),
         csrf_token=principal.csrf_token,
+        method="google" if principal.method == "google" else "password",
     )
 
 
@@ -138,6 +145,12 @@ async def login(
 async def logout(principal: CsrfProtectedUser, session: DbSession, response: Response) -> None:
     await service.logout(session, principal)
     response.delete_cookie(SESSION_COOKIE, path="/")
+
+
+@router.get("/providers", response_model=AuthProviders)
+async def providers(settings: AppSettings) -> AuthProviders:
+    """Which sign-in buttons to show (ADR 0017): Google only when it is configured."""
+    return AuthProviders(google=settings.google_enabled)
 
 
 @router.get("/me", response_model=AuthState)

@@ -23,8 +23,9 @@ x-logging: &default-logging
 # service against this table, including every SecretStr setting:
 #   migrate      database only
 #   bucket-init  object store only
-#   api          database, Redis, object store (it never calls a model provider or Modal)
-#   worker       all of the above + the model provider and Modal
+#   api          database, Redis, object store, the Google sign-in client secret (ADR 0017;
+#                it never calls a model provider or Modal)
+#   worker       database, Redis, object store + the model provider and Modal (no Google secret)
 # Nobody gets BACKUP_AZURE_SAS_URL (host-only: /opt/researchdex/backup.env, read by backup.sh)
 # or the raw POSTGRES_PASSWORD (DATABASE_URL carries it to those that need the database).
 x-no-host-secrets: &no-host-secrets
@@ -37,13 +38,17 @@ x-no-provider-secrets: &no-provider-secrets
   MODAL_TOKEN_ID: ""
   MODAL_TOKEN_SECRET: ""
 
+# ADR 0017: GOOGLE_OAUTH_CLIENT_ID / _SECRET (optional) reach the api container only.
+x-no-google-secret: &no-google-secret
+  GOOGLE_OAUTH_CLIENT_SECRET: ""
+
 x-backend: &backend
   image: ${RDX_REGISTRY:-ghcr.io/mhassanhameed}/researchdex-api:${RDX_TAG:?set RDX_TAG to the image tag}
   env_file:
     - path: ${RDX_ENV_FILE:-/opt/researchdex/.env}
       required: true
   environment: &backend-env
-    <<: *no-host-secrets
+    <<: [*no-host-secrets, *no-google-secret]
     APP_ENV: production
     LOG_FORMAT: json
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-researchdex}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-researchdex}
@@ -152,6 +157,8 @@ services:
     restart: unless-stopped
     environment:
       <<: [*backend-env, *no-provider-secrets]
+      # The only service that needs the Google client secret (sign-in runs here).
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
       # Trust X-Forwarded-For only from Caddy's fixed address (rate limits key on it).
       FORWARDED_ALLOW_IPS: 172.30.0.10
     depends_on:

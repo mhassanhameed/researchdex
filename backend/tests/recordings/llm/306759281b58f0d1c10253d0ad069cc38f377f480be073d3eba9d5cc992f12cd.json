@@ -1,0 +1,16 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": false,
+    "sentences": []
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:34:45.425799+00:00",
+  "request_hash": "306759281b58f0d1c10253d0ad069cc38f377f480be073d3eba9d5cc992f12cd",
+  "usage": {
+    "cache_creation_input_tokens": 1907,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 213,
+    "output_tokens": 16
+  }
+}

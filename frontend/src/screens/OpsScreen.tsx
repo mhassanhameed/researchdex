@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { opsSummaryQuery, api, type OpsSummary } from "@/api/client";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 
 const usd = (value: string | number) => `$${Number(value).toFixed(4)}`;
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -88,10 +89,17 @@ export function OpsScreen() {
   const { data } = useSuspenseQuery(opsSummaryQuery);
   return (
     <section className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Ops</h1>
+      <PageHeader
+        eyebrow="Operator"
+        title="Ops"
+        description="Live queue, spend and the compute kill switch. Technical terms are kept here on purpose."
+      />
       <KillSwitch pause={data.pause} />
 
-      <section aria-labelledby="queue" className="grid gap-3">
+      <section
+        aria-labelledby="queue"
+        className="grid gap-3 rounded-lg border border-line bg-surface p-4 shadow-xs"
+      >
         <h2 id="queue" className="text-lg font-semibold">
           Queue
         </h2>
@@ -102,7 +110,10 @@ export function OpsScreen() {
         <Counts title="Studies by status" counts={data.studies_by_status} />
       </section>
 
-      <section aria-labelledby="spend" className="grid gap-3">
+      <section
+        aria-labelledby="spend"
+        className="grid gap-3 rounded-lg border border-line bg-surface p-4 shadow-xs"
+      >
         <h2 id="spend" className="text-lg font-semibold">
           Spend, last 7 days (UTC)
         </h2>

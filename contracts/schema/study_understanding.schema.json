@@ -345,8 +345,7 @@
           "type": "boolean"
         },
         "label": {
-          "title": "Label",
-          "type": "string"
+          "$ref": "#/$defs/ProvenanceLabel"
         },
         "path": {
           "title": "Path",
@@ -398,6 +397,19 @@
           "type": "null"
         }
       ]
+    },
+    "ProvenanceLabel": {
+      "enum": [
+        "STATED",
+        "DERIVED",
+        "DEFAULTED",
+        "ASSUMED",
+        "INFERRED",
+        "USER_CONFIRMED",
+        "REDUCED"
+      ],
+      "title": "ProvenanceLabel",
+      "type": "string"
     },
     "ReproducibilityProfile": {
       "additionalProperties": false,
@@ -535,6 +547,17 @@
       "title": "SpecItem",
       "type": "object"
     },
+    "TargetKind": {
+      "enum": [
+        "scalar",
+        "curve",
+        "ordering",
+        "trend",
+        "qualitative"
+      ],
+      "title": "TargetKind",
+      "type": "string"
+    },
     "TargetOut": {
       "additionalProperties": false,
       "properties": {
@@ -578,8 +601,7 @@
           "type": "string"
         },
         "kind": {
-          "title": "Kind",
-          "type": "string"
+          "$ref": "#/$defs/TargetKind"
         },
         "metric": {
           "anyOf": [
@@ -669,7 +691,7 @@
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.24.0/study_understanding.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.28.0/study_understanding.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Empty until extraction has finished.",
@@ -744,5 +766,5 @@
   ],
   "title": "StudyUnderstanding",
   "type": "object",
-  "x-schema-version": "0.24.0"
+  "x-schema-version": "0.28.0"
 }

@@ -62,6 +62,7 @@ from app.spec.store import store_extraction
 from app.studies.comparison import Comparison
 from app.studies.execution import Execution
 from app.studies.leases import LeaseLostError
+from app.studies.overview import ensure_overview
 from app.studies.states import StudyStatus, assert_transition
 
 logger = get_logger(__name__)
@@ -625,6 +626,8 @@ class Pipeline:
         async with self.sessions.begin() as session:
             study = await self._owned(session, study_id, token)
             testable = await store_extraction(session, study, checked, result)
+            # UI overhaul: the plain-language overview is written by the worker afterwards.
+            await ensure_overview(session, study)
             target = StudyStatus.AWAITING_INPUT if testable else StudyStatus.BLOCKED
             reason = None if testable else _NO_TARGETS
             items = [

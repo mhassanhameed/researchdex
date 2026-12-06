@@ -85,7 +85,7 @@ describe("demoRequest", () => {
       demoRequest("/studies/abc/plan/approve", { method: "POST" }),
     ).rejects.toMatchObject({
       status: 503,
-      message: expect.stringMatching(/^Offline demo: nothing runs live/),
+      message: expect.stringMatching(/^Offline mode: nothing runs live/),
     });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -146,11 +146,13 @@ describe("bannerText", () => {
 
   it("names the recording date and hardware of the Study on screen", () => {
     const text = bannerText(manifest, "/studies/s2/runs/r1");
-    expect(text).toMatch(/^Offline demo: recorded on .*2026, Modal, T4 GPU; nothing runs live\.$/);
+    expect(text).toMatch(
+      /^Offline mode: results replayed from a recording made on .*2026 \(Modal, T4 GPU\); nothing runs live\.$/,
+    );
   });
 
   it("always says nothing runs live, even without a manifest", () => {
-    expect(bannerText(manifest, "/")).toMatch(/2 Studies recorded between .*; nothing runs live/);
+    expect(bannerText(manifest, "/")).toMatch(/2 studies recorded between .*; nothing runs live/);
     expect(bannerText(null, "/")).toMatch(/nothing runs live/);
   });
 });

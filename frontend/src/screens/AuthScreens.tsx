@@ -12,15 +12,43 @@ import {
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { Logo } from "@/components/Logo";
+import { GoogleButton, googleErrorMessage } from "@/components/GoogleButton";
+import { googleStartUrl } from "@/api/client";
 
-function AuthFrame({ title, children }: { title: string; children: ReactNode }) {
+function AuthFrame({
+  title,
+  subtitle,
+  children,
+  footer,
+}: {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+  footer: ReactNode;
+}) {
   return (
-    <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-6 px-4 py-10">
-      <div>
-        <p className="font-mono text-sm text-accent">ResearchDex</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{title}</h1>
+    <main
+      id="main"
+      className="grid min-h-dvh content-center justify-items-center bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--color-a-50),transparent)] px-4 py-10"
+    >
+      <div className="grid w-full max-w-sm gap-6">
+        <Link
+          to="/evaluation"
+          className="inline-flex min-h-11 items-center justify-self-start"
+          aria-label="ResearchDex"
+        >
+          <Logo />
+        </Link>
+        <div className="grid gap-5 rounded-xl border border-line bg-surface p-6 shadow-sm">
+          <div className="grid gap-1">
+            <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+            <p className="text-sm text-muted">{subtitle}</p>
+          </div>
+          {children}
+        </div>
+        <p className="text-center text-sm text-muted">{footer}</p>
       </div>
-      {children}
     </main>
   );
 }
@@ -41,6 +69,8 @@ export function LoginScreen() {
   const login = useMutation({ mutationFn: () => api.login(email, password), onSuccess });
 
   const loginProblem = formError(login.error, ["email", "password"]);
+  const googleError = googleErrorMessage(window.location.search);
+  const nextPath = new URLSearchParams(window.location.search).get("next") ?? undefined;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -48,7 +78,23 @@ export function LoginScreen() {
   }
 
   return (
-    <AuthFrame title="Log in">
+    <AuthFrame
+      title="Log in"
+      subtitle="Turn a research paper into a reproduction you can check."
+      footer={
+        <>
+          Have an invite?{" "}
+          <Link
+            to="/register"
+            className="inline-flex min-h-11 items-center font-medium text-accent hover:underline"
+          >
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      {googleError ? <ErrorNote message={googleError} /> : null}
+      <GoogleButton href={googleStartUrl("login", { next: nextPath })} />
       <form onSubmit={submit} className="grid gap-4">
         <Field
           label="Email"
@@ -75,16 +121,10 @@ export function LoginScreen() {
           }}
         />
         {loginProblem ? <ErrorNote message={loginProblem} /> : null}
-        <Button type="submit" disabled={login.isPending}>
+        <Button type="submit" size="lg" loading={login.isPending}>
           {login.isPending ? "Logging in…" : "Log in"}
         </Button>
       </form>
-      <p className="text-sm text-muted">
-        Have an invite?{" "}
-        <Link to="/register" className="inline-block py-3 text-accent underline">
-          Create an account
-        </Link>
-      </p>
     </AuthFrame>
   );
 }
@@ -100,6 +140,8 @@ export function RegisterScreen() {
   });
 
   const registerProblem = formError(register.error, ["invite_code", "email", "password"]);
+  const googleError = googleErrorMessage(window.location.search);
+  const [needInvite, setNeedInvite] = useState(false);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -107,7 +149,22 @@ export function RegisterScreen() {
   }
 
   return (
-    <AuthFrame title="Create an account">
+    <AuthFrame
+      title="Create an account"
+      subtitle="Accounts are by invitation while we're onboarding new teams."
+      footer={
+        <>
+          Already registered?{" "}
+          <Link
+            to="/login"
+            className="inline-flex min-h-11 items-center font-medium text-accent hover:underline"
+          >
+            Log in
+          </Link>
+        </>
+      }
+    >
+      {googleError ? <ErrorNote message={googleError} /> : null}
       <form onSubmit={submit} className="grid gap-4">
         <Field
           label="Invite code"
@@ -120,6 +177,14 @@ export function RegisterScreen() {
             if (register.isError) register.reset();
           }}
         />
+        <GoogleButton
+          href={googleStartUrl("register", { invite: inviteCode.trim() })}
+          disabled={!inviteCode.trim()}
+          onBlocked={() => setNeedInvite(true)}
+        />
+        {needInvite && !inviteCode.trim() ? (
+          <ErrorNote message="Enter your invite code first, then continue with Google." />
+        ) : null}
         <Field
           label="Email"
           type="email"
@@ -146,16 +211,10 @@ export function RegisterScreen() {
           }}
         />
         {registerProblem ? <ErrorNote message={registerProblem} /> : null}
-        <Button type="submit" disabled={register.isPending}>
+        <Button type="submit" size="lg" loading={register.isPending}>
           {register.isPending ? "Creating account…" : "Create account"}
         </Button>
       </form>
-      <p className="text-sm text-muted">
-        Already registered?{" "}
-        <Link to="/login" className="inline-block py-3 text-accent underline">
-          Log in
-        </Link>
-      </p>
     </AuthFrame>
   );
 }

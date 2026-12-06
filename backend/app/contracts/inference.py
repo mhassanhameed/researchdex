@@ -6,6 +6,7 @@ and the decision. Rejected and not-possible inferences are shown exactly like ac
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Literal
@@ -118,6 +119,8 @@ class InferenceStudyOut(Contract):
     validation: list[ValidationChangeOut]
     robustness: list[dict[str, Any]] = Field(default_factory=list)
     created_revision_number: int | None = None
+    # UI overhaul (0.26.0): attempts are listed newest first with their date.
+    created_at: datetime | None = None
 
 
 class UnknownOut(Contract):

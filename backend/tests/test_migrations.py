@@ -33,6 +33,8 @@ EXPECTED_TABLES = {
     "compute_ledger", "verdicts", "diagnoses", "reports", "inference_studies", "system_flags",
     "procrastinate_jobs", "procrastinate_workers", "procrastinate_events",
     "procrastinate_periodic_defers",
+    "paper_overviews", "paper_questions",  # UI overhaul (0019)
+    "user_identities",  # Google sign-in (0020)
 }  # fmt: skip
 
 

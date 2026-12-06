@@ -44,7 +44,8 @@ in `make llm-record`. A deployment that accepts new papers must call the model.
 7. **Edge.** Caddy sets the SPA's CSP and HSTS and hides `/metrics`, `/docs` and
    `/openapi.json`. It overwrites `X-Forwarded-For`; the API trusts that header only from
    Caddy's fixed address (`FORWARDED_ALLOW_IPS`), since rate limits key on the client address.
-8. **DNS.** An Azure DNS label on the VM's static IP first (D-S7-7).
+8. **DNS.** An Azure DNS label on the VM's static IP first (D-S7-7). *Amended 30 Nov 2026:* the
+   VM is in Austria East, `researchdex.austriaeast.cloudapp.azure.com`; see ADR 0016.
 
 ## Consequences
 

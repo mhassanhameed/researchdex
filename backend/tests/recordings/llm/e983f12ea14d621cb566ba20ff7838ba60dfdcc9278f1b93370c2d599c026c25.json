@@ -1,0 +1,22 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 1,
+        "quote": "The population has 1000 individuals, of whom 5 are infected on day 0, and we integrate for 160 days.",
+        "text": "The model population has 1000 individuals, and 5 of them are infected on day 0."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:32:25.066644+00:00",
+  "request_hash": "e983f12ea14d621cb566ba20ff7838ba60dfdcc9278f1b93370c2d599c026c25",
+  "usage": {
+    "cache_creation_input_tokens": 1412,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 206,
+    "output_tokens": 93
+  }
+}

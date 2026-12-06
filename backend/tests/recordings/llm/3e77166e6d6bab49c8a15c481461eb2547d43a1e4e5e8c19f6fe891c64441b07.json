@@ -1,0 +1,32 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 4,
+        "quote": "We show Adam has O( \u221a T) regret bound and a proof is given in the appendix.",
+        "text": "The paper shows that Adam has a regret bound of order square root of T."
+      },
+      {
+        "page": 4,
+        "quote": "Our result is comparable to the best known bound for this general convex online learning problem.",
+        "text": "The authors say this result is comparable to the best known bound for this general convex online learning problem."
+      },
+      {
+        "page": 4,
+        "quote": "R(T) = T X t=1 [ft(\u03b8t) \u2212ft(\u03b8\u2217)] (5) where \u03b8\u2217= arg min\u03b8\u2208X PT t=1 ft(\u03b8).",
+        "text": "Regret is the sum over time steps of the gap between the loss at the algorithm's chosen parameters and the loss at the best fixed parameters."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:34:40.032298+00:00",
+  "request_hash": "3e77166e6d6bab49c8a15c481461eb2547d43a1e4e5e8c19f6fe891c64441b07",
+  "usage": {
+    "cache_creation_input_tokens": 2074,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 208,
+    "output_tokens": 265
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 3,
+        "quote": "however it is exactly this case of small \u03b22 where a lack of initialisation bias correction would lead to initial steps that are much larger.",
+        "text": "Without the correction, the first steps can be much larger when \u03b22 is small, which is the case needed for a reliable second moment estimate with sparse gradients."
+      },
+      {
+        "page": 8,
+        "quote": "Values of \u03b22 close to 1, required for robust- ness to sparse gradients, results in larger initialization bias; therefore we expect the bias correction term is important in such cases of slow decay, preventing an adverse effect on optimization.",
+        "text": "Values of \u03b22 close to 1 create a larger initialization bias, so the paper expects the correction to matter most there, to prevent harm to optimization."
+      },
+      {
+        "page": 8,
+        "quote": "In Figure 4, values \u03b22 close to 1 indeed lead to instabilities in training when no bias correction term was present, especially at \ufb01rst few epochs of the training.",
+        "text": "In the VAE experiment, \u03b22 close to 1 led to unstable training without bias correction, especially in the first few epochs."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:34:37.000799+00:00",
+  "request_hash": "e253812ddcc2de4a6eb4769e9de09f0ad0ff11b9fa603cd47f9d5af30d2732b6",
+  "usage": {
+    "cache_creation_input_tokens": 1994,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 206,
+    "output_tokens": 363
+  }
+}

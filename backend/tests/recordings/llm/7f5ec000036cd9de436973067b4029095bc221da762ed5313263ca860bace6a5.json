@@ -1,0 +1,125 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "did": [
+      {
+        "page": 2,
+        "quote": "Here, \u02dcA = A + IN is the adjacency matrix of the undirected graph G with added self-connections.",
+        "text": "They defined a layer-wise propagation rule that uses the adjacency matrix with added self-connections, and showed how it follows from a first-order approximation of spectral filters."
+      },
+      {
+        "page": 6,
+        "quote": "For training, we only use 20 labels per class, but all feature vectors.",
+        "text": "They trained a two-layer GCN on citation networks (Citeseer, Cora, Pubmed) using only 20 labels per class but all feature vectors."
+      },
+      {
+        "page": 6,
+        "quote": "The semi-supervised task here considers the extreme case of only a single labeled example per class in the training set.",
+        "text": "They tested on a knowledge-graph dataset (NELL) with a single labeled example per class."
+      },
+      {
+        "page": 6,
+        "quote": "We train all models for a maximum of 200 epochs (training iterations) using Adam (Kingma & Ba, 2015) with a learning rate of 0.01 and early stopping with a window size of 10",
+        "text": "They trained with Adam at a learning rate of 0.01, up to 200 epochs, with early stopping using a window of 10."
+      },
+      {
+        "page": 7,
+        "quote": "We compare different variants of our proposed per-layer propagation model on the citation network datasets.",
+        "text": "They compared several propagation models, and timed training per epoch on random graphs."
+      }
+    ],
+    "found": [
+      {
+        "page": 7,
+        "quote": "GCN (this paper)\n70.3 (7s)\n81.5 (4s)\n79.0 (38s)\n66.0 (48s)",
+        "text": "On the fixed splits, GCN reached 70.3 on Citeseer, 81.5 on Cora, 79.0 on Pubmed and 66.0 on NELL, higher than all listed baselines."
+      },
+      {
+        "page": 7,
+        "quote": "Planetoid* [29]\n64.7 (26s)\n75.7 (13s)\n77.2 (25s)\n61.9 (185s)",
+        "text": "The best Planetoid variant scored lower than GCN on all four datasets; for example 75.7 on Cora."
+      },
+      {
+        "page": 7,
+        "quote": "GCN (rand. splits)\n67.9 \u00b1 0.5\n80.1 \u00b1 0.5\n78.9 \u00b1 0.7\n58.4 \u00b1 1.7",
+        "text": "On random splits, GCN accuracy was lower than on the fixed splits, for example 58.4 on NELL."
+      },
+      {
+        "page": 7,
+        "quote": "Renormalization trick (Eq. 8)\n\u02dcD\u22121\n2 \u02dcA \u02dcD\u22121\n2 X\u0398\n70.3\n81.5\n79.0",
+        "text": "The renormalization trick scored best among the propagation variants on all three citation datasets, and a plain multi-layer perceptron scored far lower."
+      },
+      {
+        "page": 14,
+        "quote": "For the datasets considered here, best results are obtained with a 2- or 3-layer model.",
+        "text": "Best results came from 2- or 3-layer models. Without residual connections, training models deeper than 7 layers can become difficult."
+      }
+    ],
+    "questions": [
+      "How does the model cost grow with graph size?",
+      "Which datasets were used and how many labels?",
+      "Which propagation variant worked best?",
+      "What limitations do the authors list?",
+      "How does model depth affect accuracy?"
+    ],
+    "summary": [
+      {
+        "page": 1,
+        "quote": "We present a scalable approach for semi-supervised learning on graph-structured data that is based on an ef\ufb01cient variant of convolutional neural networks which operate directly on graphs.",
+        "text": "The paper presents a graph convolutional network (GCN) for classifying nodes in a graph when only a few nodes have labels. It is motivated by a simplified version of spectral graph convolutions."
+      },
+      {
+        "page": 1,
+        "quote": "In this work, we encode the graph structure directly using a neural network model f(X, A) and train on a supervised target L0 for all nodes with labels, thereby avoiding explicit graph-based regularization in the loss function.",
+        "text": "The authors say the model feeds graph structure directly into the network, so no explicit graph regularization term is needed in the loss."
+      }
+    ],
+    "terms": [
+      {
+        "meaning": "Learning when only a small part of the data has labels but all of the data can be used.",
+        "page": 1,
+        "quote": "where labels are only available for a small subset of nodes",
+        "term": "Semi-supervised learning"
+      },
+      {
+        "meaning": "A loss term that pushes connected nodes to have similar predictions.",
+        "page": 1,
+        "quote": "by using a graph Laplacian regularization term in the loss function",
+        "term": "Graph Laplacian regularization"
+      },
+      {
+        "meaning": "A filter on graph signals defined in the Fourier domain via the eigenvectors of the graph Laplacian.",
+        "page": 2,
+        "quote": "We consider spectral convolutions on graphs de\ufb01ned as the multiplication of a signal x \u2208RN (a scalar for every node) with a \ufb01lter g\u03b8 = diag(\u03b8) parameterized by \u03b8 \u2208RN in the Fourier domain",
+        "term": "Spectral graph convolution"
+      },
+      {
+        "meaning": "Adding self-connections and renormalizing the adjacency matrix to avoid unstable repeated application of the operator.",
+        "page": 3,
+        "quote": "To alleviate this problem, we introduce the following renormalization trick",
+        "term": "Renormalization trick"
+      },
+      {
+        "meaning": "A set of polynomials used to approximate spectral filters without computing eigenvectors.",
+        "page": 2,
+        "quote": "can be well-approximated by a truncated expansion in terms of Chebyshev polynomials Tk(x) up to Kth order",
+        "term": "Chebyshev polynomials"
+      },
+      {
+        "meaning": "Predicting labels for unlabeled nodes within the same graph used in training.",
+        "page": 5,
+        "quote": "we consider here the task of transductive node classi\ufb01cation within networks of signi\ufb01cantly larger scale",
+        "term": "Transductive node classification"
+      }
+    ]
+  },
+  "purpose": "overview",
+  "recorded_at": "2026-12-06T11:35:36.088390+00:00",
+  "request_hash": "7f5ec000036cd9de436973067b4029095bc221da762ed5313263ca860bace6a5",
+  "usage": {
+    "cache_creation_input_tokens": 19344,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 235,
+    "output_tokens": 1904
+  }
+}

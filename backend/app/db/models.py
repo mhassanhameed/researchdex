@@ -127,7 +127,8 @@ class User(Base):
 
     id: Mapped[uuid.UUID] = uuid_pk()
     email: Mapped[str] = mapped_column(Text, unique=True)
-    password_hash: Mapped[str] = mapped_column(Text)
+    # NULL for an account made with "Continue with Google" (ADR 0017): password login fails.
+    password_hash: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text, server_default=sql_text("'user'"))
     created_at: Mapped[datetime] = created_at()
 
@@ -143,6 +144,27 @@ class UserSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     csrf: Mapped[str] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # How this session signed in: "password" or "google" (ADR 0017; shown in the account menu).
+    method: Mapped[str] = mapped_column(Text, server_default=sql_text("'password'"))
+    created_at: Mapped[datetime] = created_at()
+
+
+class UserIdentity(Base):
+    """An external sign-in linked to an account (ADR 0017). Identified by the provider's
+    subject (`sub`), never by email alone."""
+
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        UniqueConstraint("provider", "subject"),
+        CheckConstraint("provider IN ('google')", name="provider"),
+        Index("ix_user_identities_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    provider: Mapped[str] = mapped_column(Text)
+    subject: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    email: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
 
 
@@ -943,3 +965,57 @@ class ModelCall(Base):
     )
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
+
+
+# --------------------------------------------------------------------------- paper overview (UI)
+OVERVIEW_STATUSES: Final = ("pending", "ready", "failed")
+QUESTION_STATUSES: Final = ("pending", "answered", "failed")
+
+
+class PaperOverview(Base):
+    """The plain-language overview of a paper, checked by code (UI overhaul Phase 4).
+
+    One per paper: generated once after extraction (or when an older Study asks for it), stored
+    checked, never regenerated on page load. `content` is a `PaperOverviewContent` contract."""
+
+    __tablename__ = "paper_overviews"
+    __table_args__ = (
+        UniqueConstraint("paper_id"),
+        CheckConstraint(one_of("status", OVERVIEW_STATUSES), name="status"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    paper_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("papers.id", ondelete="CASCADE"))
+    # The Study whose budget pays for it (the first to need it).
+    study_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("studies.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(Text, server_default=sql_text("'pending'"))
+    content: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    model: Mapped[str | None] = mapped_column(Text)
+    failure: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class PaperQuestion(Base):
+    """A question about a paper and its checked answer (UI overhaul Phase 4). The API records it
+    pending; the worker answers it (the API process never calls a model provider)."""
+
+    __tablename__ = "paper_questions"
+    __table_args__ = (
+        CheckConstraint(one_of("status", QUESTION_STATUSES), name="status"),
+        Index("ix_paper_questions_study_id", "study_id"),
+        Index("ix_paper_questions_status", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    study_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    question: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default=sql_text("'pending'"))
+    # A `QuestionAnswerContent` contract once answered.
+    answer: Mapped[dict[str, Any]] = mapped_column(server_default=sql_text("'{}'::jsonb"))
+    failure: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

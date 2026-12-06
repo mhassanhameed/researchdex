@@ -48,7 +48,7 @@ export default function PdfPage({ studyId, evidence }: { studyId: string; eviden
   }, [located, evidence.id]);
 
   return (
-    <div ref={frame} className="w-full">
+    <div ref={frame} className="w-full min-w-0">
       <Document
         file={studyPdfUrl(studyId)}
         options={PDF_OPTIONS}

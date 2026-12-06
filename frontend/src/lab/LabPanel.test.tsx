@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithProviders } from "@/test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Lab, LabParameter } from "@/api/client";
@@ -46,11 +46,7 @@ function show(state: Lab) {
       return Promise.resolve(new Response(JSON.stringify({ runs: [] })));
     }),
   );
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <LabPanel studyId="s1" />
-    </QueryClientProvider>,
-  );
+  renderWithProviders(<LabPanel studyId="s1" />);
   return posts;
 }
 
@@ -69,9 +65,9 @@ describe("slider scale", () => {
 describe("LabPanel", () => {
   it("starts at the posterior median and says what a Lab run is", async () => {
     const posts = show(lab());
-    expect(await screen.findByText("optimization.learning_rate")).toBeInTheDocument();
+    expect(await screen.findByText("Learning rate")).toBeInTheDocument();
     expect(screen.getByTestId("lab-value")).toHaveTextContent("8.20e-5");
-    expect(screen.getByText(/Posterior 90% interval \[7.80e-5, 8.50e-5\]/)).toBeInTheDocument();
+    expect(screen.getByText(/90% likely between 7.80e-5 and 8.50e-5/)).toBeInTheDocument();
     expect(screen.getByText(/never compared with the paper/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Run in the Lab" }));
     expect(posts).toEqual([
@@ -80,7 +76,7 @@ describe("LabPanel", () => {
   });
 
   it("shows why the Lab is closed", async () => {
-    show(lab({ available: false, reason: "the Lab opens once the Study is classified" }));
+    show(lab({ available: false, reason: "The Lab opens once this study has a result." }));
     expect(await screen.findByTestId("lab-closed")).toHaveTextContent("opens once");
     expect(screen.queryByRole("button", { name: "Run in the Lab" })).toBeNull();
   });
@@ -97,14 +93,44 @@ describe("LabPanel", () => {
         ),
       ),
     );
-    render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <LabPanel studyId="s1" />
-      </QueryClientProvider>,
-    );
-    expect(await screen.findByText(/The Lab could not be loaded/)).toBeInTheDocument();
+    renderWithProviders(<LabPanel studyId="s1" />);
+    expect(await screen.findByText(/The Lab couldn't be loaded/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Lab" })).toBeInTheDocument();
+  });
+
+  it("shows a cloud run's discarded files as a neutral note, never an alert", async () => {
+    const run = {
+      run: {
+        id: "r9",
+        entry_key: "mlp_h64:L3:lab",
+        purpose: "lab",
+        status: "DONE",
+        fidelity: "L3",
+        seed: 0,
+        backend: "modal",
+        comparable: false,
+        comparable_reason: "Lab run",
+        cost_usd: "0",
+        cost_basis: "none",
+        est_cost_usd: null,
+        started_at: null,
+        ended_at: null,
+        wall_s: 1,
+        failure_class: null,
+        failure_detail: null,
+        reused_from: null,
+        implementation_id: null,
+        artifacts_note:
+          "artifacts: not collected on Modal in Stage 3 (the sandbox filesystem ends with its program)",
+      },
+      experiment: "mlp_h64",
+      values: {},
+    };
+    show(lab({ runs: [run] } as never));
+    expect(await screen.findByTestId("artifacts-note")).toHaveTextContent(
+      "Files created by this run aren't kept, because cloud runs discard their files when they finish.",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Stage 3/)).toBeNull();
   });
 });

@@ -41,6 +41,7 @@ from app.ingest.verify import (
     name_terms,
     normalise,
     number_is_about,
+    numbers_in,
     printed_half_unit,
     printed_uncertainty,
     symbol_binds,
@@ -652,3 +653,17 @@ def check_user_parameter(
         return f"{path} = {value!r} is not supported by the quote: {why} {'; '.join(reasons)}"
     used = set(entry.evidence_ids)
     return entry, [q for q in checker.evidence.values() if q.id in used]
+
+
+def verify_evidence(
+    item: ProposedEvidence, pages: dict[int, PageIndex], *, paper_id: UUID
+) -> VerifiedQuote | None:
+    """One quote through the same verifier the Method Spec uses (UI overhaul: the paper overview
+    and answers to questions). The id is the paper's stable evidence id for that page and text."""
+    return _Checker(paper_id, pages).verify(item, "overview")
+
+
+def numbers_supported(text: str, quote: str) -> bool:
+    """Every number written in a model's sentence appears in its verified quote, so a summary
+    cannot state a figure its evidence does not hold."""
+    return all(value_in_quote(n.value, quote) for n in numbers_in(normalise(text)))

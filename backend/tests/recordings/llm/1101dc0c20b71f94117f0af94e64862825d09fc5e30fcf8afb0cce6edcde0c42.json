@@ -1,0 +1,27 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 2,
+        "quote": "The network with 64 units reaches a test accuracy of 84.91 percent, and the network with 32 units reaches 66.94 percent.",
+        "text": "The network with 64 hidden units reached a test accuracy of 84.91 percent, and the network with 32 units reached 66.94 percent."
+      },
+      {
+        "page": 2,
+        "quote": "Hidden units Accuracy Std 32 66.94 8.42 64 84.91 0.89",
+        "text": "The final accuracy table lists 66.94 percent for 32 hidden units and 84.91 percent for 64 hidden units, with standard deviations of 8.42 and 0.89."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:31:57.949062+00:00",
+  "request_hash": "1101dc0c20b71f94117f0af94e64862825d09fc5e30fcf8afb0cce6edcde0c42",
+  "usage": {
+    "cache_creation_input_tokens": 1593,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 209,
+    "output_tokens": 226
+  }
+}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Final
+from typing import Final, Literal
 from uuid import UUID
 
 from pydantic import Field, field_validator
@@ -48,3 +48,11 @@ class AuthState(Contract):
 
     user: UserOut
     csrf_token: str
+    # How this session signed in (ADR 0017): shown in the account menu.
+    method: Literal["password", "google"] = "password"
+
+
+class AuthProviders(Contract):
+    """Which sign-in methods this deployment offers besides email and password."""
+
+    google: bool

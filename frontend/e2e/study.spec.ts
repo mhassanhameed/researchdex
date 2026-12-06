@@ -64,19 +64,24 @@ test("log in, upload a PDF, and watch the study finish live", async ({ page }, i
     (window as unknown as { rdxSameDocument: boolean }).rdxSameDocument = true;
   });
   const status = page.getByTestId("study-status");
-  await expect(status).toHaveText("CLASSIFIED", { timeout: 70_000 });
+  await expect(status).toHaveAttribute("data-status", "CLASSIFIED", { timeout: 70_000 });
+  await expect(status).toHaveText("Result ready");
 
   const stayed = await page.evaluate(
     () => (window as unknown as { rdxSameDocument?: boolean }).rdxSameDocument === true,
   );
   expect(stayed).toBe(true);
 
-  const timeline = page.getByRole("list", { name: "Study timeline" });
-  await expect(timeline.getByText("INCONCLUSIVE")).toBeVisible();
+  const activity = page.getByRole("list", { name: "Activity" });
+  await expect(activity.getByText("Result: Inconclusive")).toBeVisible();
+  await expect(activity.getByText("Revision 2 started")).toBeVisible();
+  // The raw stream keeps the fake pipeline's own words.
+  await page.getByTestId("open-all-activity").click();
+  await page.getByLabel("Filter activity").fill("fake pipeline");
   await expect(
-    timeline.getByText("fake pipeline: no paper analysed, no experiment executed"),
+    page.getByText(/fake pipeline: no paper analysed, no experiment executed/).first(),
   ).toBeVisible();
-  await expect(timeline.getByText("Revision 2 created")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByText("reproduced", { exact: false })).toHaveCount(0);
   await capture(page, `${project}-study-classified`);
 
@@ -106,13 +111,15 @@ test("another account cannot open someone else's study", async ({ page, browser 
     .getByLabel("PDF file")
     .setInputFiles({ name: "owned.pdf", mimeType: "application/pdf", buffer: PDF });
   await page.getByRole("button", { name: "Upload PDF" }).click();
-  await expect(page).toHaveURL(/\/studies\/[0-9a-f-]{36}$/);
+  // The bytes are sent at once; the server's answer (store + queue) can take a few seconds when
+  // four test servers share the machine.
+  await expect(page).toHaveURL(/\/studies\/[0-9a-f-]{36}$/, { timeout: 20_000 });
   const studyUrl = page.url();
 
   const context = await browser.newContext();
   const stranger = await context.newPage();
   await signUp(stranger, `stranger-${stamp}@example.org`);
   await stranger.goto(studyUrl);
-  await expect(stranger.getByRole("heading", { name: "Not found" })).toBeVisible();
+  await expect(stranger.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await context.close();
 });

@@ -1,0 +1,27 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 2,
+        "quote": "A wider hidden layer gives a small improvement on this dataset.",
+        "text": "The paper concludes that a wider hidden layer gives a small improvement on this dataset."
+      },
+      {
+        "page": 2,
+        "quote": "The network with 64 units reaches a test accuracy of 84.91 percent, and the network with 32 units reaches 66.94 percent.",
+        "text": "Its table reports final test accuracy of 84.91 percent for 64 units and 66.94 percent for 32 units."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:32:02.523824+00:00",
+  "request_hash": "4164a94691021a60d454fa39592e87c675a3c374d4f973d2eaa651c99f518c88",
+  "usage": {
+    "cache_creation_input_tokens": 1619,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 209,
+    "output_tokens": 177
+  }
+}

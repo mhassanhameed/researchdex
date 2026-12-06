@@ -1,0 +1,32 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 1,
+        "quote": "The deeper network has higher training error, and thus test error.",
+        "text": "On CIFAR-10, the deeper plain network has higher training error than the shallower one, and so higher test error too. The paper reports this, not a cause such as overfitting."
+      },
+      {
+        "page": 4,
+        "quote": "the deeper 34-layer plain net has higher validation error than the shallower 18-layer plain net.",
+        "text": "The same pattern shows up on ImageNet: the deeper plain net has higher validation error than the shallower one."
+      },
+      {
+        "page": 7,
+        "quote": "The deep plain nets suffer from increased depth, and exhibit higher training error when going deeper.",
+        "text": "The paper describes the effect as plain nets suffering from increased depth, with training error rising as they get deeper. The excerpts give no explanation of the underlying reason."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:35:07.016230+00:00",
+  "request_hash": "e045bbbf38f38a5b195e11c92267666e30416ac04bf5362547a985366d5e0cb0",
+  "usage": {
+    "cache_creation_input_tokens": 1299,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 206,
+    "output_tokens": 282
+  }
+}

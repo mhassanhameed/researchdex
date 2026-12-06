@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 
-from app.compute.preflight import MissingPathsError, check_paths, required_paths
+from app.compute.preflight import (
+    VOLUME_FIX_HINT,
+    MissingPathsError,
+    UnwritablePathsError,
+    check_paths,
+    check_writable,
+    required_paths,
+    writable_paths,
+)
 from app.contracts.execution import ComputeBackendName
 from app.core.config import Environment, LlmModeName, Settings
 
@@ -115,3 +124,73 @@ def test_the_real_parser_script_path_exists_without_a_repository_root() -> None:
 
     assert PARSER_SCRIPT.is_file()
     assert PARSER_SCRIPT.parent.name == "ingest"
+
+
+# ---- writable state (30 Nov 2026 incident: root-owned worker volume)
+
+
+def _writable_settings(
+    tmp_path: Path, mode: LlmModeName, backend: ComputeBackendName = ComputeBackendName.MODAL
+) -> Settings:
+    return Settings(
+        app_env=Environment.LOCAL,
+        llm_mode=mode,
+        compute_backend=backend,
+        llm_spend_log=tmp_path / "state" / "spend.jsonl",
+        compute_spend_log=tmp_path / "state" / "modal_spend.jsonl",
+        llm_recordings_dir=tmp_path / "rec" / "llm",
+        llm_coder_recordings_dir=tmp_path / "rec" / "coder",
+        _env_file=None,
+    )
+
+
+def test_writable_state_passes_and_creates_missing_dirs(tmp_path: Path) -> None:
+    check_writable(writable_paths(_writable_settings(tmp_path, LlmModeName.LIVE)))
+    assert (tmp_path / "state").is_dir()
+    assert (tmp_path / "rec" / "coder").is_dir()
+    assert list((tmp_path / "state").iterdir()) == []  # the probe file is removed
+
+
+def test_an_unwritable_state_dir_stops_the_worker_with_the_fix(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    state.mkdir()
+    state.chmod(0o500)
+    try:
+        if os.access(state, os.W_OK):  # running as root: permissions do not apply
+            pytest.skip("permission bits are not enforced for this user")
+        with pytest.raises(UnwritablePathsError) as err:
+            check_writable(writable_paths(_writable_settings(tmp_path, LlmModeName.LIVE)))
+        assert "LLM_SPEND_LOG" in err.value.message
+        assert "COMPUTE_SPEND_LOG" in err.value.message
+        assert VOLUME_FIX_HINT in err.value.message
+    finally:
+        state.chmod(0o700)
+
+
+def test_replay_mode_does_not_require_writable_recordings(tmp_path: Path) -> None:
+    purposes = [c.purpose for c in writable_paths(_writable_settings(tmp_path, LlmModeName.REPLAY))]
+    assert not any("recordings" in p or "LLM spend" in p for p in purposes)
+
+
+def test_a_local_docker_worker_on_replay_writes_nothing_it_must_check(tmp_path: Path) -> None:
+    settings = _writable_settings(tmp_path, LlmModeName.REPLAY, ComputeBackendName.DOCKER)
+    assert writable_paths(settings) == []
+
+
+def test_production_checks_both_spend_logs() -> None:
+    settings = Settings(
+        app_env=Environment.PRODUCTION,
+        llm_mode=LlmModeName.LIVE,
+        compute_backend=ComputeBackendName.MODAL,
+        _env_file=None,
+    )
+    purposes = " ".join(c.purpose for c in writable_paths(settings))
+    assert "LLM_SPEND_LOG" in purposes and "COMPUTE_SPEND_LOG" in purposes
+
+
+def test_the_image_creates_the_state_dir_owned_by_the_app_user() -> None:
+    dockerfile = Path(__file__).resolve().parents[3] / "Dockerfile"
+    text = dockerfile.read_text()
+    assert "install -d -o ${APP_UID} -g ${APP_UID}" in text
+    assert "/var/lib/researchdex" in text
+    assert text.index("/var/lib/researchdex") < text.index("USER researchdex")

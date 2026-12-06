@@ -28,7 +28,7 @@ export default defineConfig({
   testDir: "./e2e",
   // The offline demo journey needs the demo build and runs under playwright.demo.config.ts
   // (`make e2e-demo`); against the live app it can never pass.
-  testIgnore: /demo\.spec\.ts/,
+  testIgnore: /(demo|product)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

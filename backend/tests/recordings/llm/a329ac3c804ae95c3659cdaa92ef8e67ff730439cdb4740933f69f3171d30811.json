@@ -1,0 +1,37 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 4,
+        "quote": "Optimization methods bearing a direct relation to Adam are RMSProp (Tieleman & Hinton, 2012; Graves, 2013) and AdaGrad (Duchi et al., 2011); these relationships are discussed below.",
+        "text": "The paper names RMSProp and AdaGrad as the optimization methods most directly related to Adam."
+      },
+      {
+        "page": 5,
+        "quote": "AdaGrad corresponds to a version of Adam with \u03b21 = 0, in\ufb01nitesimal (1 \u2212\u03b22) and a replacement of \u03b1 by an annealed version \u03b1t = \u03b1 \u00b7 t\u22121/2",
+        "text": "AdaGrad matches a version of Adam with a particular setting: \u03b21 = 0, an infinitesimal (1 \u2212 \u03b22), and a step size that is annealed over time."
+      },
+      {
+        "page": 5,
+        "quote": "Note that this direct correspondence between Adam and Adagrad does not hold when removing the bias-correction terms;",
+        "text": "This direct match between Adam and AdaGrad does not hold if the bias-correction terms are removed, as in RMSProp."
+      },
+      {
+        "page": 6,
+        "quote": "Adam converges as fast as Adagrad.",
+        "text": "In experiments, Adam converged as fast as AdaGrad."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:34:43.614697+00:00",
+  "request_hash": "a329ac3c804ae95c3659cdaa92ef8e67ff730439cdb4740933f69f3171d30811",
+  "usage": {
+    "cache_creation_input_tokens": 2058,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 213,
+    "output_tokens": 415
+  }
+}

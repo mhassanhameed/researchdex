@@ -37,6 +37,13 @@ export type Lab = components["schemas"]["LabOut"];
 export type LabParameter = components["schemas"]["LabParameterOut"];
 export type LabRun = components["schemas"]["LabRunOut"];
 export type ComputePause = components["schemas"]["ComputePauseOut"];
+export type ImplementationView = components["schemas"]["ImplementationViewOut"];
+export type Implementation = components["schemas"]["ImplementationOut"];
+export type Usage = components["schemas"]["UsageOut"];
+export type PaperOverview = components["schemas"]["PaperOverviewOut"];
+export type CheckedClaim = components["schemas"]["CheckedClaim"];
+export type Question = components["schemas"]["QuestionOut"];
+export type AuthProviders = components["schemas"]["AuthProviders"];
 
 const BASE = "/api/v1";
 
@@ -117,6 +124,7 @@ async function adoptAuth(pending: Promise<AuthState>): Promise<AuthState> {
 
 export const api = {
   me: () => adoptAuth(request<AuthState>("/auth/me")),
+  providers: () => request<AuthProviders>("/auth/providers"),
   login: (email: string, password: string) =>
     adoptAuth(postJson<AuthState>("/auth/login", { email, password })),
   register: (inviteCode: string, email: string, password: string) =>
@@ -133,6 +141,30 @@ export const api = {
     postJson<Study>(`/studies/${encodeURIComponent(id)}/targets/confirm`, {
       target_ids: targetIds,
     }),
+  /** Same request as `uploadStudy`, through XHR so the page can show upload progress (0..1). */
+  uploadStudyWithProgress: (file: File, title: string, onProgress: (fraction: number) => void) => {
+    if (DEMO) return api.uploadStudy(file, title);
+    const form = new FormData();
+    form.append("file", file);
+    if (title) form.append("title", title);
+    return new Promise<Study>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${BASE}/studies/upload`);
+      xhr.withCredentials = true;
+      if (csrfToken) xhr.setRequestHeader("X-CSRF-Token", csrfToken);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(event.loaded / event.total);
+      };
+      xhr.onload = () => {
+        const response = new Response(xhr.responseText, { status: xhr.status });
+        if (xhr.status >= 200 && xhr.status < 300) resolve(response.json() as Promise<Study>);
+        else void errorFrom(response).then(reject);
+      };
+      xhr.onerror = () =>
+        reject(new ApiError(0, "The upload was interrupted. Check your connection and try again."));
+      xhr.send(form);
+    });
+  },
   uploadStudy: (file: File, title: string) => {
     const form = new FormData();
     form.append("file", file);
@@ -178,6 +210,26 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paused, reason }),
     }),
+  implementation: (id: string) =>
+    request<ImplementationView>(`/studies/${encodeURIComponent(id)}/implementation`),
+  implementationFile: async (id: string, implementationId: string, name: string) => {
+    const path = `/studies/${encodeURIComponent(id)}/implementation/${encodeURIComponent(implementationId)}/files/${encodeURIComponent(name)}`;
+    if (DEMO) return demoRequest<string>(path);
+    const response = await fetch(`${BASE}${path}`, { credentials: "same-origin" });
+    if (!response.ok) throw await errorFrom(response);
+    return response.text();
+  },
+  usage: (id: string) => request<Usage>(`/studies/${encodeURIComponent(id)}/usage`),
+  overview: (id: string) => request<PaperOverview>(`/studies/${encodeURIComponent(id)}/overview`),
+  requestOverview: (id: string) =>
+    postJson<PaperOverview>(`/studies/${encodeURIComponent(id)}/overview`, {}),
+  questions: (id: string) => request<Question[]>(`/studies/${encodeURIComponent(id)}/questions`),
+  question: (id: string, questionId: string) =>
+    request<Question>(
+      `/studies/${encodeURIComponent(id)}/questions/${encodeURIComponent(questionId)}`,
+    ),
+  ask: (id: string, question: string) =>
+    postJson<Question>(`/studies/${encodeURIComponent(id)}/questions`, { question }),
   importArxiv: (arxivId: string, title: string) =>
     postJson<Study>("/studies/arxiv", { arxiv_id: arxivId, title: title || null }),
 };
@@ -232,3 +284,47 @@ export const labQuery = (id: string) =>
         ? 3_000
         : false,
   });
+export const implementationQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["study", id, "implementation"],
+    queryFn: () => api.implementation(id),
+  });
+export const implementationFileQuery = (id: string, implementationId: string, name: string) =>
+  queryOptions({
+    queryKey: ["implementation-file", implementationId, name],
+    queryFn: () => api.implementationFile(id, implementationId, name),
+    staleTime: Infinity, // a stored bundle never changes
+  });
+export const usageQuery = (id: string) =>
+  queryOptions({ queryKey: ["study", id, "usage"], queryFn: () => api.usage(id) });
+export const overviewQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["study", id, "overview"],
+    queryFn: () => api.overview(id),
+    // The worker writes it a few seconds after extraction: poll only while it is pending.
+    refetchInterval: (query) => (query.state.data?.status === "pending" ? 3_000 : false),
+  });
+export const questionsQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["study", id, "questions"],
+    queryFn: () => api.questions(id),
+    refetchInterval: (query) =>
+      query.state.data?.some((q) => q.status === "pending") ? 1_500 : false,
+  });
+export const providersQuery = queryOptions({
+  queryKey: ["auth-providers"],
+  queryFn: api.providers,
+  staleTime: Infinity,
+  retry: false,
+});
+
+/** The server-side Google sign-in (ADR 0017): a full-page navigation, never a fetch. */
+export function googleStartUrl(
+  mode: "login" | "register",
+  options: { invite?: string; next?: string } = {},
+) {
+  const query = new URLSearchParams({ mode });
+  if (options.invite) query.set("invite", options.invite);
+  if (options.next) query.set("next", options.next);
+  return `/api/auth/google/start?${query.toString()}`;
+}

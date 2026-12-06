@@ -1,0 +1,22 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 1,
+        "quote": "The transmission and recovery rates were calibrated to surveillance data that is not reproduced here.",
+        "text": "The paper says the transmission and recovery rates were calibrated to surveillance data, but that data is not shown in the paper."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-06T11:32:29.490272+00:00",
+  "request_hash": "77c4ba77259da25bae9712d3d6b4560694a06a7e37380884ccf67293f1b0e691",
+  "usage": {
+    "cache_creation_input_tokens": 986,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 208,
+    "output_tokens": 99
+  }
+}
