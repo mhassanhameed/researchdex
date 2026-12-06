@@ -273,3 +273,12 @@ Modal figures are **estimated from dated rates**, not Modal's invoice.
 3. Decide whether E5 on the masked real papers (and LCBench) runs in a later stage, and under
    which plan version.
 4. Optional: compare the Modal figures with Modal's usage page.
+
+## Post-merge note (6 Dec 2026): region move and the 30 Nov incident
+
+Production moved from Azure East Asia to **Austria East**
+(`researchdex.austriaeast.cloudapp.azure.com`) after Anthropic refused every request from Hong
+Kong with HTTP 403 "Request not allowed". Fixed on `feat/product-ui` (ADR 0016): a deploy step
+`anthropic-region` that probes the API without a key; the worker state directory created owned
+by uid 10001 plus a start-up writability check; production path defaults under
+`/var/lib/researchdex`. Existing volume: one `chown` (RUNBOOK "Upgrading the worker volume").

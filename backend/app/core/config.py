@@ -30,6 +30,20 @@ class Environment(StrEnum):
 _BACKEND_DIR: Final = Path(__file__).resolve().parents[2]
 DEVELOPER_ENVIRONMENTS: Final = frozenset({Environment.LOCAL, Environment.TEST, Environment.CI})
 
+# Production state (30 Nov 2026 incident): the image filesystem is read-only, so every file the
+# app writes lives on the worker's named volume. These defaults equal what the VM's env file and
+# infra/compose.prod.yml set, so those overrides are redundant rather than conflicting: the
+# recordings keep their path after `/app/tests/`; the two spend logs keep the names compose gives
+# them (compose's `environment` wins over the env file, so those are the effective values).
+PRODUCTION_STATE_DIR: Final = Path("/var/lib/researchdex")
+PRODUCTION_PATH_DEFAULTS: Final[dict[str, Path]] = {
+    "compute_spend_log": PRODUCTION_STATE_DIR / "modal_spend.jsonl",
+    "compute_spend_snapshots": PRODUCTION_STATE_DIR / "recordings",
+    "llm_recordings_dir": PRODUCTION_STATE_DIR / "recordings" / "llm",
+    "llm_spend_log": PRODUCTION_STATE_DIR / "spend.jsonl",
+    "llm_coder_recordings_dir": PRODUCTION_STATE_DIR / "recordings" / "coder",
+}
+
 
 class LlmModeName(StrEnum):
     REPLAY = "replay"
@@ -264,6 +278,15 @@ class Settings(BaseSettings):
                     raise ValueError(
                         f"CORS_ORIGINS outside development must be exact https origins: {origin!r}"
                     )
+        return self
+
+    @model_validator(mode="after")
+    def _production_paths_outside_the_image(self) -> Settings:
+        """Production writes only under PRODUCTION_STATE_DIR; an explicit setting still wins."""
+        if self.app_env is Environment.PRODUCTION:
+            for name, path in PRODUCTION_PATH_DEFAULTS.items():
+                if name not in self.model_fields_set:
+                    setattr(self, name, path)
         return self
 
     @model_validator(mode="after")

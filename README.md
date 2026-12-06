@@ -30,7 +30,8 @@ Strong on absolute targets. Inferred values are marked as inferred, and fitted t
   It needs no backend or network, and every write is refused:
   `make demo-export && make demo-preview` (see `docs/RUNBOOK.md`).
 - **Locally, end to end:** follow `docs/HUMAN_TEST_WALKTHROUGH.md` (CC1 on local Docker, $0).
-- **Deployed:** one VM behind Caddy (ADR 0015, `docs/RUNBOOK.md`).
+- **Deployed:** one VM behind Caddy in Azure Austria East,
+  `https://researchdex.austriaeast.cloudapp.azure.com` (ADR 0015, ADR 0016, `docs/RUNBOOK.md`).
 
 ## Quick start (development)
 

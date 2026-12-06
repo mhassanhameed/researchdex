@@ -59,6 +59,9 @@ case "$a" in
     printf 'ghcr.io/x/researchdex-web:abc123\n' ;;
   *" image inspect "*researchdex-api*) echo "ghcr.io/x/researchdex-api@${FAKE_API_GOT}" ;;
   *" image inspect "*researchdex-web*) echo "ghcr.io/x/researchdex-web@${FAKE_WEB_GOT}" ;;
+  *" exec -T api python -m scripts.anthropic_reachability "*)
+    echo "anthropic api: ${FAKE_ANTHROPIC_DETAIL:-HTTP 401 (expected without a key)}"
+    exit "${FAKE_ANTHROPIC_EXIT:-0}" ;;
 esac
 exit 0
 """
@@ -228,3 +231,32 @@ def test_a_malformed_expected_digest_is_refused(tmp_path: Path, bad: str) -> Non
 def test_only_one_digest_given_is_refused(tmp_path: Path) -> None:
     r = _run(tmp_path, RDX_WEB_DIGEST="")
     assert r.last_line == "DEPLOY FAILED at: verify"
+
+
+# ---- anthropic-region (30 Nov 2026: Azure East Asia got 403 "Request not allowed")
+
+
+def test_a_reachable_provider_deploys(tmp_path: Path) -> None:
+    r = _run(tmp_path)
+    assert r.code == 0, r.out
+    assert "== anthropic-region" in r.out
+    assert "HTTP 401 (expected without a key)" in r.out
+    assert r.last_line.startswith("== deployed")
+
+
+def test_a_region_block_fails_the_deploy_by_name(tmp_path: Path) -> None:
+    r = _run(
+        tmp_path,
+        FAKE_ANTHROPIC_EXIT="3",
+        FAKE_ANTHROPIC_DETAIL='HTTP 403 {"type":"forbidden","message":"Request not allowed"}',
+    )
+    assert r.code != 0
+    assert r.last_line == "DEPLOY FAILED at: anthropic-region (403 — region blocked)"
+    assert not (r.root / "deployed_tags").exists()
+
+
+def test_no_answer_from_the_provider_fails_the_deploy(tmp_path: Path) -> None:
+    r = _run(tmp_path, FAKE_ANTHROPIC_EXIT="4", FAKE_ANTHROPIC_DETAIL="no answer: timed out")
+    assert r.code != 0
+    assert r.last_line == "DEPLOY FAILED at: anthropic-region"
+    assert "no answer: timed out" in r.out

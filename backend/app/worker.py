@@ -15,7 +15,7 @@ from procrastinate.jobs import DeleteJobCondition, Status
 from procrastinate.manager import JobManager
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.compute.preflight import check_paths, required_paths
+from app.compute.preflight import check_paths, check_writable, required_paths, writable_paths
 from app.core.artifacts import S3ArtifactStore
 from app.core.config import Settings, get_settings
 from app.core.events import EventBus, EventStore
@@ -145,7 +145,9 @@ def main() -> None:
 
 
 def preflight(settings: Settings) -> None:
-    """Stop before taking any job if a path the pipeline reads is not visible here."""
+    """Stop before taking any job if a path the pipeline reads is not visible here, or a
+    directory it writes (the spend logs) is not writable."""
+    check_writable(writable_paths(settings))
     for check in check_paths(required_paths(settings)):
         logger.warning("worker_optional_path_missing", purpose=check.purpose, path=str(check.path))
 

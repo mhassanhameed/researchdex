@@ -264,7 +264,7 @@ STATUS, push `stage/7-deploy-eval`.
 
 ## Needs Hassan
 
-1. **The VM: set up by you (18 Nov: East Asia, B2as_v2, Docker 29.10, compose v5.8, 4 GB swap,
+1. **The VM: set up by you (18 Nov: East Asia; moved to Austria East on 30 Nov, ADR 0016; B2as_v2, Docker 29.10, compose v5.8, 4 GB swap,
    `/opt/researchdex`); you type the secrets; I never SSH in.** Images built and green for tag
    **`157a9e265738336d406bde3b941399119d4e8624`** (Release images run 44399433181, 19 Nov; api and web green). It
    carries L1, M1, M2, M3 (+ M3-b) and the spend-log guard, so `CORS_ORIGINS` no longer needs
