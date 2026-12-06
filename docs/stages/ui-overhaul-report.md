@@ -1,6 +1,6 @@
 # Product UI overhaul: report
 
-Branch `feat/product-ui`, for the 15 December showing. Plan: `ui-overhaul-plan.md`. Day-by-day
+Branch `feat/product-ui`, merged to `main` as `1d1d2f1` (PR #13), for the 15 December showing. Plan: `ui-overhaul-plan.md`. Day-by-day
 log, decisions taken without Hassan (D1-D13) and Hassan's own decisions of 6 Dec:
 `ui-overhaul-progress.md`.
 
@@ -115,6 +115,26 @@ A second review round covered the changes made after the first (same three revie
 security PASS with three low findings (Location header, URL shapes, CI coverage), science FAIL on
 one sentence that could contradict itself, code review CHANGES REQUIRED (a stale integration
 assertion, the same sentence). All fixed in `1236425` and the commit after it.
+
+## Shipped
+
+- PR #13 to `main` (explicit base; GitHub's default branch is `hassan/infra-foundation`). First CI
+  run: 7 of 8 jobs green, Frontend failed (a test read the git-ignored offline bundle; fixed with
+  a committed fixture). Final CI run 47694361268 on `647674e`: all 8 jobs green.
+- Squash-merged as **`1d1d2f13386def2456e1e3b579d08351a7efe0e1`** (7 Dec).
+- **Release images from `main`: run 47695743722 green** (push event on that commit). Digests, from
+  its `image-digests` artifact (the ones `make deploy` checks):
+  - api `sha256:d6439577f4166f61454c771b8562f256c4cdcc47f3886c1d828bf313d7d45cba`
+  - web `sha256:de7a0a4c4a1461bf1c7b35e101119390288234abf14c910c0aaa261ca3e06f3a`
+- CI on `main` for the merge commit (run 47695743742): the sandbox suite failed once on
+  `test_a_forced_preemption_resumes_with_identical_metrics` (`dropped_after_checkpoint > 0`: the
+  forced kill landed on a checkpoint), the timing flake already recorded for Stage 7. The same
+  code passed that suite on the PR's final run and on the docs PR; the only compute file this
+  overhaul touches is `preflight.py` (start-up check), not the resume path. Re-run once: green,
+  all 8 jobs.
+- Deploy (Hassan): `make deploy tag=1d1d2f13386def2456e1e3b579d08351a7efe0e1 DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser`.
+  It runs migrations 0019 and 0020. Google sign-in stays hidden until `GOOGLE_OAUTH_CLIENT_ID` and
+  `GOOGLE_OAUTH_CLIENT_SECRET` are in the VM's `.env`.
 
 ## Left for Hassan
 
