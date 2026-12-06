@@ -12,6 +12,7 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Final
 
 from rapidfuzz import fuzz
@@ -314,13 +315,72 @@ def printed_half_unit(match: NumberMatch) -> float:
     return half / 100 if match.percent else half
 
 
+# UI overhaul item 10 (6 Dec 2026): a text value that lists numbers ("32, 64") matched only
+# literally, so "one hidden layer of either 32 or 64 units" never held it. A list now matches when
+# the quote prints the SAME numbers as ONE list: consecutive numbers joined only by these
+# separators, the same count, each value matched as a single number would be. Numbers scattered
+# through a sentence ("batch 32 ... 64 units") never form a list.
+_LIST_SPLIT: Final = re.compile(r"\s*(?:,\s*(?:or|and)\b|,|/|;|\bor\b|\band\b)\s*")
+_LIST_JOIN: Final = re.compile(r"^\s*(?:,\s*(?:or|and)|,|/|;|or|and)\s*$")
+
+
+def _listed_numbers(value: str) -> list[float] | None:
+    """The numbers of a list value ("32, 64", "32 or 64"), or None if it is not exactly that."""
+    text = normalise(value).removeprefix("either ").strip()
+    parts = [part for part in _LIST_SPLIT.split(text) if part]
+    if len(parts) < 2:
+        return None
+    values = []
+    for part in parts:
+        found = numbers_in(part)
+        if len(found) != 1 or found[0].token != part or found[0].percent:
+            return None
+        values.append(found[0].value)
+    return values
+
+
+def _same_number(number: Number, value: float) -> bool:
+    return math.isclose(number.value, value, rel_tol=1e-9, abs_tol=1e-15)
+
+
+def _list_in_text(values: list[float], text: str) -> bool:
+    numbers = numbers_in(text)
+    size = len(values)
+    for first in range(len(numbers) - size + 1):
+        run = numbers[first : first + size]
+        joined = all(
+            _LIST_JOIN.match(text[left.end : right.start]) for left, right in pairwise(run)
+        )
+        # The whole printed list, not part of a longer one ("32, 64" is not "32, 64 and 128").
+        before = numbers[first - 1] if first > 0 else None
+        after = numbers[first + size] if first + size < len(numbers) else None
+        longer = (before is not None and _LIST_JOIN.match(text[before.end : run[0].start])) or (
+            after is not None and _LIST_JOIN.match(text[run[-1].end : after.start])
+        )
+        if not joined or longer:
+            continue
+        remaining = list(values)
+        for number in run:
+            match = next((v for v in remaining if _same_number(number, v)), None)
+            if match is None:
+                break
+            remaining.remove(match)
+        else:
+            return True
+    return False
+
+
 def value_in_quote(value: str | float | bool | None, quote: str) -> bool:
-    """Does the text contain this value? Numbers keep sign and scale; words match whole."""
+    """Does the text contain this value? Numbers keep sign and scale; words match whole; a list
+    of numbers must appear as one list of the same numbers."""
     if value is None or isinstance(value, bool):
         return False
     if isinstance(value, str):
         pattern = rf"(?<!\w){re.escape(normalise(value))}(?!\w)"
-        return re.search(pattern, normalise(quote)) is not None
+        if re.search(pattern, normalise(quote)) is not None:
+            return True
+        listed = _listed_numbers(value)
+        return listed is not None and _list_in_text(listed, normalise(quote))
     return find_number(value, quote) is not None
 
 

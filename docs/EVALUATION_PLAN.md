@@ -763,3 +763,19 @@ Optuna TPE with the same simulation budget; ABC rejection.
      the scoring found after seeing results goes to a new version, both numbers reported.
   7. **Reporting.** Apart from SynthPapers and from v1.13/v1.14; per copy; Wilson intervals; the
      line-rewrite method stated next to every number.
+- **Post-hoc note on the v1.14 track (2026-12-06, UI overhaul item 10): list values.** Not a new
+  criterion, margin or threshold; the v1.13 and v1.14 results stay the results of record and are
+  not overwritten. Found from the live CC1 Study: a text value listing numbers ("32, 64") was
+  matched only literally, so "one hidden layer of either 32 or 64 units" never held it.
+  `value_in_quote` now also matches a list when the quote prints the same numbers as one whole
+  list (consecutive numbers joined only by `,` `/` `;` `or` `and`; same count; not part of a
+  longer list). The literal match is unchanged. Investigated and **not** changed: percent ↔
+  fraction and `0.0001` ↔ `1e-4` ↔ `10^-4` already matched; "20 percent … for testing" fails the
+  tie window (widening it could tie a number to the wrong parameter); number words ("one hidden
+  layer") are not parsed. **Measured** by replaying every recorded extraction with the old and the
+  new function (`eval/results/stage7/item10_list_values_posthoc.json`): real papers
+  (`stage7_real_score --v1-14`, `stage7_real_variants_score`) identical; SynthPapers
+  (`stage7_synth_score --posthoc-v1.14`): every scored number identical (E1 recall and
+  false-STATED, E2, E7, paper class); `E1.unscored_stated_entries` 2 → 14, because the 12 MLP
+  SynthPapers' `model.hidden_units` list is now STATED and the answer keys do not score it. The
+  "old" replays reproduce the committed v1.14 files exactly.

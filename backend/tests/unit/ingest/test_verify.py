@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from app.contracts.parsed import ParsedPage, ParsedSpan
@@ -300,3 +300,75 @@ def test_an_uncertainty_must_be_printed_next_to_its_value(
 ) -> None:
     found = printed_uncertainty(value, text)
     assert found == (pytest.approx(expected) if expected is not None else None)
+
+
+# ---- UI overhaul item 10: list values ("32, 64") against "32 or 64" (6 Dec 2026)
+
+_SEPARATORS = [", ", " or ", " and ", ", and ", ", or ", "/", "; "]
+_small = st.integers(min_value=1, max_value=4096)
+_filler = st.text(alphabet="abcdefghijklmnopqrstuvwxyz ", min_size=0, max_size=30)
+
+
+@pytest.mark.parametrize(
+    ("value", "quote", "expected"),
+    [
+        ("32, 64", "a perceptron with one hidden layer of either 32 or 64 units", True),
+        ("32, 64", "hidden layers of 32 and 64 units", True),
+        ("32 or 64", "we try 64 or 32 units", True),
+        ("32, 64, 128", "widths of 32, 64, and 128", True),
+        ("32, 64", "one hidden layer of 32 units", False),
+        ("32, 64", "batch size 32 for 40 epochs with 64 units", False),
+        ("32, 64", "either 32 or 128 units", False),
+        ("32, 64", "32 or 64.5 units", False),
+        # Part of a longer list never matches. (A literal substring, "32, 64" inside
+        # "32, 64, and 128", matched before item 10 and still does: unchanged on purpose.)
+        ("32, 64", "widths of 32 or 64 or 128", False),
+        ("64, 128", "widths of 32, 64 and 128", False),
+    ],
+)
+def test_list_values(value: str, quote: str, expected: bool) -> None:
+    assert value_in_quote(value, quote) is expected
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    values=st.lists(_small, min_size=2, max_size=4, unique=True),
+    sep=st.sampled_from(_SEPARATORS),
+    before=_filler,
+    after=_filler,
+    either=st.booleans(),
+)
+def test_a_listed_value_present_as_a_list_always_matches(
+    values: list[int], sep: str, before: str, after: str, either: bool
+) -> None:
+    value = ", ".join(str(v) for v in values)
+    printed = ("either " if either else "") + sep.join(str(v) for v in values)
+    assert value_in_quote(value, f"{before} {printed} units {after}")
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    values=st.lists(_small, min_size=2, max_size=4, unique=True),
+    missing=st.integers(min_value=0, max_value=3),
+    sep=st.sampled_from(_SEPARATORS),
+    before=_filler,
+    after=_filler,
+)
+def test_a_list_with_an_absent_number_never_matches(
+    values: list[int], missing: int, sep: str, before: str, after: str
+) -> None:
+    gone = values[missing % len(values)]
+    shown = [v for v in values if v != gone]
+    quote = f"{before} {sep.join(str(v) for v in shown)} units {after}"
+    assert not value_in_quote(", ".join(str(v) for v in values), quote)
+
+
+@settings(max_examples=300, deadline=None)
+@given(present=_small, absent=_small, before=_filler, after=_filler)
+def test_an_absent_single_number_never_matches(
+    present: int, absent: int, before: str, after: str
+) -> None:
+    if present == absent:
+        return
+    assert not value_in_quote(float(absent), f"{before} {present} {after}")
+    assert value_in_quote(float(present), f"{before} {present} {after}")
