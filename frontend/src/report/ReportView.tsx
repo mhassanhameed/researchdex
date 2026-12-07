@@ -15,6 +15,7 @@ import {
   term,
   verdictOutcome,
 } from "@/copy/terms";
+import { ExperimentNamesProvider, useExperimentName } from "@/copy/experiments";
 import { settingName, verdictSentence } from "@/copy/sentences";
 import { OrderingVisual, ScalarVisual } from "./VerdictVisual";
 
@@ -35,7 +36,7 @@ function VerdictCard({
   evidenceLink?: (id: string, page: number) => ReactNode;
   formal: boolean;
 }) {
-  const sentence = verdictSentence(verdict);
+  const sentence = verdictSentence(verdict, useExperimentName());
   return (
     <li data-testid="verdict" className="min-w-0">
       <Card className="w-full">
@@ -210,133 +211,135 @@ export function ReportView({
   const shown = report.scoped?.classification ?? report.classification;
   const settings = settingsSummary(report.settings);
   return (
-    <article className="grid grid-cols-1 gap-8" aria-labelledby="report-heading">
-      <Card className="w-full">
-        <div className="grid gap-4 p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="grid gap-2">
-              <h2 id="report-heading" className="text-sm font-medium text-muted">
-                How our runs compare with the paper
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                {report.scoped?.classification ? (
-                  <ClassPill
-                    value={report.scoped.classification}
-                    testId="scoped-classification"
-                    suffix="within the scope you approved"
-                  />
-                ) : (
-                  <ClassPill value={report.classification} />
-                )}
-                <Formal show={formal}>{report.scoped?.label ?? shown ?? "none"}</Formal>
-              </div>
-              {report.scoped?.classification ? (
-                <p className="measure text-md text-ink" data-testid="scoped-meaning">
-                  Within the scope you approved (
-                  {primary.length - report.scoped.excluded.filter((e) => e.primary).length} of the
-                  paper&apos;s{" "}
-                  {primary.length +
-                    report.scoped.excluded.filter(
-                      (e) => e.primary && !primary.some((v) => v.target_id === e.target_id),
-                    ).length}{" "}
-                  main results): {term(studyClass, shown).explanation.charAt(0).toLowerCase()}
-                  {term(studyClass, shown).explanation.slice(1)}
-                </p>
-              ) : (
-                <p className="measure text-md text-ink">{term(studyClass, shown).explanation}</p>
-              )}
-              <p className="text-sm text-muted">{outcomeSummary(report.verdicts)}</p>
-            </div>
-            <p className="text-xs text-faint">
-              Revision {report.revision_number} · {new Date(report.generated_at).toLocaleString()}
-            </p>
-          </div>
-          {report.scoped?.classification ? (
-            <div className="grid gap-1 rounded-md bg-n-50 p-3 text-sm">
-              <p className="text-ink-soft">
-                This class covers only the results you chose to test. For the whole paper:{" "}
-                <ClassPill value={report.classification} />{" "}
-                <span className="text-muted">
-                  {term(studyClass, report.classification).explanation}
-                </span>
-              </p>
-              {report.scoped.excluded.length ? (
-                <div className="grid gap-1">
-                  <p className="text-muted">Outside the scope you approved:</p>
-                  <ul className="grid gap-1" data-testid="scope-excluded">
-                    {report.scoped.excluded.map((e) => (
-                      <li key={e.target_id} className="flex flex-wrap items-center gap-2">
-                        <span>{e.target}</span>
-                        {e.primary ? <Badge tone="accent">Main result</Badge> : null}
-                        <OutcomePill outcome={e.outcome} />
-                      </li>
-                    ))}
-                  </ul>
+    <ExperimentNamesProvider names={report.experiment_names}>
+      <article className="grid grid-cols-1 gap-8" aria-labelledby="report-heading">
+        <Card className="w-full">
+          <div className="grid gap-4 p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="grid gap-2">
+                <h2 id="report-heading" className="text-sm font-medium text-muted">
+                  How our runs compare with the paper
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  {report.scoped?.classification ? (
+                    <ClassPill
+                      value={report.scoped.classification}
+                      testId="scoped-classification"
+                      suffix="within the scope you approved"
+                    />
+                  ) : (
+                    <ClassPill value={report.classification} />
+                  )}
+                  <Formal show={formal}>{report.scoped?.label ?? shown ?? "none"}</Formal>
                 </div>
-              ) : null}
+                {report.scoped?.classification ? (
+                  <p className="measure text-md text-ink" data-testid="scoped-meaning">
+                    Within the scope you approved (
+                    {primary.length - report.scoped.excluded.filter((e) => e.primary).length} of the
+                    paper&apos;s{" "}
+                    {primary.length +
+                      report.scoped.excluded.filter(
+                        (e) => e.primary && !primary.some((v) => v.target_id === e.target_id),
+                      ).length}{" "}
+                    main results): {term(studyClass, shown).explanation.charAt(0).toLowerCase()}
+                    {term(studyClass, shown).explanation.slice(1)}
+                  </p>
+                ) : (
+                  <p className="measure text-md text-ink">{term(studyClass, shown).explanation}</p>
+                )}
+                <p className="text-sm text-muted">{outcomeSummary(report.verdicts)}</p>
+              </div>
+              <p className="text-xs text-faint">
+                Revision {report.revision_number} · {new Date(report.generated_at).toLocaleString()}
+              </p>
             </div>
-          ) : null}
-          {settings ? (
-            <p className="text-xs text-muted">
-              Settings the runs had to choose or change, by where the value came from: {settings}.
-            </p>
-          ) : null}
-          {report.warnings.length ? (
-            <ul className="grid gap-1 text-sm text-warning">
-              {report.warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          ) : null}
-          {formal ? (
-            <div className="grid gap-1" data-technical="true">
-              <h3 className="text-xs font-semibold text-muted">
-                Reasons (generated by code from the verdicts)
-              </h3>
-              <ol
-                className="grid list-decimal gap-1 pl-5 font-mono text-xs text-muted"
-                data-testid="reasons"
-              >
-                {report.reasons.map((r, i) => (
-                  <li key={`${i}-${r}`}>{r}</li>
+            {report.scoped?.classification ? (
+              <div className="grid gap-1 rounded-md bg-n-50 p-3 text-sm">
+                <p className="text-ink-soft">
+                  This class covers only the results you chose to test. For the whole paper:{" "}
+                  <ClassPill value={report.classification} />{" "}
+                  <span className="text-muted">
+                    {term(studyClass, report.classification).explanation}
+                  </span>
+                </p>
+                {report.scoped.excluded.length ? (
+                  <div className="grid gap-1">
+                    <p className="text-muted">Outside the scope you approved:</p>
+                    <ul className="grid gap-1" data-testid="scope-excluded">
+                      {report.scoped.excluded.map((e) => (
+                        <li key={e.target_id} className="flex flex-wrap items-center gap-2">
+                          <span>{e.target}</span>
+                          {e.primary ? <Badge tone="accent">Main result</Badge> : null}
+                          <OutcomePill outcome={e.outcome} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {settings ? (
+              <p className="text-xs text-muted">
+                Settings the runs had to choose or change, by where the value came from: {settings}.
+              </p>
+            ) : null}
+            {report.warnings.length ? (
+              <ul className="grid gap-1 text-sm text-warning">
+                {report.warnings.map((w) => (
+                  <li key={w}>{w}</li>
                 ))}
-              </ol>
-            </div>
-          ) : (
-            <TechnicalDetails summary="Why: the formal reasons, written by code">
-              <ol className="grid list-decimal gap-1 pl-4" data-testid="reasons">
-                {report.reasons.map((r, i) => (
-                  <li key={`${i}-${r}`}>{r}</li>
-                ))}
-              </ol>
-              <span>verdict policy {report.policy_version}</span>
-              {report.scoped ? <span>scoped: {report.scoped.reasons.join(" | ")}</span> : null}
-            </TechnicalDetails>
-          )}
-        </div>
-      </Card>
+              </ul>
+            ) : null}
+            {formal ? (
+              <div className="grid gap-1" data-technical="true">
+                <h3 className="text-xs font-semibold text-muted">
+                  Reasons (generated by code from the verdicts)
+                </h3>
+                <ol
+                  className="grid list-decimal gap-1 pl-5 font-mono text-xs text-muted"
+                  data-testid="reasons"
+                >
+                  {report.reasons.map((r, i) => (
+                    <li key={`${i}-${r}`}>{r}</li>
+                  ))}
+                </ol>
+              </div>
+            ) : (
+              <TechnicalDetails summary="Why: the formal reasons, written by code">
+                <ol className="grid list-decimal gap-1 pl-4" data-testid="reasons">
+                  {report.reasons.map((r, i) => (
+                    <li key={`${i}-${r}`}>{r}</li>
+                  ))}
+                </ol>
+                <span>verdict policy {report.policy_version}</span>
+                {report.scoped ? <span>scoped: {report.scoped.reasons.join(" | ")}</span> : null}
+              </TechnicalDetails>
+            )}
+          </div>
+        </Card>
 
-      <Section level={3} title="Main results">
-        <ul className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-          {primary.map((v) => (
-            <VerdictCard key={v.id} verdict={v} evidenceLink={evidenceLink} formal={formal} />
-          ))}
-        </ul>
-      </Section>
-      {other.length ? (
-        <Section
-          level={3}
-          title="Other results"
-          description="Shown for context; they never decide the class."
-        >
+        <Section level={3} title="Main results">
           <ul className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-            {other.map((v) => (
+            {primary.map((v) => (
               <VerdictCard key={v.id} verdict={v} evidenceLink={evidenceLink} formal={formal} />
             ))}
           </ul>
         </Section>
-      ) : null}
-      <Explanations items={report.hypotheses} />
-    </article>
+        {other.length ? (
+          <Section
+            level={3}
+            title="Other results"
+            description="Shown for context; they never decide the class."
+          >
+            <ul className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+              {other.map((v) => (
+                <VerdictCard key={v.id} verdict={v} evidenceLink={evidenceLink} formal={formal} />
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+        <Explanations items={report.hypotheses} />
+      </article>
+    </ExperimentNamesProvider>
   );
 }

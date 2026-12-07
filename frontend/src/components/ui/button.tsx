@@ -15,11 +15,12 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-accent text-white shadow-xs hover:bg-accent-strong active:bg-a-800 focus-visible:outline-offset-2",
+          "bg-accent text-on-accent shadow-xs hover:bg-accent-strong active:bg-accent-pressed focus-visible:outline-offset-2",
         secondary:
           "border border-line-strong bg-surface text-ink shadow-xs hover:border-n-300 hover:bg-n-50 active:bg-n-100",
         ghost: "text-ink-soft hover:bg-n-100 hover:text-ink active:bg-n-150",
-        danger: "bg-danger text-white shadow-xs hover:bg-[#9a1d13] active:bg-[#7f180f]",
+        danger:
+          "bg-danger-solid text-on-danger shadow-xs hover:bg-danger-solid-hover active:bg-danger-solid-pressed",
         link: "min-h-0 px-0 text-accent underline-offset-4 hover:underline sm:min-h-0",
       },
       size: {

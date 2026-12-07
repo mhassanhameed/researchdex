@@ -15,6 +15,7 @@ import { Field } from "@/components/ui/field";
 import { Logo } from "@/components/Logo";
 import { GoogleButton, googleErrorMessage } from "@/components/GoogleButton";
 import { googleStartUrl } from "@/api/client";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 function AuthFrame({
   title,
@@ -27,6 +28,7 @@ function AuthFrame({
   children: ReactNode;
   footer: ReactNode;
 }) {
+  useDocumentTitle(title);
   return (
     <main
       id="main"
@@ -130,7 +132,18 @@ export function LoginScreen() {
 }
 
 export function RegisterScreen() {
-  const [inviteCode, setInviteCode] = useState("");
+  // A sign-up link from the Ops page carries the code after the `#` (`#invite=`), which a
+  // browser never sends to a server, so the code is in no access log. Fill it in, then take
+  // it out of the address bar so it is not left in the history or copied along with the URL.
+  const [inviteCode, setInviteCode] = useState(() => {
+    const url = new URL(window.location.href);
+    const code = new URLSearchParams(url.hash.slice(1)).get("invite") ?? "";
+    if (code) {
+      url.hash = "";
+      window.history.replaceState(window.history.state, "", url);
+    }
+    return /^[A-Za-z0-9_-]{8,64}$/.test(code) ? code : "";
+  });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const onSuccess = useAuthSuccess();

@@ -43,7 +43,7 @@ from app.contracts.comparison import (
     VerdictOutcome,
 )
 from app.contracts.events import AgentName, Event, EventIn, EventType
-from app.contracts.execution import ConfigDiff, NotRun, PlanEntry, RunPurpose
+from app.contracts.execution import ConfigDiff, CostBasis, NotRun, PlanEntry, RunPurpose
 from app.contracts.parsed import ParsedPaper
 from app.contracts.studies import StudyClassifiedPayload
 from app.core.events import EventStore
@@ -68,7 +68,7 @@ from app.db.models import Diagnosis as DiagnosisRow
 from app.db.models import Verdict as VerdictRow
 from app.ingest.verify import find_number
 from app.studies.execution import event, transition
-from app.studies.execution_views import hardware_summary
+from app.studies.execution_views import hardware_summary, reuse_source
 from app.studies.leases import LeaseLostError
 from app.studies.states import StudyStatus
 
@@ -784,6 +784,13 @@ def count_settings(run_diffs: Iterable[Sequence[dict[str, Any]]]) -> dict[str, i
     return dict(Counter(label for _, label in seen))
 
 
+def _is_reused(run: Run) -> bool:
+    """True for a run whose result came from the cache, whether or not its source still exists."""
+    return bool(
+        run.reused_from_run_id or run.reuse_origin or run.cost_basis == CostBasis.REUSED.value
+    )
+
+
 def _hypothesis(h: Hypothesis) -> dict[str, Any]:
     return {
         "kind": h.kind.value,
@@ -833,13 +840,25 @@ async def build_report(session: AsyncSession, study: Study, revision: Revision) 
         run = used_runs.get(run_id)
         if run is None:
             return f"run {str(run_id)[:8]}: record missing"
-        source = origins.get(run.reused_from_run_id) if run.reused_from_run_id else None
-        shown = source or run
-        when = shown.ended_at.astimezone(UTC).strftime("%Y-%m-%d") if shown.ended_at else "?"
-        where = hardware_summary(shown.hardware or {}, shown.backend)
+        source = reuse_source(
+            run, origins.get(run.reused_from_run_id) if run.reused_from_run_id else None
+        )
         head = f"run {str(run.id)[:8]} seed {run.seed}"
-        if run.reused_from_run_id:
-            return f"{head}: reused from run {str(run.reused_from_run_id)[:8]} ({when}, {where})"
+        if source is not None:
+            when = source.ended_at.astimezone(UTC).strftime("%Y-%m-%d") if source.ended_at else "?"
+            gone = ", since deleted" if source.deleted else ""
+            return (
+                f"{head}: reused from run {str(source.run_id)[:8]}{gone} "
+                f"({when}, {source.hardware})"
+            )
+        if _is_reused(run):
+            # Reused, but no record of the source survives: never show the reuse date as its own.
+            return (
+                f"{head}: reused from an earlier run whose record is gone "
+                "(date and hardware unknown)"
+            )
+        when = run.ended_at.astimezone(UTC).strftime("%Y-%m-%d") if run.ended_at else "?"
+        where = hardware_summary(run.hardware or {}, run.backend)
         return f"{head}: {when}, {where}, image {(run.image_digest or '?')[:19]}"
 
     verdicts = []
@@ -877,7 +896,7 @@ async def build_report(session: AsyncSession, study: Study, revision: Revision) 
                 policy_version=v.policy_version,
                 evidence=ref,
                 reused_runs=sum(
-                    bool(used_runs[u].reused_from_run_id)
+                    _is_reused(used_runs[u])
                     for u in (UUID(str(r)) for r in v.run_ids)
                     if u in used_runs
                 ),

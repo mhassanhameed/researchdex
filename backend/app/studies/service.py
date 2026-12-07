@@ -16,7 +16,7 @@ from app.auth import service as auth_service
 from app.core.artifacts import ArtifactStore
 from app.core.audit import record_audit
 from app.core.errors import NotFoundError, PayloadTooLargeError, UnsupportedMediaError
-from app.db.models import Paper, Study
+from app.db.models import Paper, Revision, Study
 from app.ingest.arxiv import ArxivFetcher
 from app.ingest.service import PdfSource, clean_text, register_paper, safe_filename
 from app.studies.fake_steps import FAKE_MAX_REVISIONS
@@ -62,6 +62,11 @@ async def create_study(
     if not await store.exists(object_key):
         await store.put_file(object_key, file, content_type="application/pdf")
     paper_id = await register_paper(session, sha256=sha256, object_key=object_key, source=source)
+    # Deleting the last Study of this paper removes the object (app/studies/deletion.py). If
+    # that happened between the check above and the paper row, put the object back.
+    if not await store.exists(object_key):
+        file.seek(0)
+        await store.put_file(object_key, file, content_type="application/pdf")
 
     fallback = PurePosixPath(safe_filename(source.filename)).stem
     study = Study(
@@ -121,7 +126,11 @@ async def token_owns_study(session: AsyncSession, token: str | None, study_id: U
     if principal is None:
         return False
     owned = await session.scalar(
-        select(Study.id).where(Study.id == study_id, Study.owner_id == principal.user_id)
+        select(Study.id).where(
+            Study.id == study_id,
+            Study.owner_id == principal.user_id,
+            Study.delete_requested_at.is_(None),
+        )
     )
     return owned is not None
 
@@ -129,16 +138,56 @@ async def token_owns_study(session: AsyncSession, token: str | None, study_id: U
 async def list_studies(session: AsyncSession, *, owner_id: UUID) -> list[Study]:
     query = (
         select(Study)
-        .where(Study.owner_id == owner_id)
+        .where(Study.owner_id == owner_id, Study.delete_requested_at.is_(None))
         .order_by(Study.created_at.desc())
         .limit(LIST_LIMIT)
     )
     return list((await session.scalars(query)).all())
 
 
+async def list_extras(
+    session: AsyncSession, studies: list[Study]
+) -> dict[UUID, tuple[str | None, str | None]]:
+    """For each Study: (the paper's extracted title, the current revision's classification)."""
+    if not studies:
+        return {}
+    titles = dict(
+        (
+            await session.execute(
+                select(Paper.id, Paper.title).where(Paper.id.in_({s.paper_id for s in studies}))
+            )
+        )
+        .tuples()
+        .all()
+    )
+    revisions = {s.current_revision_id for s in studies if s.current_revision_id is not None}
+    classes: dict[UUID, str | None] = {}
+    if revisions:
+        classes = dict(
+            (
+                await session.execute(
+                    select(Revision.id, Revision.classification).where(Revision.id.in_(revisions))
+                )
+            )
+            .tuples()
+            .all()
+        )
+    return {
+        s.id: (
+            titles.get(s.paper_id),
+            classes.get(s.current_revision_id) if s.current_revision_id else None,
+        )
+        for s in studies
+    }
+
+
 async def get_study(session: AsyncSession, *, owner_id: UUID, study_id: UUID) -> Study:
     study = await session.scalar(
-        select(Study).where(Study.id == study_id, Study.owner_id == owner_id)
+        select(Study).where(
+            Study.id == study_id,
+            Study.owner_id == owner_id,
+            Study.delete_requested_at.is_(None),
+        )
     )
     if study is None:
         raise NotFoundError("study not found")

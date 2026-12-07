@@ -19,7 +19,14 @@ export default defineConfig({
       ],
     }),
   ],
-  resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
+  resolve: {
+    alias: [
+      { find: "@", replacement: path.resolve(import.meta.dirname, "src") },
+      // The legacy build of pdf.js carries its own polyfills: the default build needs
+      // Promise.try and URL.parse (late 2024) and draws nothing on an older phone.
+      { find: /^pdfjs-dist$/, replacement: "pdfjs-dist/legacy/build/pdf.mjs" },
+    ],
+  },
   server: {
     host: true,
     port: 5173,

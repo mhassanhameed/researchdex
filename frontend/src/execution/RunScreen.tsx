@@ -1,8 +1,7 @@
 import { useEffect, useMemo } from "react";
-import { ChevronLeft } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
-import { api, runQuery, type RunDetail } from "@/api/client";
+import { useParams } from "@tanstack/react-router";
+import { api, runQuery, studyQuery, type RunDetail } from "@/api/client";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,12 +12,15 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { LoadingBlock } from "@/components/ui/skeleton";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { experimentName, sentenceCase } from "@/copy/experiments";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { experimentLabel } from "@/copy/sentences";
 import { failureClass, fidelity, label, runPurpose, runStatus, term } from "@/copy/terms";
 import { useLiveState } from "@/live/liveStore";
 import { useStudyStream } from "@/live/useStudyStream";
 import { MetricChart } from "./MetricChart";
-import { byMetric, mergeSeries, usd } from "./runs";
+import { byMetric, mergeSeries, metricLabel, usd } from "./runs";
 
 function Pairs({ data, testId }: { data: Record<string, unknown>; testId?: string }) {
   const entries = Object.entries(data);
@@ -46,6 +48,7 @@ export function RunScreen() {
   const live = useLiveState(studyId);
   const client = useQueryClient();
   const query = useQuery(runQuery(studyId, runId));
+  const study = useQuery(studyQuery(studyId));
   const finished = useMemo(
     () =>
       live.events.filter(
@@ -59,16 +62,26 @@ export function RunScreen() {
 
   if (query.error) return <ErrorNote message={query.error.message} />;
   if (!query.data) return <LoadingBlock label="Loading the run…" lines={5} />;
-  return <RunDetailView studyId={studyId} run={query.data} events={live.events} />;
+  return (
+    <RunDetailView
+      studyId={studyId}
+      run={query.data}
+      events={live.events}
+      studyTitle={study.data?.title}
+    />
+  );
 }
 
 export function RunDetailView({
   studyId,
   run,
   events,
+  studyTitle,
 }: {
   studyId: string;
   run: RunDetail;
+  /** For the breadcrumb and the browser tab; "Study" until it is known. */
+  studyTitle?: string;
   events: Parameters<typeof mergeSeries>[1];
 }) {
   const client = useQueryClient();
@@ -81,22 +94,25 @@ export function RunDetailView({
     onSuccess: () => client.invalidateQueries({ queryKey: ["study", studyId] }),
   });
   const seeded = (run.hardware_reported as { seeded?: string[] }).seeded;
+  const heading = `${sentenceCase(
+    run.experiment_name ?? experimentName({}, experimentLabel(run.entry_key)),
+  )}, repeat ${(run.seed ?? 0) + 1}`;
+  useDocumentTitle(heading, studyTitle);
   const status = term(runStatus, run.status);
 
   return (
     <article className="grid grid-cols-1 gap-6">
       <div className="grid gap-3">
-        <Link
-          to="/studies/$studyId"
-          params={{ studyId }}
-          search={{ tab: "results" }}
-          className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted hover:text-ink"
-        >
-          <ChevronLeft aria-hidden className="size-3.5" />
-          Back to the study
-        </Link>
+        <Breadcrumbs
+          trail={[
+            { label: "Studies" },
+            { label: studyTitle ?? "Study", studyId, userText: Boolean(studyTitle) },
+            { label: "Results", studyId, tab: "results" },
+          ]}
+          here={heading}
+        />
         <PageHeader
-          title={`${experimentLabel(run.entry_key)}, repeat ${(run.seed ?? 0) + 1}`}
+          title={heading}
           meta={
             <>
               <Badge
@@ -147,7 +163,7 @@ export function RunDetailView({
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             {byMetric(series).map(([name, items]) => (
               <Card key={name} className="w-full p-4">
-                <MetricChart title={name} series={items} />
+                <MetricChart title={metricLabel(items)} series={items} />
               </Card>
             ))}
           </div>
@@ -168,6 +184,9 @@ export function RunDetailView({
             {seeded ? <p className="text-sm">Seeded: {seeded.join(", ")}</p> : null}
           </Disclosure>
           <Disclosure summary="Settings used" technical>
+            <p className="text-sm">
+              Experiment id: <span className="font-mono">{experimentLabel(run.entry_key)}</span>
+            </p>
             <Pairs data={run.config} />
             {run.config_diff.length ? (
               <ul className="grid gap-1 text-sm">

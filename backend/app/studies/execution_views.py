@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import UUID
@@ -10,6 +11,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.compare.mapping import TargetData
 from app.contracts.events import AgentName, EventIn, EventType
 from app.contracts.execution import (
     ApprovalState,
@@ -47,8 +49,10 @@ from app.db.models import (
     Run,
     RunArtifact,
     Study,
+    Target,
 )
 from app.studies.execution import BYPASS_CACHE, split_artifacts_note
+from app.studies.naming import experiment_names, experiment_of, metric_labels
 from app.studies.states import StudyStatus
 
 LOG_TAIL_BYTES: Final = 16_000
@@ -56,7 +60,7 @@ LOG_TAIL_BYTES: Final = 16_000
 
 async def _owned_study(session: AsyncSession, owner_id: UUID, study_id: UUID) -> Study:
     study = await session.get(Study, study_id)
-    if study is None or study.owner_id != owner_id or study.is_fake:
+    if study is None or study.owner_id != owner_id or study.is_fake or study.delete_requested_at:
         raise NotFoundError("study not found")
     return study
 
@@ -71,26 +75,66 @@ def hardware_summary(hardware: dict[str, Any], backend: str | None) -> str:
     return ", ".join(parts)
 
 
-def _reused_from(origin: Run | None) -> ReusedFrom | None:
-    if origin is None:
+@dataclass(frozen=True)
+class ReuseSource:
+    """Where a reused run's result came from: the live source run, or the record kept of it."""
+
+    run_id: UUID
+    ended_at: datetime | None
+    hardware: str
+    deleted: bool
+
+
+def reuse_source(run: Run, origin: Run | None) -> ReuseSource | None:
+    """The source of a reused run. The source run may have been deleted with its Study; the
+    record written then (`Run.reuse_origin`) is used, so a cached result is always labelled."""
+    if origin is not None:
+        return ReuseSource(
+            origin.id,
+            origin.ended_at,
+            hardware_summary(origin.hardware or {}, origin.backend),
+            False,
+        )
+    kept = run.reuse_origin
+    if not isinstance(kept, dict):
+        return None
+    try:
+        run_id = UUID(str(kept.get("run_id")))
+        ended = datetime.fromisoformat(kept["ended_at"]) if kept.get("ended_at") else None
+    except (ValueError, TypeError):
+        return None
+    hardware = kept.get("hardware")
+    return ReuseSource(
+        run_id,
+        ended,
+        hardware_summary(hardware if isinstance(hardware, dict) else {}, kept.get("backend")),
+        True,
+    )
+
+
+def _reused_from(run: Run, origin: Run | None) -> ReusedFrom | None:
+    source = reuse_source(run, origin)
+    if source is None:
         return None
     when = (
-        origin.ended_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if origin.ended_at else "?"
+        source.ended_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if source.ended_at else "?"
     )
-    hardware = hardware_summary(origin.hardware or {}, origin.backend)
+    gone = ", since deleted" if source.deleted else ""
     return ReusedFrom(
-        run_id=origin.id,
-        ended_at=origin.ended_at,
-        hardware=hardware,
-        label=f"reused from run {str(origin.id)[:8]} ({when}, {hardware})",
+        run_id=source.run_id,
+        ended_at=source.ended_at,
+        hardware=source.hardware,
+        label=f"reused from run {str(source.run_id)[:8]}{gone} ({when}, {source.hardware})",
     )
 
 
-def run_out(run: Run, origin: Run | None = None) -> RunOut:
-    return RunOut(**_run_fields(run, origin))
+def run_out(run: Run, origin: Run | None = None, names: dict[str, str] | None = None) -> RunOut:
+    return RunOut(**_run_fields(run, origin, names))
 
 
-def _run_fields(run: Run, origin: Run | None) -> dict[str, Any]:
+def _run_fields(
+    run: Run, origin: Run | None, names: dict[str, str] | None = None
+) -> dict[str, Any]:
     failure_detail, artifacts_note = split_artifacts_note(run.failure_detail)
     return {
         "id": run.id,
@@ -110,9 +154,10 @@ def _run_fields(run: Run, origin: Run | None) -> dict[str, Any]:
         "wall_s": run.wall_s,
         "failure_class": FailureClass(run.failure_class) if run.failure_class else None,
         "failure_detail": failure_detail,
-        "reused_from": _reused_from(origin),
+        "reused_from": _reused_from(run, origin),
         "implementation_id": run.implementation_id,
         "artifacts_note": artifacts_note,
+        "experiment_name": (names or {}).get(experiment_of(run.entry_key) or ""),
     }
 
 
@@ -170,6 +215,7 @@ async def load_execution(session: AsyncSession, *, owner_id: UUID, study_id: UUI
             if wanted:
                 found = await session.scalars(select(Run).where(Run.id.in_(wanted)))
                 origins = {r.id: r for r in found.all()}
+    names = experiment_names(plan.entries) if plan is not None else {}
     return ExecutionOut(
         study_id=study.id,
         status=study.status,
@@ -180,8 +226,9 @@ async def load_execution(session: AsyncSession, *, owner_id: UUID, study_id: UUI
         spent_usd=study.spent_usd,
         plan=plan_out(plan) if plan is not None else None,
         implementation=_implementation_out(implementation, environment),
+        experiment_names=names,
         runs=[
-            run_out(r, origins.get(r.reused_from_run_id) if r.reused_from_run_id else None)
+            run_out(r, origins.get(r.reused_from_run_id) if r.reused_from_run_id else None, names)
             for r in runs
         ],
     )
@@ -260,8 +307,18 @@ async def load_run(
         tail = await artifacts.get_bytes(item.object_key) + tail
         if len(tail) >= LOG_TAIL_BYTES:
             break
+    plan = await session.get(ExperimentPlan, run.plan_id) if run.plan_id else None
+    targets = (await session.scalars(select(Target).where(Target.study_id == study_id))).all()
+    labels = metric_labels(
+        [(s.name, s.split) for s in series],
+        [
+            TargetData(str(t.id), t.kind, t.description, t.metric, t.split, t.primary, t.testable)
+            for t in targets
+        ],
+    )
+    names = experiment_names(plan.entries) if plan is not None else {}
     return RunDetailOut(
-        **_run_fields(run, origin),
+        **_run_fields(run, origin, names),
         cache_key=run.cache_key,
         config=run.config,
         config_diff=list(run.config_diff),
@@ -272,7 +329,7 @@ async def load_run(
         packages=list(environment.packages) if environment else [],
         dataset_checksums=run.dataset_checksums,
         manifest=run.manifest,
-        metric_series=[_series_out(s) for s in series],
+        metric_series=[_series_out(s, labels.get((s.name, s.split))) for s in series],
         artifacts=[
             ArtifactOut(name=f.name, sha256=f.sha256, bytes=f.bytes)
             for f in files
@@ -285,7 +342,7 @@ async def load_run(
     )
 
 
-def _series_out(row: MetricSeries) -> MetricSeriesOut:
+def _series_out(row: MetricSeries, label: str | None = None) -> MetricSeriesOut:
     values = [v if math.isfinite(v) else None for v in row.values]
     return MetricSeriesOut(
         name=row.name,
@@ -293,6 +350,7 @@ def _series_out(row: MetricSeries) -> MetricSeriesOut:
         steps=list(row.steps),
         values=values,
         nonfinite=sum(v is None for v in values),
+        label=label,
     )
 
 
@@ -310,7 +368,7 @@ async def rerun(
     once at a time for the same entry and seed.
     """
     study = await session.get(Study, study_id, with_for_update=True)
-    if study is None or study.owner_id != owner_id or study.is_fake:
+    if study is None or study.owner_id != owner_id or study.is_fake or study.delete_requested_at:
         raise NotFoundError("study not found")
     if StudyStatus(study.status) is not StudyStatus.EXECUTING:
         raise ConflictError("runs can be re-run only while the Study is executing")

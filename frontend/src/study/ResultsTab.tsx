@@ -46,6 +46,7 @@ import {
   studyClass,
   term,
 } from "@/copy/terms";
+import { experimentName, sentenceCase } from "@/copy/experiments";
 import { DEMO } from "@/demo/demo";
 import { usd } from "@/execution/runs";
 import { useCoalescedInvalidate } from "@/live/useCoalescedInvalidate";
@@ -109,7 +110,7 @@ function RunRow({ run, studyId, go }: { run: Run; studyId: string; go: StudyTabP
           <Link
             to="/studies/$studyId/runs/$runId"
             params={{ studyId, runId: run.id }}
-            aria-label={`Details of ${experimentLabel(run.entry_key)} repeat ${(run.seed ?? 0) + 1}`}
+            aria-label={`Details of ${runName(run)}, repeat ${(run.seed ?? 0) + 1}`}
           >
             Details
             <ArrowUpRight aria-hidden />
@@ -120,7 +121,12 @@ function RunRow({ run, studyId, go }: { run: Run; studyId: string; go: StudyTabP
   );
 }
 
+/** The run's experiment in words ("64 hidden units"), never its id. */
+const runName = (run: Run) =>
+  run.experiment_name ?? experimentName({}, experimentLabel(run.entry_key));
+
 function Runs({ runs, studyId, go }: { runs: Run[]; studyId: string; go: StudyTabProps["go"] }) {
+  // Grouped by experiment id; the heading is the experiment's name in words.
   const groups = new Map<string, Run[]>();
   for (const r of runs)
     groups.set(experimentLabel(r.entry_key), [
@@ -131,10 +137,12 @@ function Runs({ runs, studyId, go }: { runs: Run[]; studyId: string; go: StudyTa
   return (
     <Section title="Runs" description={`${done} of ${runs.length} finished.`}>
       <div className="grid gap-3" data-testid="run-list">
-        {[...groups.entries()].map(([name, items]) => (
-          <Card key={name} className="w-full">
+        {[...groups.entries()].map(([id, items]) => (
+          <Card key={id} className="w-full">
             <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-              <h3 className="font-mono text-sm text-ink">{name}</h3>
+              <h3 className="text-sm font-semibold text-ink" data-testid="run-group-name">
+                {sentenceCase(items[0] ? runName(items[0]) : "the experiment")}
+              </h3>
               <span className="text-xs text-muted">
                 {items.filter((r) => r.status === "DONE").length}/{items.length} finished
               </span>
@@ -144,6 +152,9 @@ function Runs({ runs, studyId, go }: { runs: Run[]; studyId: string; go: StudyTa
                 <RunRow key={r.id} run={r} studyId={studyId} go={go} />
               ))}
             </ul>
+            <div className="border-t border-line px-4 py-1.5">
+              <TechnicalDetails>Experiment id: {id}</TechnicalDetails>
+            </div>
           </Card>
         ))}
       </div>

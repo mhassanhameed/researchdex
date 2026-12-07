@@ -167,12 +167,18 @@ export function paperArms(notes: string[]): Record<string, number> {
   return arms;
 }
 
-export function orderingSentence(outcome: string, s: OrderingStats): string {
+/** How an experiment id is shown in a sentence (see `copy/experiments`); ids by default. */
+export type NameOf = (id: string) => string;
+const asIs: NameOf = (id) => id;
+
+export function orderingSentence(outcome: string, s: OrderingStats, name: NameOf = asIs): string {
+  const better = name(s.better);
+  const worse = name(s.worse);
   const ours =
     s.meanBetter !== null && s.meanWorse !== null
-      ? ` Our runs average ${fmtNumber(s.meanBetter, 4)} for ${s.better} and ${fmtNumber(s.meanWorse, 4)} for ${s.worse}.`
+      ? ` Our runs average ${fmtNumber(s.meanBetter, 4)} for ${better} and ${fmtNumber(s.meanWorse, 4)} for ${worse}.`
       : "";
-  const claim = `The paper reports that ${s.better} beats ${s.worse}.`;
+  const claim = `The paper reports that ${better} beats ${worse}.`;
   switch (outcome) {
     case "confirmed":
       return `${claim}${ours} Our runs show the same order, clearly.`;
@@ -216,7 +222,7 @@ const CURVE_WORDS: Record<string, string> = {
   partial: "partly matches",
 };
 
-export function curveSentence(stats: Record<string, unknown>): string {
+export function curveSentence(stats: Record<string, unknown>, name: NameOf = asIs): string {
   const lines = curveLines(stats);
   if (!lines.length) return "We compared our curve with the one read from the paper's figure.";
   return lines
@@ -225,13 +231,15 @@ export function curveSentence(stats: Record<string, unknown>): string {
         l.share !== null && l.points
           ? ` (${Math.round(l.share * 100)}% of ${l.points} points agree)`
           : "";
-      return `${l.experiment} ${CURVE_WORDS[l.outcome] ?? "was compared"}${share}.`;
+      const who = name(l.experiment);
+      const subject = lines.length === 1 ? "Our curve" : `The curve for ${who}`;
+      return `${subject} ${CURVE_WORDS[l.outcome] ?? "was compared"}${share}.`;
     })
     .join(" ");
 }
 
 /** One plain sentence for any verdict, from its kind, outcome and statistics. */
-export function verdictSentence(v: VerdictView): string {
+export function verdictSentence(v: VerdictView, name: NameOf = asIs): string {
   if (v.outcome === "not_testable") return "This result can't be checked with a run.";
   if (v.kind === "scalar") {
     const s = scalarStats(v.stats);
@@ -239,9 +247,9 @@ export function verdictSentence(v: VerdictView): string {
   }
   if (v.kind === "ordering" || v.kind === "trend") {
     const s = orderingStats(v.stats);
-    if (s) return orderingSentence(v.outcome, s);
+    if (s) return orderingSentence(v.outcome, s, name);
   }
-  if (v.kind === "curve") return curveSentence(v.stats);
+  if (v.kind === "curve") return curveSentence(v.stats, name);
   return "";
 }
 
@@ -390,6 +398,7 @@ export function seedsExplanation(paperSeeds: number, entries: PlanEntry[]): stri
 
 // ---------------------------------------------------------------- runs
 
+/** The experiment's id, for Technical details only: pages name experiments in words. */
 export function experimentLabel(entryKey: string | null | undefined): string {
   if (!entryKey) return "Experiment";
   return entryKey.split(":")[0] ?? entryKey;

@@ -13,7 +13,7 @@ export function Tooltip({ content, children }: { content: ReactNode; children: R
           <Primitive.Content
             sideOffset={6}
             collisionPadding={8}
-            className="z-50 max-w-72 animate-fade-in rounded-md bg-n-900 px-2.5 py-1.5 text-xs leading-snug text-white shadow-md"
+            className="z-50 max-w-72 animate-fade-in rounded-md bg-inverse px-2.5 py-1.5 text-xs leading-snug text-on-inverse shadow-md"
           >
             {content}
             <Primitive.Arrow className="fill-n-900" />

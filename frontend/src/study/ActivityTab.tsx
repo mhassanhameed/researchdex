@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { inputClass } from "@/components/ui/field";
 import { Section } from "@/components/ui/section";
 import { Stepper } from "@/components/ui/stepper";
+import { useExperimentName } from "@/copy/experiments";
 import { activity, duration, milestones, rawLine, type ActivityItem } from "@/live/activity";
 import type { StudyEvent } from "@/live/eventReducer";
 import { cn } from "@/lib/cn";
@@ -98,7 +99,8 @@ function RawLog({ events }: { events: StudyEvent[] }) {
 export function ActivityTab({ status, events }: StudyTabProps) {
   const [open, setOpen] = useState(false);
   const steps = useMemo(() => milestones(events, status), [events, status]);
-  const items = useMemo(() => activity(events), [events]);
+  const name = useExperimentName();
+  const items = useMemo(() => activity(events, name), [events, name]);
   if (!events.length) {
     return (
       <EmptyState icon={List} title="No activity yet">

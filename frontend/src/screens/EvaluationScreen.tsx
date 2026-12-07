@@ -6,6 +6,9 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingBlock } from "@/components/ui/skeleton";
 import { Callout } from "@/components/ui/callout";
+import { Disclosure } from "@/components/ui/disclosure";
+import { CHECKS, SECTIONS, plainTarget } from "@/evaluation/copy";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 /** One metric, exactly as `eval/stage7_dashboard_data.py` copied it from the committed results. */
 export interface EvaluationMetric {
@@ -38,9 +41,9 @@ export function verdictOf(met: boolean | null): {
   text: string;
   tone: "success" | "danger" | "neutral";
 } {
-  if (met === true) return { text: "met", tone: "success" };
-  if (met === false) return { text: "missed", tone: "danger" };
-  return { text: "not judged", tone: "neutral" };
+  if (met === true) return { text: "Met", tone: "success" };
+  if (met === false) return { text: "Missed", tone: "danger" };
+  return { text: "Not judged", tone: "neutral" };
 }
 
 const VERSION = /\s*\(((?:post-hoc, )?v1\.\d+(?:-v1\.\d+)?(?:, of record)?)\)/i;
@@ -76,40 +79,124 @@ function VerdictBadge({ met }: { met: boolean | null }) {
 
 function Metric({ metric }: { metric: EvaluationMetric }) {
   const plain = plainMetric(metric.label);
+  const name = CHECKS[metric.label] ?? plain.text;
   return (
-    <li className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-6">
-      <div className="grid min-w-0 gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-ink">{plain.text}</span>
-          {plain.posthoc ? <Badge tone="warning">Post-hoc, not pre-registered</Badge> : null}
+    <li className="grid gap-1 py-3" data-testid="check">
+      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+        <div className="grid min-w-0 gap-0.5">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-ink">
+            {name}
+            {plain.posthoc ? (
+              <Badge tone="warning" data-testid="posthoc">
+                Added after seeing results
+              </Badge>
+            ) : null}
+          </span>
+          <span className="text-sm text-muted">
+            Target: {plainTarget(metric.criterion)}
+            {plain.posthoc && !/after seeing results/.test(plainTarget(metric.criterion))
+              ? " (not counted: added after seeing results)"
+              : null}
+          </span>
         </div>
-        <p className="text-sm text-muted">
-          Target: <span className="text-ink-soft">{metric.criterion}</span>
-        </p>
-        {metric.note || plain.version ? (
-          <p className="text-xs text-faint" data-technical="true">
-            {plain.version ? `Plan ${plain.version}. ` : ""}
-            {metric.note}
-          </p>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-3 sm:justify-end">
-        <span className="font-mono text-md text-ink tabular">
-          {metric.value}
-          {metric.rate !== null ? <span className="text-muted"> · {pct(metric.rate)}</span> : null}
-        </span>
-        <VerdictBadge met={metric.met} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
+          <span className="text-md font-semibold text-ink tabular" data-testid="check-value">
+            {metric.value}
+            {metric.rate !== null ? (
+              <span className="font-normal text-muted"> ({pct(metric.rate)})</span>
+            ) : null}
+          </span>
+          <VerdictBadge met={metric.met} />
+        </div>
         {metric.ci95 ? (
-          <span className="w-full text-xs text-muted sm:text-right">
+          // Every rate is shown with its interval: a small sample can hit a target by chance.
+          <span className="text-sm text-muted tabular sm:col-start-2 sm:text-right">
             95% interval {pct(metric.ci95[0])}–{pct(metric.ci95[1])}
           </span>
         ) : null}
       </div>
+      <Disclosure summary="Details" technical className="-ml-1">
+        <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[9rem_minmax(0,1fr)]">
+          <dt className="text-muted">Name in the plan</dt>
+          <dd>{plain.text}</dd>
+          <dt className="text-muted">Target as written</dt>
+          <dd className="font-mono text-xs">{metric.criterion}</dd>
+          {metric.ci95 ? (
+            <>
+              <dt className="text-muted">Interval method</dt>
+              <dd>Wilson score interval, 95%</dd>
+            </>
+          ) : null}
+          {plain.version ? (
+            <>
+              <dt className="text-muted">Plan version</dt>
+              <dd>{plain.version}</dd>
+            </>
+          ) : null}
+          {plain.posthoc ? (
+            <>
+              <dt className="text-muted">Post-hoc</dt>
+              <dd>Added after seeing results; not pre-registered, so it is not judged.</dd>
+            </>
+          ) : null}
+          {metric.note ? (
+            <>
+              <dt className="text-muted">Note</dt>
+              <dd>{metric.note}</dd>
+            </>
+          ) : null}
+        </dl>
+      </Disclosure>
     </li>
   );
 }
 
+function SectionCard({ row }: { row: EvaluationRow }) {
+  const copy = SECTIONS[row.id];
+  return (
+    <Card className="w-full self-stretch">
+      <section aria-labelledby={`eval-${row.id}`} className="grid gap-3 p-4 sm:p-5">
+        <div className="grid gap-1">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <h2 id={`eval-${row.id}`} className="text-md font-semibold text-ink">
+              {copy?.title ?? row.question}
+            </h2>
+            <span
+              className="rounded-sm border border-line px-1 font-mono text-[11px] text-faint"
+              data-technical="true"
+              title="The check's code in the evaluation plan"
+            >
+              {row.id}
+            </span>
+          </div>
+          {copy ? <p className="measure text-sm text-muted">{copy.about}</p> : null}
+        </div>
+        <ul className="divide-y divide-line border-y border-line">
+          {row.metrics.map((metric) => (
+            <Metric key={metric.label} metric={metric} />
+          ))}
+        </ul>
+        {copy ? (
+          <div className="grid gap-1" data-testid="learned">
+            <h3 className="text-sm font-semibold text-ink">What we learned</h3>
+            <p className="measure text-sm leading-relaxed text-ink-soft">{copy.learned}</p>
+          </div>
+        ) : null}
+        <Disclosure summary="Details" technical className="-ml-1">
+          <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[9rem_minmax(0,1fr)]">
+            <dt className="text-muted">Question in the plan</dt>
+            <dd>{row.question}</dd>
+            <dt className="text-muted">Measured on</dt>
+            <dd>{row.scope}</dd>
+          </dl>
+        </Disclosure>
+      </section>
+    </Card>
+  );
+}
+
 export function EvaluationScreen() {
+  useDocumentTitle("Evaluation");
   const { data, error, isPending } = useQuery({
     queryKey: ["evaluation", 7],
     queryFn: async () => {
@@ -124,56 +211,47 @@ export function EvaluationScreen() {
     <PublicShell note="Evaluation">
       <div className="grid gap-8">
         <PageHeader
-          eyebrow="Public evaluation"
           title="How well does ResearchDex work?"
-          description="We wrote down what we would measure and what counts as success before running anything. Every number below comes from the committed results; missed targets and what we haven't measured are shown as they are. No AI grades its own work here."
+          description={
+            data
+              ? `We wrote down each check and its target before running it. The page shows ${metrics.length} rows: checks on our own test papers, checks on real papers that were written down later (before those were run), and a few re-checks added after seeing results. Met = hit the target; Missed = didn't; Not judged = no target was set, or the row was added after seeing results so it can't count.`
+              : "We wrote down each check and its target before running it."
+          }
         />
         {isPending ? <LoadingBlock label="Loading the evaluation…" lines={6} /> : null}
         {error ? <Callout tone="danger">{error.message}</Callout> : null}
         {data ? (
           <>
-            <div className="grid grid-cols-3 gap-3 sm:max-w-xl">
-              {(
-                [
-                  ["Met", count(true), "text-success"],
-                  ["Missed", count(false), "text-danger"],
-                  ["Not judged", count(null), "text-muted"],
-                ] as const
-              ).map(([name, n, colour]) => (
-                <Card key={name} className="p-4">
-                  <p className="text-sm text-muted">{name}</p>
-                  <p className={`text-2xl font-semibold tabular ${colour}`}>{n}</p>
-                </Card>
-              ))}
+            <div className="grid gap-3">
+              <div className="grid grid-cols-3 gap-3 sm:max-w-xl" data-testid="summary-tiles">
+                {(
+                  [
+                    ["Met", count(true), "text-success"],
+                    ["Missed", count(false), "text-danger"],
+                    ["Not judged", count(null), "text-muted"],
+                  ] as const
+                ).map(([name, n, colour]) => (
+                  <Card key={name} className="p-4">
+                    <p className="text-sm text-muted">{name}</p>
+                    <p className={`text-2xl font-semibold tabular ${colour}`}>{n}</p>
+                  </Card>
+                ))}
+              </div>
+              <p className="measure text-sm text-muted">
+                Met means the measured rate hit the target. With samples this small, only one of
+                them (settings found on our test papers) is also supported by its 95% interval.
+              </p>
+              <p className="measure text-sm text-muted">
+                Every number comes from results committed with the code. Missed targets are shown as
+                missed, and no AI grades its own work here.
+              </p>
+              <Disclosure summary="Details" technical className="-ml-1">
+                <p>Pre-registration: {data.plan}</p>
+              </Disclosure>
             </div>
-            <p className="text-xs text-faint" data-technical="true">
-              Pre-registration: {data.plan}
-            </p>
             <div className="grid gap-4">
               {data.rows.map((row) => (
-                <Card key={row.id} className="w-full self-stretch">
-                  <section
-                    aria-labelledby={`eval-${row.id}`}
-                    className="grid gap-1 px-4 pt-4 pb-1 sm:px-5"
-                  >
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <h2 id={`eval-${row.id}`} className="text-md font-semibold text-ink">
-                        {row.question}
-                      </h2>
-                      <span className="font-mono text-xs text-faint" data-technical="true">
-                        {row.id}
-                      </span>
-                    </div>
-                    <p className="text-sm text-muted" data-technical="true">
-                      {row.scope}
-                    </p>
-                    <ul className="divide-y divide-line">
-                      {row.metrics.map((metric) => (
-                        <Metric key={metric.label} metric={metric} />
-                      ))}
-                    </ul>
-                  </section>
-                </Card>
+                <SectionCard key={row.id} row={row} />
               ))}
             </div>
           </>

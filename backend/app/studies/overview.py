@@ -49,7 +49,7 @@ type Sessions = async_sessionmaker[AsyncSession]
 
 async def _owned(session: AsyncSession, owner_id: UUID, study_id: UUID) -> Study:
     study = await session.get(Study, study_id)
-    if study is None or study.owner_id != owner_id or study.is_fake:
+    if study is None or study.owner_id != owner_id or study.is_fake or study.delete_requested_at:
         raise NotFoundError("study not found")
     return study
 
@@ -105,7 +105,8 @@ async def ensure_overview(session: AsyncSession, study: Study) -> None:
 async def request_overview(
     session: AsyncSession, *, owner_id: UUID, study_id: UUID
 ) -> PaperOverviewOut:
-    """For a Study made before overviews existed: queue it once (never on page load)."""
+    """For a Study made before overviews existed: queue it once. The Overview tab asks on first
+    view (UI round 2); the row is unique per paper, so asking again changes nothing."""
     study = await _owned(session, owner_id, study_id)
     if study.current_revision_id is None and study.status in {"CREATED", "INGESTING", "EXTRACTING"}:
         raise ConflictError("the paper is still being read")

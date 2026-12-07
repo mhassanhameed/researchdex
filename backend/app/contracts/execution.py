@@ -400,6 +400,10 @@ class ReusedFrom(Contract):
 class RunOut(Contract):
     id: UUID
     entry_key: str | None
+    experiment_name: str | None = Field(
+        default=None,
+        description='What sets the run\'s experiment apart in its plan ("64 hidden units").',
+    )
     purpose: RunPurpose
     status: RunStatus
     fidelity: Fidelity | None
@@ -428,6 +432,13 @@ class MetricSeriesOut(Contract):
     steps: list[float]
     values: list[float | None]  # None where the run logged NaN or infinity
     nonfinite: int
+    label: str | None = Field(
+        default=None,
+        description=(
+            "The paper's words for this metric, when the comparison reads a target from this "
+            "series; null otherwise (the page then puts `name` into words)."
+        ),
+    )
 
 
 class ArtifactOut(Contract):
@@ -466,6 +477,9 @@ class ExecutionOut(Contract):
     plan: PlanOut | None
     implementation: ImplementationOut | None
     runs: list[RunOut]
+    experiment_names: dict[str, str] = Field(
+        default_factory=dict, description="A readable name per experiment id in the plan."
+    )
 
 
 class ApprovePlanRequest(Contract):

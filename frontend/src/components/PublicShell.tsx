@@ -1,8 +1,32 @@
 import { Link } from "@tanstack/react-router";
+import { Monitor, Moon, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useTheme, type ThemeChoice } from "@/theme/theme";
+
+const NEXT: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
+const ICON = { system: Monitor, light: Sun, dark: Moon } as const;
+const NAME: Record<ThemeChoice, string> = { system: "System", light: "Light", dark: "Dark" };
+
+/** One button that steps through System, Light and Dark (public pages have no account menu). */
+function ThemeButton() {
+  const { choice, setChoice } = useTheme();
+  const Icon = ICON[choice];
+  return (
+    <button
+      type="button"
+      onClick={() => setChoice(NEXT[choice])}
+      aria-label={`Theme: ${NAME[choice]}. Switch to ${NAME[NEXT[choice]]}.`}
+      title={`Theme: ${NAME[choice]}`}
+      data-testid="theme-button"
+      className="grid size-11 place-items-center rounded-md text-ink-soft transition-colors hover:bg-n-100 hover:text-ink active:bg-n-150 sm:size-9"
+    >
+      <Icon aria-hidden className="size-4" />
+    </button>
+  );
+}
 
 /** The frame for pages anyone can open (evaluation, shared reports). */
 export function PublicShell({ children, note }: { children: ReactNode; note?: ReactNode }) {
@@ -19,7 +43,8 @@ export function PublicShell({ children, note }: { children: ReactNode; note?: Re
               <Logo />
             </Link>
             {note ? <span className="hidden text-sm text-muted sm:inline">{note}</span> : null}
-            <div className="ml-auto">
+            <div className="ml-auto flex items-center gap-2">
+              <ThemeButton />
               <Button variant="secondary" size="sm" asChild>
                 {/* No /auth/me call on public pages: "/" sends a logged-out visitor to the login. */}
                 <Link to="/">Open ResearchDex</Link>

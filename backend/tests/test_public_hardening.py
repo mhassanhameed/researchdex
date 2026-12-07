@@ -566,3 +566,71 @@ async def test_paused_compute_holds_parsing_and_code_generation_too(
     await _pause(pipeline, owner, False)
     await pipeline.advance(study_id)
     assert (await _get(pipeline, study_id)).status == "AWAITING_APPROVAL"
+
+
+# ---------------------------------------------------------------- invites on the Ops page
+async def test_an_admin_creates_lists_and_revokes_invites_and_each_step_is_audited(
+    integration_client: httpx.AsyncClient, factory: Sessions
+) -> None:
+    csrf = {CSRF_HEADER: await _account(integration_client, factory, "user@example.org")}
+    assert (await integration_client.get("/api/v1/ops/invites")).status_code == 403
+    refused = await integration_client.post("/api/v1/ops/invites", json={"days": 3}, headers=csrf)
+    assert refused.status_code == 403
+    async with factory() as session:
+        await auth.set_role(session, email="user@example.org", role="admin")
+
+    no_csrf = await integration_client.post("/api/v1/ops/invites", json={"days": 3})
+    assert no_csrf.status_code == 403
+    too_long = await integration_client.post("/api/v1/ops/invites", json={"days": 31}, headers=csrf)
+    assert too_long.status_code == 422
+    made = await integration_client.post("/api/v1/ops/invites", json={"days": 3}, headers=csrf)
+    assert made.status_code == 201, made.text
+    code, invite = made.json()["code"], made.json()["invite"]
+    assert invite["created_by"] == "user@example.org" and code.startswith(invite["hint"])
+    other = (await integration_client.post("/api/v1/ops/invites", json={}, headers=csrf)).json()
+
+    listed = (await integration_client.get("/api/v1/ops/invites")).json()["invites"]
+    assert [row["id"] for row in listed] == [other["invite"]["id"], invite["id"]]
+    assert code not in str(listed)  # a code is shown once, when it is made
+
+    gone = await integration_client.delete(f"/api/v1/ops/invites/{invite['id']}", headers=csrf)
+    assert gone.status_code == 204
+    again = await integration_client.delete(f"/api/v1/ops/invites/{invite['id']}", headers=csrf)
+    assert again.status_code == 404
+    listed = (await integration_client.get("/api/v1/ops/invites")).json()["invites"]
+    assert [row["id"] for row in listed] == [other["invite"]["id"]]
+
+    # The revoked code no longer registers anyone; the other one does, and then leaves the list.
+    integration_client.cookies.clear()
+    body = {"email": "new@example.org", "password": PASSWORD}
+    dead = await integration_client.post(
+        "/api/v1/auth/register", json={**body, "invite_code": code}
+    )
+    assert dead.status_code == 400
+    alive = await integration_client.post(
+        "/api/v1/auth/register", json={**body, "invite_code": other["code"]}
+    )
+    assert alive.status_code == 201
+    async with factory() as session:
+        assert await auth.active_invites(session) == []
+        actions = (await session.scalars(select(AuditLog.action))).all()
+    assert actions.count("auth.invite_created") >= 2 and "auth.invite_revoked" in actions
+
+
+async def test_creating_invites_is_rate_limited(
+    integration_settings: Settings, factory: Sessions
+) -> None:
+    app: FastAPI = create_app(
+        integration_settings.model_copy(
+            update={"rate_limits_enabled": True, "rate_invite_per_hour": 2}
+        )
+    )
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+            csrf = {CSRF_HEADER: await _account(http, factory, "boss@example.org", admin=True)}
+            codes = [
+                (await http.post("/api/v1/ops/invites", json={}, headers=csrf)).status_code
+                for _ in range(3)
+            ]
+    assert codes == [201, 201, 429]

@@ -4,7 +4,10 @@ import { useId, useState } from "react";
 import { opsSummaryQuery, api, type OpsSummary } from "@/api/client";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
+import { inputClass } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
+import { InvitesCard } from "./InvitesCard";
 
 const usd = (value: string | number) => `$${Number(value).toFixed(4)}`;
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -46,7 +49,7 @@ function KillSwitch({ pause }: { pause: OpsSummary["pause"] }) {
   return (
     <section
       aria-labelledby="kill-switch"
-      className="grid gap-3 rounded-md border border-line bg-surface p-4"
+      className="grid gap-3 rounded-lg border border-line bg-surface p-4 shadow-xs"
     >
       <h2 id="kill-switch" className="text-lg font-semibold">
         Compute
@@ -72,7 +75,7 @@ function KillSwitch({ pause }: { pause: OpsSummary["pause"] }) {
         value={reason}
         onChange={(event) => setReason(event.target.value)}
         maxLength={300}
-        className="min-h-11 rounded-md border border-line bg-paper px-3 text-sm"
+        className={inputClass}
       />
       {toggle.error ? <ErrorNote message={toggle.error.message} /> : null}
       <Button
@@ -86,6 +89,7 @@ function KillSwitch({ pause }: { pause: OpsSummary["pause"] }) {
 }
 
 export function OpsScreen() {
+  useDocumentTitle("Ops");
   const { data } = useSuspenseQuery(opsSummaryQuery);
   return (
     <section className="grid gap-6">
@@ -95,6 +99,7 @@ export function OpsScreen() {
         description="Live queue, spend and the compute kill switch. Technical terms are kept here on purpose."
       />
       <KillSwitch pause={data.pause} />
+      <InvitesCard />
 
       <section
         aria-labelledby="queue"

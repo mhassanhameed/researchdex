@@ -28,7 +28,7 @@ from app.db.models import ExperimentPlan, ModelCall, Run, Study
 
 async def load_usage(session: AsyncSession, *, owner_id: UUID, study_id: UUID) -> UsageOut:
     study = await session.get(Study, study_id)
-    if study is None or study.owner_id != owner_id or study.is_fake:
+    if study is None or study.owner_id != owner_id or study.is_fake or study.delete_requested_at:
         raise NotFoundError("study not found")
     llm_rows = (
         await session.execute(

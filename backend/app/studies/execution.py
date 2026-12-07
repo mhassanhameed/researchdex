@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -1083,6 +1083,10 @@ class Execution:
                     Run.cache_key == key,
                     Run.status == RunStatus.DONE.value,
                     Run.reused_from_run_id.is_(None),
+                    # A reused run whose source was deleted is still not a source itself: its
+                    # dates are the reuse's, not the execution's.
+                    Run.reuse_origin.is_(None),
+                    Run.cost_basis != CostBasis.REUSED.value,
                     Run.id != run_id,
                     Study.owner_id == study.owner_id,
                     Run.failure_detail.is_(None) | ~Run.failure_detail.contains(UNVERIFIED),
@@ -1901,7 +1905,7 @@ async def decide_plan(
 
     `actor` names a script that decided on the owner's account (recorded with the decision)."""
     study = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
-    if study is None or study.owner_id != owner_id or study.is_fake:
+    if study is None or study.owner_id != owner_id or study.is_fake or study.delete_requested_at:
         raise NotFoundError("study not found")
     if StudyStatus(study.status) is not StudyStatus.AWAITING_APPROVAL:
         raise ConflictError("this Study is not waiting for plan approval")
@@ -2425,9 +2429,13 @@ async def owner_quota_refusal(
     now = datetime.now(UTC)
     spent = Decimal(
         await session.scalar(
+            # A deleted Study's spend keeps its owner on the row itself (UI round 2).
             select(func.coalesce(func.sum(ComputeLedgerEntry.usd), 0))
-            .join(Study, Study.id == ComputeLedgerEntry.study_id)
-            .where(Study.owner_id == owner_id, ComputeLedgerEntry.at >= now - timedelta(days=1))
+            .outerjoin(Study, Study.id == ComputeLedgerEntry.study_id)
+            .where(
+                or_(Study.owner_id == owner_id, ComputeLedgerEntry.owner_id == owner_id),
+                ComputeLedgerEntry.at >= now - timedelta(days=1),
+            )
         )
         or 0
     )

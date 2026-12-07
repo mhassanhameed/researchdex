@@ -3,6 +3,34 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.30.0 (2026-12-07)
+
+Additions only (UI round 2: experiments are named in words, not by their ids).
+
+- `ComparisonOut.experiment_names`, `ExecutionOut.experiment_names` (`{experiment id: name}`)
+  and `RunOut.experiment_name`: read by code from the plan's parameter values ("64 hidden
+  units"), an ordinal when no value tells the experiments apart. Added when served; a stored
+  report snapshot does not hold them.
+- `MetricSeriesOut.label`: the paper's words for a logged metric when the comparison reads a
+  target from that series (same mapping as the verdicts), else null.
+
+## 0.29.0 (2026-12-07)
+
+Additions only, so a minor bump (UI round 2: deleting Studies).
+
+- `DELETE /studies/{id}?stop=` → `StudyDeleteOut` (`outcome`: `deleted` or `stopping`); a Study
+  that is still working is refused with 409 `study_active` unless `stop=true`.
+- Ops invites (admins): `GET /ops/invites` → `InviteList` of `InviteOut` (`id` = SHA-256 of the
+  code, `hint` = its first 4 characters, `expires_at`, `created_by`); `POST /ops/invites`
+  (`InviteCreateRequest`: `days` 1 to 30) → `InviteCreatedOut` (the code, once);
+  `DELETE /ops/invites/{id}`.
+- `POST /studies/delete` (`BulkDeleteRequest`: up to 50 ids, `stop`) → `BulkDeleteOut`, one
+  `BulkDeleteItem` per id (`deleted`, `stopping`, `not_found`, `active`, `failed`).
+- `DeleteOutcome`.
+- `StudyOut.paper_title` (the paper's extracted title, when known) and `StudyOut.classification`
+  (the current revision's whole-paper class, only once the Study is finished; never the scoped
+  class), for the studies list.
+
 ## 0.28.0 (2026-12-06)
 
 No field added or removed; a minor bump because one field's meaning is corrected.

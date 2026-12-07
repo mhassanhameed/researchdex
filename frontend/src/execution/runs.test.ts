@@ -24,7 +24,7 @@ const metric = (step: number, value: number) =>
 describe("mergeSeries", () => {
   it("adds live points after the record's last step", () => {
     const base: MetricSeries[] = [
-      { name: "loss", split: "train", steps: [1], values: [3], nonfinite: 0 },
+      { name: "loss", split: "train", steps: [1], values: [3], nonfinite: 0, label: null },
     ];
     const merged = mergeSeries(base, [metric(1, 9), metric(2, 2)], "r1");
     expect(merged[0]?.steps).toEqual([1, 2]);
@@ -35,7 +35,7 @@ describe("mergeSeries", () => {
     // Steps 1-4 were sent live; the run resumed from a checkpoint at step 2 (the record, refetched
     // on run.resumed, holds 1-2); the new segment sends 3-4 again with new values.
     const record: MetricSeries[] = [
-      { name: "loss", split: "train", steps: [1, 2], values: [3, 2.5], nonfinite: 0 },
+      { name: "loss", split: "train", steps: [1, 2], values: [3, 2.5], nonfinite: 0, label: null },
     ];
     const events = [
       metric(1, 3),
@@ -57,5 +57,30 @@ describe("mergeSeries", () => {
       event("run.resumed", { run_id: "other", segment: 1, checkpoint: 1, reason: "preempted" }),
     ];
     expect(mergeSeries([], events, "r1")[0]?.steps).toEqual([1]);
+  });
+});
+
+describe("metric names (UI round 2, D6)", () => {
+  it("uses the paper's words when the server gives them, else the key in words", async () => {
+    const { humanise, metricLabel, splitLabel } = await import("./runs");
+    const series = (name: string, label: string | null): MetricSeries => ({
+      name,
+      split: "test",
+      steps: [1],
+      values: [1],
+      nonfinite: 0,
+      label,
+    });
+    expect(metricLabel([series("test_accuracy", "Test accuracy")])).toBe("Test accuracy");
+    expect(metricLabel([series("final_test_accuracy", null)])).toBe("Final test accuracy");
+    // A chart that also draws a line the paper's words do not describe keeps the logged name.
+    expect(metricLabel([series("accuracy", "Test accuracy"), series("accuracy", null)])).toBe(
+      "Accuracy",
+    );
+    expect(humanise("val_acc")).toBe("Validation accuracy");
+    expect(humanise("gradNorm")).toBe("Grad norm");
+    expect(humanise("train/loss")).toBe("Train loss");
+    expect(splitLabel("train")).toBe("Training");
+    expect(splitLabel("ood_test")).toBe("Ood test");
   });
 });

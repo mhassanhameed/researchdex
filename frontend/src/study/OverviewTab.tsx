@@ -8,7 +8,7 @@ import {
   ListChecks,
   Search,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   api,
   overviewQuery,
@@ -107,6 +107,20 @@ export function OverviewTab({ studyId, status, failureReason, failedFrom, go }: 
     mutationFn: () => api.requestOverview(studyId),
     onSuccess: (data) => client.setQueryData(overviewQuery(studyId).queryKey, data),
   });
+  // A study made before summaries existed (UI round 2, D7): ask for the summary the first time
+  // its Overview is opened, once. If asking fails, the button below does the same by hand.
+  const asked = useRef(false);
+  const summaryMissing = overview.data?.status === "missing";
+  const requestSummary = write.mutate;
+  useEffect(() => {
+    if (DEMO || !summaryMissing || asked.current) return;
+    asked.current = true;
+    requestSummary();
+  }, [summaryMissing, requestSummary]);
+  const writing =
+    overview.data?.status === "pending" ||
+    overview.isPending ||
+    (summaryMissing && !DEMO && !write.isError);
   const action = nextAction(status);
   const steps = journey(status, failedFrom);
   const data = understanding.data;
@@ -256,13 +270,15 @@ export function OverviewTab({ studyId, status, failureReason, failedFrom, go }: 
                     </div>
                   </div>
                 </div>
-              ) : overview.data?.status === "pending" || overview.isPending ? (
-                <div className="grid gap-2" role="status">
-                  <span className="sr-only">Writing a plain summary…</span>
+              ) : writing ? (
+                <div className="grid gap-2" role="status" data-testid="overview-writing">
+                  <span className="sr-only">Writing the summary…</span>
                   <Skeleton className="h-4 w-full" />
                   <Skeleton className="h-4 w-11/12" />
                   <Skeleton className="h-4 w-2/3" />
-                  <p className="text-xs text-muted">Writing a plain summary of the paper…</p>
+                  <p className="text-xs text-muted">
+                    Writing the summary… It appears here by itself, usually within a minute.
+                  </p>
                 </div>
               ) : (
                 <Callout
@@ -270,7 +286,9 @@ export function OverviewTab({ studyId, status, failureReason, failedFrom, go }: 
                   title={
                     overview.data?.status === "failed"
                       ? "The summary couldn't be written"
-                      : "No plain summary yet"
+                      : DEMO
+                        ? "No summary was recorded for this study"
+                        : "The summary couldn't be started"
                   }
                   actions={
                     DEMO ? null : (
@@ -281,14 +299,14 @@ export function OverviewTab({ studyId, status, failureReason, failedFrom, go }: 
                         onClick={() => write.mutate()}
                       >
                         <BookOpen aria-hidden />
-                        {overview.data?.status === "failed" ? "Try again" : "Write a summary"}
+                        {overview.data?.status === "failed" ? "Try again" : "Write the summary"}
                       </Button>
                     )
                   }
                 >
                   {overview.data?.status === "failed"
                     ? "The method, settings and results below are still checked and complete."
-                    : "This study was created before plain summaries existed. The method, settings and results are below."}
+                    : `${write.error ? `${write.error.message} ` : ""}The method, settings and results are below.`}
                 </Callout>
               )}
             </Section>

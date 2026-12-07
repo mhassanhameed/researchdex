@@ -51,15 +51,16 @@ describe("EvaluationScreen", () => {
     );
     renderWithProviders(<EvaluationScreen />);
     expect(await screen.findByText("41/48")).toBeInTheDocument();
-    expect(screen.getByText("95% interval 72.8%–92.8%")).toBeInTheDocument();
+    // The interval is in the row itself, not behind Details (science review).
+    expect(screen.getByText("95% interval 72.8%–92.8%")).toBeVisible();
     const verdicts = screen.getAllByTestId("criterion-verdict").map((n) => n.textContent);
-    expect(verdicts).toEqual(["missed", "not judged"]);
+    expect(verdicts).toEqual(["Missed", "Not judged"]);
     expect(screen.getByText("not measured")).toBeInTheDocument();
   });
 
   it("never turns an unknown into a pass", () => {
-    expect(verdictOf(null).text).toBe("not judged");
-    expect(verdictOf(false).text).toBe("missed");
+    expect(verdictOf(null).text).toBe("Not judged");
+    expect(verdictOf(false).text).toBe("Missed");
   });
 });
 

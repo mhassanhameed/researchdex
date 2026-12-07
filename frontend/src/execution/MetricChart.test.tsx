@@ -4,6 +4,7 @@ import type { MetricSeries } from "@/api/client";
 import { MetricChart } from "./MetricChart";
 
 const series = (over: Partial<MetricSeries>): MetricSeries => ({
+  label: null,
   name: "final_test_accuracy",
   split: "test",
   steps: [39],

@@ -1,17 +1,147 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, FileText, Plus } from "lucide-react";
-import { studiesQuery } from "@/api/client";
+import { ChevronRight, FileText, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { studiesQuery, type Study } from "@/api/client";
 import { StatusPill } from "@/components/pills";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
+import { Badge, type Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { studyClass, studyStatus, term } from "@/copy/terms";
+import { DEMO } from "@/demo/demo";
+import { fullDate, timeAgo } from "@/lib/time";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
+import { DeleteStudiesDialog } from "@/study/DeleteStudiesDialog";
 
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+/** The API deletes at most this many studies in one request. */
+const MAX_SELECTED = 50;
+
+/**
+ * One line on where the study stands. A finished study shows its class exactly as the rules
+ * produced it, with that class's fixed one-line meaning; anything else says what is happening.
+ */
+export function resultLine(study: Pick<Study, "status" | "classification" | "failure_reason">): {
+  label: string | null;
+  text: string;
+  tone: Tone;
+} {
+  if (study.status === "CLASSIFIED" && study.classification) {
+    const t = term(studyClass, study.classification);
+    return { label: t.label, text: t.explanation, tone: (t.tone ?? "neutral") as Tone };
+  }
+  const t = term(studyStatus, study.status);
+  return { label: null, text: t.explanation, tone: (t.tone ?? "neutral") as Tone };
+}
+
+function Row({
+  study,
+  selected,
+  onToggle,
+  selectable,
+}: {
+  study: Study;
+  selected: boolean;
+  onToggle: () => void;
+  selectable: boolean;
+}) {
+  const result = resultLine(study);
+  const paper =
+    study.paper_title && study.paper_title.toLowerCase() !== study.title.toLowerCase()
+      ? study.paper_title
+      : null;
+  return (
+    <li
+      className="flex items-stretch transition-colors hover:bg-n-25 has-[:checked]:bg-accent-soft"
+      data-testid="study-row"
+    >
+      {selectable ? (
+        <label className="grid w-11 shrink-0 cursor-pointer place-items-center pl-1">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onToggle}
+            className="size-4 cursor-pointer accent-accent"
+            aria-label={`Select ${study.title}`}
+          />
+        </label>
+      ) : null}
+      <Link
+        to="/studies/$studyId"
+        params={{ studyId: study.id }}
+        className={`group flex min-h-16 min-w-0 flex-1 items-center gap-4 py-3 pr-4 focus-visible:-outline-offset-2 ${selectable ? "pl-1" : "pl-4"}`}
+      >
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="truncate font-medium text-ink" data-user-text>
+            {study.title}
+          </span>
+          {paper ? (
+            <span className="truncate text-sm text-ink-soft" data-user-text title={paper}>
+              {paper}
+            </span>
+          ) : null}
+          <span className="text-sm text-muted">
+            {result.label ? (
+              <>
+                <Badge
+                  tone={result.tone}
+                  data-testid="list-class"
+                  data-formal={study.classification}
+                  className="mr-1.5 align-[1px]"
+                >
+                  {result.label}
+                </Badge>
+              </>
+            ) : null}
+            {result.text}
+          </span>
+          <span className="text-xs text-faint">
+            Last activity{" "}
+            <time dateTime={study.updated_at} title={fullDate(study.updated_at)}>
+              {timeAgo(study.updated_at)}
+            </time>
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center">
+          {study.is_fake ? <SimulatedBadge /> : null}
+          <span data-testid="list-status" data-status={study.status}>
+            <StatusPill status={study.status} />
+          </span>
+        </span>
+        <ChevronRight
+          aria-hidden
+          className="size-4 shrink-0 text-faint transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+        />
+      </Link>
+    </li>
+  );
+}
 
 export function StudyListScreen() {
+  useDocumentTitle("Studies");
   const { data } = useSuspenseQuery(studiesQuery);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  // A study deleted elsewhere, or by the last request, drops out of the selection.
+  const selected = useMemo(
+    () => data.studies.filter((study) => picked.has(study.id)),
+    [data.studies, picked],
+  );
+  // The selection can empty while the dialog is open (a study deleted elsewhere): the dialog is
+  // then closed for good, not waiting to reopen on the next tick of a checkbox.
+  if (confirming && selected.length === 0) setConfirming(false);
+  const selectable = !DEMO;
+  const limit = Math.min(data.studies.length, MAX_SELECTED);
+  const all = selected.length > 0 && selected.length === limit;
+
+  const toggle = (id: string) => {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id);
+    else if (selected.length < MAX_SELECTED) next.add(id);
+    setPicked(next);
+  };
+
   return (
     <section className="grid gap-6">
       <PageHeader
@@ -43,38 +173,69 @@ export function StudyListScreen() {
           with our own runs.
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface shadow-xs">
-          {data.studies.map((study) => (
-            <li key={study.id}>
-              <Link
-                to="/studies/$studyId"
-                params={{ studyId: study.id }}
-                className="group flex min-h-16 items-center gap-4 px-4 py-3 transition-colors hover:bg-n-25"
-              >
-                <span className="hidden size-9 shrink-0 place-items-center rounded-md bg-a-50 text-accent sm:grid">
-                  <FileText aria-hidden className="size-4" />
+        <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-xs">
+          {selectable ? (
+            <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-raised py-1 pr-3">
+              <label className="flex min-h-11 cursor-pointer items-center gap-0 text-sm text-ink-soft">
+                <span className="grid w-11 place-items-center pl-1">
+                  <input
+                    type="checkbox"
+                    checked={all}
+                    ref={(box) => {
+                      if (box) box.indeterminate = selected.length > 0 && !all;
+                    }}
+                    onChange={() =>
+                      setPicked(
+                        selected.length > 0
+                          ? new Set()
+                          : new Set(data.studies.slice(0, MAX_SELECTED).map((s) => s.id)),
+                      )
+                    }
+                    className="size-4 cursor-pointer accent-accent"
+                    data-testid="select-all"
+                  />
                 </span>
-                <span className="grid min-w-0 flex-1 gap-1">
-                  <span className="truncate font-medium text-ink" data-user-text>
-                    {study.title}
-                  </span>
-                  <span className="text-sm text-muted">
-                    {date.format(new Date(study.created_at))}
-                  </span>
+                <span aria-live="polite">
+                  {selected.length > 0
+                    ? `${selected.length} selected`
+                    : data.studies.length > MAX_SELECTED
+                      ? `Select the first ${MAX_SELECTED}`
+                      : "Select all"}
                 </span>
-                <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                  {study.is_fake ? <SimulatedBadge /> : null}
-                  <StatusPill status={study.status} />
-                </span>
-                <ChevronRight
-                  aria-hidden
-                  className="size-4 shrink-0 text-faint transition-transform group-hover:translate-x-0.5"
-                />
-              </Link>
-            </li>
-          ))}
-        </ul>
+              </label>
+              {selected.length > 0 ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="ml-auto text-danger"
+                  onClick={() => setConfirming(true)}
+                  data-testid="delete-selected"
+                >
+                  <Trash2 aria-hidden />
+                  Delete selected
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          <ul className="divide-y divide-line">
+            {data.studies.map((study) => (
+              <Row
+                key={study.id}
+                study={study}
+                selectable={selectable}
+                selected={picked.has(study.id)}
+                onToggle={() => toggle(study.id)}
+              />
+            ))}
+          </ul>
+        </div>
       )}
+      <DeleteStudiesDialog
+        studies={selected}
+        open={confirming && selected.length > 0}
+        onOpenChange={setConfirming}
+        onDone={(removed) => setPicked(new Set([...picked].filter((id) => !removed.includes(id))))}
+      />
     </section>
   );
 }

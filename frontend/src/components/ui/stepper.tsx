@@ -86,7 +86,7 @@ function StepDot({ state, index }: { state: StepState; index: number }) {
   const base = "grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold";
   if (state === "done")
     return (
-      <span className={cn(base, "bg-accent text-white")}>
+      <span className={cn(base, "bg-accent text-on-accent")}>
         <Check aria-hidden className="size-3.5" />
       </span>
     );

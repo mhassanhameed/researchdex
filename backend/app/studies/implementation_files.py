@@ -32,7 +32,7 @@ MAX_FILE_BYTES: Final = 512 * 1024
 
 async def _owned_study(session: AsyncSession, owner_id: UUID, study_id: UUID) -> Study:
     study = await session.get(Study, study_id)
-    if study is None or study.owner_id != owner_id or study.is_fake:
+    if study is None or study.owner_id != owner_id or study.is_fake or study.delete_requested_at:
         raise NotFoundError("study not found")
     return study
 

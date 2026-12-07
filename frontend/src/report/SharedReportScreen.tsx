@@ -1,3 +1,4 @@
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
@@ -12,6 +13,7 @@ import { ReportView } from "./ReportView";
 export function SharedReportScreen() {
   const { token } = useParams({ from: "/r/$token" });
   const query = useQuery(sharedReportQuery(token));
+  useDocumentTitle(query.data?.title, "Shared result");
   return (
     <PublicShell note="Shared result">
       <div className="grid gap-8">

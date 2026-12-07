@@ -47,7 +47,7 @@ describe("activity", () => {
     expect(runs?.title).toBe("2 runs finished in 1m 3s");
     expect(runs?.detail).toBe("1 failed; 1 reused identical earlier runs");
     expect(runs?.tone).toBe("danger");
-    expect(items.find((i) => i.kind === "lab")?.title).toBe("Lab run: mlp_h32");
+    expect(items.find((i) => i.kind === "lab")?.title).toBe("Lab run: mlp h32");
   });
 });
 
@@ -79,4 +79,15 @@ describe("milestones", () => {
     expect(duration(4_000)).toBe("4s");
     expect(duration(3 * 3600_000 + 60_000)).toBe("3h 1m");
   });
+});
+
+it("names a Lab run's experiment in words when the plan gives a name (UI round 2, D4)", () => {
+  const items = activity(
+    [
+      ev(1, "study.transitioned", { to_status: "CLASSIFIED" }),
+      ev(2, "run.started", { run_id: "lab1", entry_key: "mlp_h64:L1:lab" }),
+    ],
+    (id) => ({ mlp_h64: "64 hidden units" })[id] ?? id,
+  );
+  expect(items.at(-1)?.title).toBe("Lab run: 64 hidden units");
 });

@@ -169,6 +169,8 @@ class Settings(BaseSettings):
     rate_share_per_hour: int = Field(default=20, ge=0)  # per user
     rate_lab_per_hour: int = Field(default=20, ge=0)  # per user: Lab runs started
     rate_ask_per_hour: int = Field(default=30, ge=0)  # per user: questions about a paper
+    rate_delete_per_hour: int = Field(default=60, ge=0)  # per user: delete requests
+    rate_invite_per_hour: int = Field(default=20, ge=0)  # per admin: invite codes created
     quota_studies_per_day: int = Field(default=5, ge=0)
     quota_llm_tokens_per_day: int = Field(default=1_500_000, ge=0)
     quota_compute_usd_per_day: Decimal = Field(default=Decimal("3.00"), ge=0)

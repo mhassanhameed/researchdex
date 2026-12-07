@@ -7,17 +7,17 @@ import type { DigitisedFigure } from "@/api/client";
 
 registerChartParts([LineChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
 
-// Checked with the dataviz palette validator against the page surface. Dashes back up the hue.
-const COLOURS = ["#1f6fb2", "#c2571a", "#6b4fa0"];
-const DASHES = ["solid", "dashed", "dotted"] as const;
-const INK = "#5a676d";
-const GRID = "#dcd8cc";
+import { CHART_DASHES as DASHES, chartTooltip, useChartColours } from "@/theme/chart";
 
 export function SeriesChart({ figure }: { figure: DigitisedFigure }) {
   const host = useRef<HTMLDivElement>(null);
+  // Series colours are checked against the surface in both themes; dashes back up the hue.
+  const colours = useChartColours();
+  const palette = JSON.stringify(colours);
 
   useEffect(() => {
     if (!host.current) return;
+    const { series: COLOURS, ink: INK, grid: GRID } = colours;
     const chart = init(host.current, undefined, { renderer: "svg" });
     const several = figure.series.length > 1;
     chart.setOption({
@@ -25,7 +25,7 @@ export function SeriesChart({ figure }: { figure: DigitisedFigure }) {
       textStyle: { color: INK, fontSize: 11 },
       grid: { left: 8, right: 16, top: several ? 32 : 12, bottom: 8, containLabel: true },
       legend: several ? { top: 0, itemWidth: 22, textStyle: { color: INK } } : undefined,
-      tooltip: { trigger: "axis", confine: true },
+      tooltip: { trigger: "axis", confine: true, ...chartTooltip(colours) },
       xAxis: {
         type: "value",
         scale: true,
@@ -52,7 +52,9 @@ export function SeriesChart({ figure }: { figure: DigitisedFigure }) {
       observer.disconnect();
       chart.dispose();
     };
-  }, [figure]);
+    // `palette` stands for `colours` (a new object every render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [figure, palette]);
 
   return (
     <figure className="grid gap-2">

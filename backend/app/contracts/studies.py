@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import Field, field_validator
 
 from app.contracts.common import Contract
+from app.contracts.comparison import StudyClassName
 
 # ASCII digits only, matched with fullmatch: this value ends up in a URL we build.
 ARXIV_ID: Final = re.compile(
@@ -65,10 +66,47 @@ class StudyOut(Contract):
     failure_reason: str | None
     created_at: datetime
     updated_at: datetime
+    # UI round 2 (the studies list). The paper's own title as extracted, when known, and the
+    # whole-paper class of the current revision exactly as the verdict rules produced it (never
+    # the scoped one: a list row must not read better than the report).
+    paper_title: str | None = None
+    classification: StudyClassName | None = None
 
 
 class StudyList(Contract):
     studies: list[StudyOut]
+
+
+class DeleteOutcome(StrEnum):
+    """What happened to one Study in a delete request (UI round 2)."""
+
+    DELETED = "deleted"  # gone now
+    STOPPING = "stopping"  # hidden now; removed once its runs have been stopped and settled
+    NOT_FOUND = "not_found"  # not this user's Study, or already deleted
+    ACTIVE = "active"  # still working and the request did not ask to stop it
+    FAILED = "failed"
+
+
+class StudyDeleteOut(Contract):
+    id: UUID
+    title: str
+    outcome: DeleteOutcome  # deleted or stopping
+
+
+class BulkDeleteRequest(Contract):
+    ids: list[UUID] = Field(min_length=1, max_length=50)
+    stop: bool = False  # also stop Studies that are still working
+
+
+class BulkDeleteItem(Contract):
+    id: UUID
+    outcome: DeleteOutcome
+    title: str | None = None
+    message: str | None = None
+
+
+class BulkDeleteOut(Contract):
+    results: list[BulkDeleteItem]  # one per id, in the order given
 
 
 class StudyTransitionPayload(Contract):

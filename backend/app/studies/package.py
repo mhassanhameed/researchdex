@@ -418,7 +418,8 @@ def _cache_key(
         hashlib.sha256(wheel[1]).hexdigest(),
     ]
     digest = hashlib.sha256("\n".join(parts).encode()).hexdigest()
-    return f"packages/{digest}.tar.gz"
+    # Under the revision, so deleting a Study can find and remove its archives (UI round 2).
+    return f"packages/{revision_id}/{digest}.tar.gz"
 
 
 def _local_files(gpu: bool, wheel_dir: Path) -> tuple[str, tuple[str, bytes]]:

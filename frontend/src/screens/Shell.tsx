@@ -1,24 +1,64 @@
+import * as Sheet from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { LogOut } from "lucide-react";
-import type { ReactNode } from "react";
+import { LogOut, Menu as MenuIcon, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, meQuery } from "@/api/client";
 import { Logo } from "@/components/Logo";
-import { Button } from "@/components/ui/button";
+import { Menu, MenuDivider, MenuItem } from "@/components/ui/menu";
 import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DEMO } from "@/demo/demo";
 import { DemoBanner } from "@/demo/DemoBanner";
+import { ThemeToggle } from "@/theme/ThemeToggle";
 
-function NavLink({ to, children }: { to: "/" | "/evaluation" | "/ops"; children: ReactNode }) {
+type NavTarget = "/" | "/evaluation" | "/ops";
+
+/** Two letters for the avatar, from the part of the address before the @. */
+export function initials(email: string): string {
+  const parts = (email.split("@")[0] ?? "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const [first = "", second = ""] = parts;
+  const letters = second ? `${first.charAt(0)}${second.charAt(0)}` : first.slice(0, 2);
+  return (letters || "?").toUpperCase();
+}
+
+/** How this session signed in, as a sentence (ADR 0017). */
+export const signedInWith = (method: string) =>
+  method === "google" ? "Signed in with Google" : "Signed in with email and password";
+
+function NavLink({ to, children }: { to: NavTarget; children: ReactNode }) {
   return (
     <Link
       to={to}
       activeOptions={{ exact: to === "/" }}
-      className="inline-flex min-h-11 shrink-0 items-center rounded-md px-2.5 text-sm whitespace-nowrap font-medium text-muted transition-colors hover:bg-n-100 hover:text-ink data-[status=active]:text-ink sm:min-h-8"
+      className="inline-flex min-h-8 shrink-0 items-center rounded-md px-2.5 text-sm font-medium whitespace-nowrap text-muted transition-colors hover:bg-n-100 hover:text-ink active:bg-n-150 data-[status=active]:bg-n-100 data-[status=active]:text-ink"
     >
       {children}
     </Link>
+  );
+}
+
+function Avatar({ email }: { email: string }) {
+  return (
+    <span
+      aria-hidden
+      className="grid size-8 place-items-center rounded-full bg-accent text-xs font-semibold tracking-wide text-on-accent"
+    >
+      {initials(email)}
+    </span>
+  );
+}
+
+function Identity({ email, method }: { email: string; method: string }) {
+  return (
+    <div className="grid min-w-0 gap-0.5" data-testid="account">
+      <span className="truncate text-sm font-medium text-ink" title={email}>
+        {email}
+      </span>
+      <span className="text-xs text-muted">
+        {DEMO ? "Offline mode: nothing is sent anywhere" : signedInWith(method)}
+      </span>
+    </div>
   );
 }
 
@@ -27,6 +67,17 @@ export function Shell() {
   const { data } = useSuspenseQuery(meQuery);
   const client = useQueryClient();
   const navigate = useNavigate();
+  const [sheet, setSheet] = useState(false);
+  // The sheet exists only on a narrow screen. Turned or widened past that, it must close, or
+  // its scroll lock and focus trap would stay with nothing to show.
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 640px)");
+    const close = () => {
+      if (wide.matches) setSheet(false);
+    };
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, []);
   const logout = useMutation({
     mutationFn: api.logout,
     onSuccess: async () => {
@@ -34,6 +85,13 @@ export function Shell() {
       await navigate({ to: "/login" });
     },
   });
+
+  const links: { to: NavTarget; label: string }[] = [
+    { to: "/", label: "Studies" },
+    { to: "/evaluation", label: "Evaluation" },
+    ...(data.user.role === "admin" ? [{ to: "/ops" as const, label: "Ops" }] : []),
+  ];
+  const { email } = data.user;
 
   return (
     <TooltipProvider>
@@ -46,47 +104,114 @@ export function Shell() {
         </a>
         <DemoBanner />
         <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/75">
-          <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
+          <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
             <Link
               to="/"
-              className="mr-1 inline-flex min-h-11 shrink-0 items-center rounded-md"
+              className="inline-flex min-h-11 shrink-0 items-center rounded-md"
               aria-label="ResearchDex, your studies"
             >
-              {/* An admin has a third link: on a phone the mark alone leaves room for it. */}
-              <Logo compact={data.user.role === "admin"} />
+              <Logo />
             </Link>
-            <nav aria-label="Main" className="flex min-w-0 items-center gap-0.5">
-              <NavLink to="/">Studies</NavLink>
-              <NavLink to="/evaluation">Evaluation</NavLink>
-              {data.user.role === "admin" ? <NavLink to="/ops">Ops</NavLink> : null}
+            <nav aria-label="Main" className="hidden min-w-0 items-center gap-0.5 sm:flex">
+              {links.map((link) => (
+                <NavLink key={link.to} to={link.to}>
+                  {link.label}
+                </NavLink>
+              ))}
             </nav>
-            <div className="ml-auto flex min-w-0 items-center gap-2">
-              <span
-                className="hidden max-w-64 truncate text-sm text-muted md:inline"
-                title={`${data.user.email}, signed in with ${data.method === "google" ? "Google" : "email and password"}`}
-                data-testid="account"
-              >
-                {data.user.email}
-                {DEMO ? null : (
-                  <span className="text-faint">
-                    {" "}
-                    · {data.method === "google" ? "Google" : "Password"}
-                  </span>
-                )}
-              </span>
+
+            {/* Wide screens: the avatar opens the account menu. */}
+            <Menu
+              className="ml-auto hidden sm:block"
+              label="Account"
+              testId="account-menu"
+              triggerClassName="grid size-9 place-items-center rounded-full transition-shadow hover:ring-2 hover:ring-a-200 focus-visible:outline-offset-2 aria-expanded:ring-2 aria-expanded:ring-a-200"
+              trigger={<Avatar email={email} />}
+            >
+              <div className="flex w-64 items-center gap-2.5 px-2.5 py-2">
+                <Avatar email={email} />
+                <Identity email={email} method={data.method} />
+              </div>
+              <MenuDivider />
+              <div className="grid gap-1.5 px-1.5 py-1">
+                <span className="px-1 text-xs font-medium text-muted" id="theme-label">
+                  Theme
+                </span>
+                <ThemeToggle menu />
+              </div>
               {DEMO ? null : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => logout.mutate()}
-                  disabled={logout.isPending}
-                  aria-label="Log out"
-                >
-                  <LogOut aria-hidden />
-                  <span className="hidden sm:inline">Log out</span>
-                </Button>
+                <>
+                  <MenuDivider />
+                  <MenuItem onSelect={() => logout.mutate()} disabled={logout.isPending}>
+                    <LogOut aria-hidden />
+                    Log out
+                  </MenuItem>
+                </>
               )}
-            </div>
+            </Menu>
+
+            {/* A phone: one button opens a sheet with the pages and the account. */}
+            <Sheet.Root open={sheet} onOpenChange={setSheet}>
+              <Sheet.Trigger
+                className="ml-auto grid size-11 place-items-center rounded-md text-ink-soft transition-colors hover:bg-n-100 hover:text-ink active:bg-n-150 sm:hidden"
+                aria-label="Menu"
+                data-testid="nav-sheet-button"
+              >
+                <MenuIcon aria-hidden className="size-5" />
+              </Sheet.Trigger>
+              <Sheet.Portal>
+                <Sheet.Overlay className="fixed inset-0 z-40 animate-fade-in bg-scrim sm:hidden" />
+                <Sheet.Content
+                  data-testid="nav-sheet"
+                  className="fixed inset-x-0 top-0 z-50 grid animate-fade-in gap-4 rounded-b-xl border-b border-line bg-surface px-4 pt-1.5 pb-5 shadow-lg focus:outline-none sm:hidden"
+                >
+                  <div className="flex h-11 items-center justify-between">
+                    <Sheet.Title className="text-md font-semibold">Menu</Sheet.Title>
+                    <Sheet.Description className="sr-only">
+                      Pages, theme and your account
+                    </Sheet.Description>
+                    <Sheet.Close
+                      className="grid size-11 place-items-center rounded-md text-muted hover:bg-n-100 hover:text-ink active:bg-n-150"
+                      aria-label="Close menu"
+                    >
+                      <X aria-hidden className="size-5" />
+                    </Sheet.Close>
+                  </div>
+                  <nav aria-label="Main" className="grid gap-1">
+                    {links.map((link) => (
+                      <Link
+                        key={link.to}
+                        to={link.to}
+                        activeOptions={{ exact: link.to === "/" }}
+                        onClick={() => setSheet(false)}
+                        className="flex min-h-12 items-center rounded-md px-3 text-md font-medium text-ink-soft transition-colors hover:bg-n-100 hover:text-ink active:bg-n-150 data-[status=active]:bg-accent-soft data-[status=active]:text-accent"
+                      >
+                        {link.label}
+                      </Link>
+                    ))}
+                  </nav>
+                  <div className="grid gap-1.5 border-t border-line pt-4">
+                    <span className="text-xs font-medium text-muted">Theme</span>
+                    <ThemeToggle />
+                  </div>
+                  <div className="flex items-center gap-3 border-t border-line pt-4">
+                    <Avatar email={email} />
+                    <Identity email={email} method={data.method} />
+                  </div>
+                  {DEMO ? null : (
+                    <button
+                      type="button"
+                      onClick={() => logout.mutate()}
+                      disabled={logout.isPending}
+                      className="flex min-h-12 items-center gap-2 rounded-md border border-line-strong px-3 text-md font-medium text-ink transition-colors hover:bg-n-50 active:bg-n-100 disabled:opacity-50"
+                    >
+                      <LogOut aria-hidden className="size-4 text-muted" />
+                      Log out
+                    </button>
+                  )}
+                </Sheet.Content>
+              </Sheet.Portal>
+            </Sheet.Root>
           </div>
         </header>
         <main id="main" className="mx-auto max-w-6xl px-4 pt-6 pb-16 sm:px-6 sm:pt-8">

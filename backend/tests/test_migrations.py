@@ -35,6 +35,7 @@ EXPECTED_TABLES = {
     "procrastinate_periodic_defers",
     "paper_overviews", "paper_questions",  # UI overhaul (0019)
     "user_identities",  # Google sign-in (0020)
+    "deleted_studies",  # UI round 2 (0021)
 }  # fmt: skip
 
 

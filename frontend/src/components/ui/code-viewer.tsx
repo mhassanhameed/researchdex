@@ -16,22 +16,40 @@ const LANGUAGES: Record<string, Language> = {
   txt: "text" as Language,
 };
 
-/** GitHub's light palette, every token colour ≥ 4.5:1 on white (WCAG AA; axe, Phase 9). */
+/**
+ * Colours come from the `--color-code-*` tokens, so the viewer follows the theme: GitHub's light
+ * and dark palettes, every token colour ≥ 4.5:1 on the surface (WCAG AA; axe in both themes).
+ */
 const THEME: PrismTheme = {
-  plain: { color: "#1f2328", backgroundColor: "transparent" },
+  plain: { color: "var(--color-code)", backgroundColor: "transparent" },
   styles: [
     {
       types: ["comment", "prolog", "doctype", "cdata"],
-      style: { color: "#57606a", fontStyle: "italic" },
+      style: { color: "var(--color-code-comment)", fontStyle: "italic" },
     },
-    { types: ["punctuation", "operator"], style: { color: "#57606a" } },
-    { types: ["keyword", "selector", "important", "atrule"], style: { color: "#cf222e" } },
-    { types: ["string", "char", "attr-value", "regex", "url"], style: { color: "#0a3069" } },
-    { types: ["number", "boolean", "constant", "symbol"], style: { color: "#0550ae" } },
-    { types: ["function", "class-name", "property"], style: { color: "#8250df" } },
-    { types: ["builtin", "variable", "tag", "attr-name"], style: { color: "#953800" } },
-    { types: ["deleted"], style: { color: "#82071e" } },
-    { types: ["inserted"], style: { color: "#116329" } },
+    { types: ["punctuation", "operator"], style: { color: "var(--color-code-comment)" } },
+    {
+      types: ["keyword", "selector", "important", "atrule"],
+      style: { color: "var(--color-code-keyword)" },
+    },
+    {
+      types: ["string", "char", "attr-value", "regex", "url"],
+      style: { color: "var(--color-code-string)" },
+    },
+    {
+      types: ["number", "boolean", "constant", "symbol"],
+      style: { color: "var(--color-code-number)" },
+    },
+    {
+      types: ["function", "class-name", "property"],
+      style: { color: "var(--color-code-function)" },
+    },
+    {
+      types: ["builtin", "variable", "tag", "attr-name"],
+      style: { color: "var(--color-code-builtin)" },
+    },
+    { types: ["deleted"], style: { color: "var(--color-code-deleted)" } },
+    { types: ["inserted"], style: { color: "var(--color-code-inserted)" } },
   ],
 };
 

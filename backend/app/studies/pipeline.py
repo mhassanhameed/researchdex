@@ -56,6 +56,7 @@ from app.inference.engine import EngineError, build_engine
 from app.inference.service import Inference
 from app.ingest.figures import digitise_page
 from app.ingest.store import store_paper_structure
+from app.ingest.title import paper_title
 from app.ops import service as ops
 from app.spec.extractor import MAX_RETRIES, extract
 from app.spec.store import store_extraction
@@ -126,6 +127,8 @@ async def due_real_studies(
             select(Study.id)
             .where(
                 Study.is_fake.is_(False),
+                # A Study being deleted belongs to app/studies/deletion.py from here on.
+                Study.delete_requested_at.is_(None),
                 or_(
                     and_(
                         Study.status.in_([status.value for status in _STEPS]),
@@ -205,7 +208,7 @@ class Pipeline:
         token = uuid4()
         async with self.sessions.begin() as session:
             study = await session.get(Study, study_id, with_for_update=True)
-            if study is None or study.is_fake:
+            if study is None or study.is_fake or study.delete_requested_at is not None:
                 return None
             status = StudyStatus(study.status)
             lab = (
@@ -259,7 +262,12 @@ class Pipeline:
                     async with self.sessions.begin() as session:
                         await session.execute(
                             update(Study)
-                            .where(Study.id == study_id, Study.lease_token == token)
+                            .where(
+                                Study.id == study_id,
+                                Study.lease_token == token,
+                                # Not renewed once the owner deleted it: the lease runs out.
+                                Study.delete_requested_at.is_(None),
+                            )
                             .values(lease_expires_at=datetime.now(UTC) + self.lease)
                         )
                 except Exception:  # a failed renewal must never end the step itself
@@ -394,7 +402,9 @@ class Pipeline:
     @staticmethod
     async def _owned(session: AsyncSession, study_id: UUID, token: UUID) -> Study:
         study = await session.get(Study, study_id, with_for_update=True)
-        if study is None or study.lease_token != token:
+        # A Study its owner has deleted is no longer this step's to change (UI round 2): the
+        # step ends here and the worker's delete task stops what is left.
+        if study is None or study.lease_token != token or study.delete_requested_at is not None:
             raise LeaseLostError
         return study
 
@@ -604,6 +614,8 @@ class Pipeline:
                 locked.parse_version = parsed.parse_version
                 locked.page_count = parsed.page_count
                 locked.status = "ready"
+            if locked.title is None:
+                locked.title = paper_title(parsed)
             study = await self._owned(session, study_id, token)
             event = _transition(study, StudyStatus.EXTRACTING)
             self._renew(study)

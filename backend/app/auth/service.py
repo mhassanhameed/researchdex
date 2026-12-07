@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,6 +70,49 @@ async def create_invite(
     _audit(session, "auth.invite_created", user_id=created_by, target="invite")
     await session.commit()
     return code
+
+
+def invite_id(code: str) -> str:
+    """A name for an invite that does not reveal its code (the code is the credential)."""
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+async def active_invites(session: AsyncSession) -> list[tuple[Invite, str | None]]:
+    """Unused, unexpired invites, newest first, each with its creator's email."""
+    rows = await session.execute(
+        select(Invite, User.email)
+        .outerjoin(User, User.id == Invite.created_by)
+        .where(Invite.used_at.is_(None), Invite.expires_at > _now())
+        .order_by(Invite.created_at.desc())
+        .limit(200)
+    )
+    return [(invite, email) for invite, email in rows.tuples()]
+
+
+async def revoke_invite(session: AsyncSession, *, invite: str, revoked_by: UUID) -> None:
+    """End an unused invite now. Unknown, used and expired ones all look the same (404)."""
+    code = await session.scalar(
+        update(Invite)
+        .where(
+            func.encode(func.sha256(func.convert_to(Invite.code, "UTF8")), "hex") == invite,
+            Invite.used_at.is_(None),
+            Invite.expires_at > _now(),
+        )
+        .values(expires_at=_now())
+        .returning(Invite.code)
+    )
+    if code is None:
+        await session.rollback()
+        raise NotFoundError("no active invite with that id")
+    session.add(
+        AuditLog(
+            user_id=revoked_by,
+            action="auth.invite_revoked",
+            target="invite",
+            data={"invite": invite},
+        )
+    )
+    await session.commit()
 
 
 async def set_role(session: AsyncSession, *, email: str, role: str) -> None:

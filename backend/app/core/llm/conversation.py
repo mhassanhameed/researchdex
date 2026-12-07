@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import LlmModeName as LlmMode
 from app.core.errors import AppError, UpstreamError
 from app.core.llm.gateway import LlmRefusedError, LlmReplayMissError, SpendCapExceededError
+from app.core.llm.ledger import record_call
 from app.core.llm.pricing import ALLOWED_MODELS, Usage, worst_case_cost
 from app.core.llm.recordings import SpendLog
 from app.db.models import ModelCall
@@ -349,20 +350,21 @@ class Conversation:
         if self._sessions is None:  # the transcript and the spend log are the records of truth
             return
         spent = Usage(0, 0) if cached else usage
-        async with self._sessions.begin() as session:
-            session.add(
-                ModelCall(
-                    purpose=self._purpose,
-                    provider=PROVIDER,
-                    model=self._model,
-                    prompt_hash=hashlib.sha256(f"{self.key}#{self._turn}".encode()).hexdigest(),
-                    response=None,
-                    input_tokens=spent.input_tokens,
-                    output_tokens=spent.output_tokens,
-                    cache_creation_input_tokens=spent.cache_creation_input_tokens,
-                    cache_read_input_tokens=spent.cache_read_input_tokens,
-                    cost_usd=spent.cost_usd,
-                    cached=cached,
-                    study_id=self._study_id,
-                )
-            )
+        prompt_hash = hashlib.sha256(f"{self.key}#{self._turn}".encode()).hexdigest()
+        await record_call(
+            self._sessions,
+            lambda: ModelCall(
+                purpose=self._purpose,
+                provider=PROVIDER,
+                model=self._model,
+                prompt_hash=prompt_hash,
+                response=None,
+                input_tokens=spent.input_tokens,
+                output_tokens=spent.output_tokens,
+                cache_creation_input_tokens=spent.cache_creation_input_tokens,
+                cache_read_input_tokens=spent.cache_read_input_tokens,
+                cost_usd=spent.cost_usd,
+                cached=cached,
+                study_id=self._study_id,
+            ),
+        )

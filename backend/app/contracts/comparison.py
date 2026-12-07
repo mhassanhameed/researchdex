@@ -131,6 +131,13 @@ class ComparisonOut(Contract):
     )
     generated_at: datetime
     scoped: ScopedClassOut | None = None
+    experiment_names: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "A readable name per experiment id, read by code from the plan's parameter values "
+            '("64 hidden units"). Added when the report is served; not part of the frozen copy.'
+        ),
+    )
 
 
 class ReportOut(Contract):

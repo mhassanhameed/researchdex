@@ -19,7 +19,7 @@ export function Drawer({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 animate-fade-in bg-n-950/30" />
+        <Dialog.Overlay className="fixed inset-0 z-40 animate-fade-in bg-scrim" />
         <Dialog.Content
           className="fixed inset-y-0 right-0 z-50 flex w-full animate-slide-in flex-col bg-surface shadow-lg focus:outline-none sm:max-w-xl sm:border-l sm:border-line"
           aria-describedby={description ? undefined : undefined}

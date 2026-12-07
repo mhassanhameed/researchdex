@@ -42,20 +42,20 @@ export function Toaster() {
           key={t.id}
           role="status"
           className={cn(
-            "pointer-events-auto flex max-w-sm animate-slide-in items-center gap-2 rounded-lg border bg-n-900 py-2 pr-1.5 pl-3 text-sm text-white shadow-lg",
-            "border-n-800",
+            "pointer-events-auto flex max-w-sm animate-rise-in items-center gap-2 rounded-lg border bg-inverse py-2 pr-1.5 pl-3 text-sm text-on-inverse shadow-lg",
+            "border-inverse-line",
           )}
         >
           {t.tone === "success" ? (
-            <CircleCheck aria-hidden className="size-4 text-[#7ed3a1]" />
+            <CircleCheck aria-hidden className="size-4 text-success-on-inverse" />
           ) : t.tone === "danger" ? (
-            <CircleAlert aria-hidden className="size-4 text-[#f59a92]" />
+            <CircleAlert aria-hidden className="size-4 text-danger-on-inverse" />
           ) : null}
           <span>{t.message}</span>
           <button
             type="button"
             onClick={() => dismiss(t.id)}
-            className="grid size-8 place-items-center rounded-md text-n-300 hover:bg-n-800 hover:text-white"
+            className="grid size-8 place-items-center rounded-md text-on-inverse/70 hover:bg-on-inverse/10 hover:text-on-inverse"
             aria-label="Dismiss"
           >
             <X aria-hidden className="size-4" />

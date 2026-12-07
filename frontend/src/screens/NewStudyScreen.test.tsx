@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "@/api/client";
 import { NewStudyScreen, SAMPLES } from "./NewStudyScreen";
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  // The page's breadcrumb links back to the list.
+  Link: ({ children }: { children: React.ReactNode }) => <a href="#studies">{children}</a>,
+}));
 
 function show() {
   render(

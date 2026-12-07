@@ -29,6 +29,10 @@ class ArtifactStore(Protocol):
         """Remove one object; a missing key is not an error (Stage 6: checkpoint blobs)."""
         ...
 
+    async def list_keys(self, prefix: str) -> list[str]:
+        """Every key that starts with `prefix`, sorted (UI round 2: deleting a Study)."""
+        ...
+
 
 def _is_missing(exc: ClientError) -> bool:
     return exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NoSuchBucket"}
@@ -116,6 +120,17 @@ class S3ArtifactStore:
         except _S3_ERRORS as exc:
             raise UpstreamError("artifact store unavailable") from exc
 
+    async def list_keys(self, prefix: str) -> list[str]:
+        keys: list[str] = []
+        try:
+            async with self._client() as s3:
+                paginator = s3.get_paginator("list_objects_v2")
+                async for page in paginator.paginate(Bucket=self._bucket, Prefix=prefix):
+                    keys.extend(item["Key"] for item in page.get("Contents", []))
+        except _S3_ERRORS as exc:
+            raise UpstreamError("artifact store unavailable") from exc
+        return sorted(keys)
+
     async def list_objects(self) -> list[tuple[str, int, str]]:
         """(key, size, ETag) of every object, sorted by key: for backups and the restore drill."""
         rows: list[tuple[str, int, str]] = []
@@ -151,3 +166,6 @@ class InMemoryArtifactStore:
 
     async def delete(self, key: str) -> None:
         self.objects.pop(key, None)
+
+    async def list_keys(self, prefix: str) -> list[str]:
+        return sorted(key for key in self.objects if key.startswith(prefix))

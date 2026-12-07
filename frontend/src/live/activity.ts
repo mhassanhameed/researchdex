@@ -153,7 +153,11 @@ function describeRuns(g: RunGroup): void {
 
 const SKIP = new Set(["run.metric", "ledger.updated", "plan.approval_requested"]);
 
-export function activity(events: StudyEvent[]): ActivityItem[] {
+export function activity(
+  events: StudyEvent[],
+  /** How an experiment id is shown (its name in words); the id's own words by default. */
+  name: (id: string) => string = (id) => id.replace(/[_-]+/g, " "),
+): ActivityItem[] {
   const items: ActivityItem[] = [];
   let status = "";
   let runs: RunGroup | null = null;
@@ -217,7 +221,9 @@ export function activity(events: StudyEvent[]): ActivityItem[] {
       case "run.finished":
       case "run.resumed": {
         const id = String(payload.run_id);
-        const experiment = String(payload.entry_key ?? "experiment").split(":")[0] ?? "experiment";
+        const experiment = name(
+          String(payload.entry_key ?? "experiment").split(":")[0] ?? "experiment",
+        );
         const group = groupFor(e, id, experiment, String(payload.entry_key ?? ""));
         if (!group) break;
         if (e.type === "run.finished") {

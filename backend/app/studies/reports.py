@@ -25,7 +25,9 @@ from app.contracts.comparison import (
 )
 from app.core.audit import record_audit
 from app.core.errors import NotFoundError
-from app.db.models import Report, Revision, Study
+from app.db.models import ExperimentPlan, Report, Revision, Run, Study
+from app.studies.comparison import count_settings
+from app.studies.naming import experiment_names
 
 TOKEN_BYTES: Final = 32
 
@@ -36,7 +38,7 @@ def token_hash(token: str) -> str:
 
 async def _owned(session: AsyncSession, owner_id: UUID, study_id: UUID) -> Study:
     study = await session.get(Study, study_id)
-    if study is None or study.owner_id != owner_id or study.is_fake:
+    if study is None or study.owner_id != owner_id or study.is_fake or study.delete_requested_at:
         raise NotFoundError("study not found")
     return study
 
@@ -83,10 +85,69 @@ async def load_report(session: AsyncSession, *, owner_id: UUID, study_id: UUID) 
         select(Report.id).where(Report.study_id == study_id, Report.share_token_hash.is_not(None))
     )
     return ReportOut(
-        report=ComparisonOut.model_validate(report.snapshot),
+        report=await _with_names(
+            session,
+            await _with_current_counts(session, ComparisonOut.model_validate(report.snapshot)),
+        ),
         shared=active is not None,
         revisions=await revisions(session, study_id),
     )
+
+
+async def _with_current_counts(session: AsyncSession, body: ComparisonOut) -> ComparisonOut:
+    """The owner's view counts each distinct setting once, for every revision (UI round 2).
+
+    A report frozen before contract 0.28.0 stored one count per run ("30 our assumption" for ten
+    runs sharing three settings). The snapshot is not rewritten: the count is taken again from
+    the stored config diffs of the same runs the verdicts used. A shared copy stays as frozen
+    (`shared_report`): what was shared is what is shown.
+    """
+    run_ids = {run_id for verdict in body.verdicts for run_id in verdict.run_ids}
+    if not run_ids:
+        return body
+    diffs = (await session.scalars(select(Run.config_diff).where(Run.id.in_(run_ids)))).all()
+    if len(diffs) != len(run_ids):
+        return body  # a run is gone: keep what was recorded
+    counted = count_settings(diff or [] for diff in diffs)
+    if counted == body.settings:
+        return body
+    # Two counts of one report must not pass silently: say which this is.
+    note = (
+        "The settings below are counted once per distinct setting. The shared copy and the "
+        "download of this older report count once per run."
+    )
+    return body.model_copy(update={"settings": counted, "warnings": [*body.warnings, note]})
+
+
+async def _with_names(session: AsyncSession, body: ComparisonOut) -> ComparisonOut:
+    """Adds a readable name per experiment, from the reproduction plan of the report's revision."""
+    # The plan the verdicts' own runs belong to; for a report with no runs, the revision's
+    # latest reproduction plan.
+    run_ids = {run_id for verdict in body.verdicts for run_id in verdict.run_ids}
+    plan_ids = (
+        set(
+            (
+                await session.scalars(
+                    select(Run.plan_id).where(Run.id.in_(run_ids), Run.plan_id.is_not(None))
+                )
+            ).all()
+        )
+        if run_ids
+        else set()
+    )
+    if len(plan_ids) > 1:
+        return body  # runs of several plans: no single set of names is right
+    query = select(ExperimentPlan).where(
+        ExperimentPlan.revision_id == body.revision_id,
+        ExperimentPlan.inference_study_id.is_(None),
+        ExperimentPlan.lab.is_(False),
+    )
+    if plan_ids:
+        query = select(ExperimentPlan).where(ExperimentPlan.id.in_(plan_ids))
+    plan = await session.scalar(query.order_by(ExperimentPlan.created_at.desc()).limit(1))
+    if plan is None:
+        return body
+    return body.model_copy(update={"experiment_names": experiment_names(plan.entries)})
 
 
 async def _clear_links(session: AsyncSession, study_id: UUID) -> None:
@@ -101,6 +162,11 @@ async def _clear_links(session: AsyncSession, study_id: UUID) -> None:
 async def share(session: AsyncSession, *, owner_id: UUID, study_id: UUID) -> ShareLinkOut:
     """A new link; any earlier link for this report stops working."""
     await _owned(session, owner_id, study_id)
+    # Locked and read again: a delete that committed since the check above must win, or a new
+    # link would outlive the delete request.
+    locked = await session.get(Study, study_id, with_for_update=True, populate_existing=True)
+    if locked is None or locked.delete_requested_at is not None:
+        raise NotFoundError("study not found")
     report = await _latest(session, study_id)
     await _clear_links(session, study_id)  # one live link per Study, on the latest report
     token = secrets.token_urlsafe(TOKEN_BYTES)
@@ -125,10 +191,16 @@ async def shared_report(session: AsyncSession, token: str) -> ComparisonOut:
     if not 20 <= len(token) <= 100:
         raise NotFoundError("report not found")
     report = await session.scalar(
-        select(Report).where(
-            Report.share_token_hash == token_hash(token), Report.revoked_at.is_(None)
+        select(Report)
+        .join(Study, Study.id == Report.study_id)
+        .where(
+            Report.share_token_hash == token_hash(token),
+            Report.revoked_at.is_(None),
+            Study.delete_requested_at.is_(None),  # a Study being deleted shares nothing
         )
     )
     if report is None:
         raise NotFoundError("report not found")
-    return ComparisonOut.model_validate(report.snapshot)
+    # Names are labels read from the same revision's plan, not results: every number, verdict
+    # and count on a shared page is the frozen copy's.
+    return await _with_names(session, ComparisonOut.model_validate(report.snapshot))

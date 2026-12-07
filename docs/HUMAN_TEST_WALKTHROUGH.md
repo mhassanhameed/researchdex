@@ -41,7 +41,7 @@ desktop width. The words on screen are plain; the formal terms are under **Techn
 
 | # | Do this | You should see |
 |---|---|---|
-| 1 | Register at `/register` with the invite code (or **Continue with Google** after typing the code, if Google is configured) | the Studies list; the header shows your address and "Password" or "Google" |
+| 1 | Register at `/register` with the invite code (or **Continue with Google** after typing the code, if Google is configured) | the Studies list; the account menu (round avatar, or **☰** on a phone) shows your address and how you signed in |
 | 2 | **New study**: drop `eval/synthpapers/out/cc1_mlp.pdf` on the box (or **Try this paper** on "Hidden Layer Width and Digit Classification") | an upload progress bar, then the study page; the status pill reads **Waiting for you** within about 10 s |
 | 3 | Stay on **Overview** | "What happens next" with one green button; "What this paper is about" with page links (**p. 1**, **p. 2**) appearing a few seconds later; "What the paper leaves out"; "Key terms" |
 | 4 | Under **Ask about this paper**, click "How many random seeds were used for each configuration?" | within a few seconds an answer that cites a page; an unrelated question gets "I couldn't find this in the paper." |
@@ -52,6 +52,19 @@ desktop width. The words on screen are plain; the formal terms are under **Techn
 | 9 | **Code**, then **Activity** | `experiment.py` highlighted with line numbers (copy, download, wrap); a short activity list ("10 runs finished in …") and **All activity** opening a drawer |
 | 10 | Optional: **Create share link**, open it in a private window | the frozen result, logged out, with the formal terms in small grey text next to the plain ones; no PDF or code |
 | 11 | Optional: **Missing details** → **Confirm roles and start** | "Estimating missing details"; attempts listed newest first ("Latest attempt", with a date) |
+
+### Added in UI round 2 (December 2026)
+
+| # | Do this | You should see |
+|---|---|---|
+| 12 | Tap the round avatar (desktop) or the **☰** button (phone) | your address, "Signed in with email and password" or "Signed in with Google", **System / Light / Dark**, **Log out**. Choose **Dark**: the whole page turns dark at once; reload: it stays dark with no white flash |
+| 13 | On a study at phone width, swipe the tab bar sideways | all seven tabs reachable, the far edge fading out; the active tab is in view; arrow keys move between tabs with a keyboard |
+| 14 | **The paper** → a **p.** link, at phone width | the PDF page drawn (white, with a border, also in dark), the quote highlighted; **Open full page** shows it large enough to read, scrolling both ways; close returns |
+| 15 | **Results**, then **Details** on a run | experiments named in words ("64 hidden units"), never `mlp_h64`; charts titled "Test accuracy", x-axis "Step"; a chart's axis for a percentage never passes 100% or goes below 0%; the ids and logged names are under **Technical details** |
+| 16 | Admin only: **Ops → Invites → Create invite code** | the code once, with **Copy code** and **Copy sign-up link**; it appears under **Active codes** by its first four characters; **Revoke** removes it |
+| 17 | On a study: **… → Delete study** | a dialog naming the study, saying what is removed and that costs already spent stay counted; **Delete study** returns you to the list with "1 study deleted". On a study that is running the button reads **Stop and delete** |
+| 18 | On the list: tick two studies → **Delete selected** | the same dialog naming both; afterwards both are gone and your daily limits are unchanged |
+| 19 | Open `/evaluation` | "We wrote down each check and its target before running it. The page shows 19 rows…", three tiles (Met 5, Missed 6, Not judged 8), nine sections each with a plain question, its checks, **What we learned**, and **Details** closed |
 
 The earlier (16 Nov) record of this walkthrough, with the old screen wording, is in git history.
 

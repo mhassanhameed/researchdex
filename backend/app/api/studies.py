@@ -23,7 +23,7 @@ from app.api.deps import (
 )
 from app.api.event_stream import serve_event_stream
 from app.auth.service import Principal
-from app.contracts.comparison import ReportOut, ShareLinkOut
+from app.contracts.comparison import ReportOut, ShareLinkOut, StudyClassName
 from app.contracts.execution import (
     ApprovePlanRequest,
     ExecutionOut,
@@ -43,7 +43,15 @@ from app.contracts.inference import (
 )
 from app.contracts.overview import AskRequest, PaperOverviewOut, QuestionOut
 from app.contracts.stream import EventPage
-from app.contracts.studies import ArxivImportRequest, StudyList, StudyOut, StudyStatus
+from app.contracts.studies import (
+    ArxivImportRequest,
+    BulkDeleteOut,
+    BulkDeleteRequest,
+    StudyDeleteOut,
+    StudyList,
+    StudyOut,
+    StudyStatus,
+)
 from app.contracts.understanding import (
     AddDeviationRequest,
     AddParameterRequest,
@@ -60,6 +68,7 @@ from app.db.models import Study
 from app.inference import views as inference_views
 from app.ingest.service import PdfSource
 from app.studies import (
+    deletion,
     execution,
     execution_views,
     implementation_files,
@@ -99,8 +108,16 @@ _PDF_RESPONSE: Final[dict[int | str, dict[str, Any]]] = {
 }
 
 
-def _out(study: Study) -> StudyOut:
+def _out(study: Study, extras: tuple[str | None, str | None] = (None, None)) -> StudyOut:
+    paper_title, classification = extras
     return StudyOut(
+        paper_title=paper_title,
+        # Only a finished Study shows a class: an earlier revision's class is not its result.
+        classification=(
+            StudyClassName(classification)
+            if classification and study.status == StudyStatus.CLASSIFIED.value
+            else None
+        ),
         id=study.id,
         title=study.title,
         status=StudyStatus(study.status),
@@ -217,12 +234,62 @@ async def import_arxiv(
 @router.get("", response_model=StudyList)
 async def list_studies(principal: CurrentUser, session: DbSession) -> StudyList:
     studies = await service.list_studies(session, owner_id=principal.user_id)
-    return StudyList(studies=[_out(study) for study in studies])
+    extras = await service.list_extras(session, studies)
+    return StudyList(studies=[_out(study, extras[study.id]) for study in studies])
 
 
 @router.get("/{study_id}", response_model=StudyOut)
 async def get_study(study_id: UUID, principal: CurrentUser, session: DbSession) -> StudyOut:
-    return _out(await service.get_study(session, owner_id=principal.user_id, study_id=study_id))
+    study = await service.get_study(session, owner_id=principal.user_id, study_id=study_id)
+    return _out(study, (await service.list_extras(session, [study]))[study.id])
+
+
+@router.delete("/{study_id}", response_model=StudyDeleteOut)
+async def delete_study(
+    study_id: UUID,
+    request: Request,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    store: Store,
+    settings: AppSettings,
+    events: Annotated[EventStore, Depends(get_event_store)],
+    stop: Annotated[bool, Query(description="Also stop the Study if it is still working.")] = False,
+) -> StudyDeleteOut:
+    """Delete a Study and everything that belongs only to it. A Study that is still working is
+    refused (409 `study_active`) unless `stop` is set; its runs are then stopped first."""
+    await rate_limit(
+        request,
+        name="delete",
+        max_hits=settings.rate_delete_per_hour,
+        window_s=3600,
+        subject=str(principal.user_id),
+    )
+    return await deletion.request_delete(
+        session, events, store, owner_id=principal.user_id, study_id=study_id, stop=stop
+    )
+
+
+@router.post("/delete", response_model=BulkDeleteOut)
+async def delete_studies(
+    body: BulkDeleteRequest,
+    request: Request,
+    principal: CsrfProtectedUser,
+    session: DbSession,
+    store: Store,
+    settings: AppSettings,
+    events: Annotated[EventStore, Depends(get_event_store)],
+) -> BulkDeleteOut:
+    """Delete up to 50 Studies: the same rules for each, one result per id."""
+    await rate_limit(
+        request,
+        name="delete",
+        max_hits=settings.rate_delete_per_hour,
+        window_s=3600,
+        subject=str(principal.user_id),
+    )
+    return await deletion.delete_many(
+        session, events, store, owner_id=principal.user_id, study_ids=body.ids, stop=body.stop
+    )
 
 
 @router.get("/{study_id}/understanding", response_model=StudyUnderstanding)

@@ -520,6 +520,21 @@ export const costBasis = {
   reused: { label: "reused, no new cost", explanation: "" },
 } as const satisfies Terms<S["CostBasis"]>;
 
+/** What happened to a study in a delete request. */
+export const deleteOutcome = {
+  deleted: { label: "Deleted", explanation: "The study is gone." },
+  stopping: {
+    label: "Stopping",
+    explanation: "Its runs are being stopped; it is removed as soon as they have.",
+  },
+  not_found: { label: "Already gone", explanation: "The study no longer exists." },
+  active: {
+    label: "Still working",
+    explanation: "The study is still working and was not stopped.",
+  },
+  failed: { label: "Couldn't be deleted", explanation: "Something went wrong; try again." },
+} as const satisfies Terms<S["DeleteOutcome"]>;
+
 /**
  * Values that are never shown to people as words (event types, agent names, telemetry fields).
  * Listed so the coverage test knows they were placed here on purpose.
@@ -560,6 +575,7 @@ export const ALL_TERMS: Record<string, Record<string, Term>> = {
   costBasis,
   codeOrigin,
   signInMethod,
+  deleteOutcome,
 };
 
 function humanise(value: string): string {

@@ -173,3 +173,105 @@ async def test_revoking_ends_every_link_of_the_study_and_404s_keep_their_headers
     assert gone.status_code == 404
     assert gone.headers["cache-control"] == "no-store"
     assert gone.headers["referrer-policy"] == "no-referrer"
+
+
+async def test_the_owners_view_recounts_an_old_reports_settings_and_the_shared_copy_stays_frozen(
+    integration_client: httpx.AsyncClient,
+    integration_app: FastAPI,
+    sessions: Sessions,
+    store: InMemoryArtifactStore,
+) -> None:
+    """UI round 2 (D5): a report frozen before 0.28.0 says "30 our assumption" for ten runs that
+    share three assumed settings. The owner's view counts them from the runs: 3."""
+    from app.contracts.comparison import VerdictOut, VerdictOutcome
+    from app.db.models import Run
+
+    csrf = {CSRF_HEADER: await _sign_up(integration_client, sessions, "owner@example.org")}
+    study_id = await _classified_study(integration_client, sessions, csrf)
+    diff = [
+        {"path": f"training.{name}", "run_label": "ASSUMED"} for name in ("lr", "decay", "init")
+    ]
+    async with sessions.begin() as session:
+        report = (await session.scalars(select(Report))).one()
+        runs = [
+            Run(revision_id=report.revision_id, study_id=study_id, config_diff=diff)
+            for _ in range(10)
+        ]
+        session.add_all(runs)
+        await session.flush()
+        body = ComparisonOut.model_validate(report.snapshot)
+        verdict = VerdictOut(
+            id=runs[0].id,
+            target_id=runs[0].id,
+            target="t",
+            kind="scalar",
+            primary=True,
+            outcome=VerdictOutcome.UNDETERMINED,
+            reason="r",
+            stats={},
+            run_ids=[run.id for run in runs],
+            experiments=[],
+            notes=[],
+            fidelity="L3",
+            fitted=False,
+            policy_version="1.0",
+            evidence=None,
+            reused_runs=0,
+        )
+        report.snapshot = body.model_copy(
+            update={"settings": {"ASSUMED": 30}, "verdicts": [verdict]}
+        ).model_dump(mode="json")
+
+    owner = (await integration_client.get(f"/api/v1/studies/{study_id}/report")).json()
+    assert owner["report"]["settings"] == {"ASSUMED": 3}
+    # The two counts of one report never differ silently (science review).
+    assert any("once per distinct setting" in w for w in owner["report"]["warnings"])
+
+    token = (
+        await integration_client.post(f"/api/v1/studies/{study_id}/report/share", headers=csrf)
+    ).json()["token"]
+    shared = (await integration_client.get(f"/api/v1/shared/{token}")).json()
+    assert shared["settings"] == {"ASSUMED": 30}  # frozen: what was shared is what is shown
+
+
+@pytest.mark.integration
+async def test_the_report_names_experiments_in_words_for_the_owner_and_on_a_shared_page(
+    integration_client: httpx.AsyncClient,
+    integration_app: FastAPI,
+    sessions: Sessions,
+    store: InMemoryArtifactStore,
+) -> None:
+    """UI round 2 (D4): "mlp_h64" is the model's handle; the page says "64 hidden units",
+    read by code from the plan's values. The stored snapshot is not rewritten."""
+    from app.db.models import ExperimentPlan
+
+    csrf = {CSRF_HEADER: await _sign_up(integration_client, sessions, "owner@example.org")}
+    study_id = await _classified_study(integration_client, sessions, csrf)
+    async with sessions.begin() as session:
+        report = (await session.scalars(select(Report))).one()
+        before = dict(report.snapshot)
+        session.add(
+            ExperimentPlan(
+                revision_id=report.revision_id,
+                entries=[
+                    {
+                        "experiment": name,
+                        "params": {"hidden_units": units, "epochs": 40},
+                        "purpose": "reproduce",
+                        "fidelity": "L3",
+                    }
+                    for name, units in (("mlp_h32", 32), ("mlp_h64", 64))
+                ],
+            )
+        )
+
+    names = {"mlp_h32": "32 hidden units", "mlp_h64": "64 hidden units"}
+    owner = (await integration_client.get(f"/api/v1/studies/{study_id}/report")).json()
+    assert owner["report"]["experiment_names"] == names
+    token = (
+        await integration_client.post(f"/api/v1/studies/{study_id}/report/share", headers=csrf)
+    ).json()["token"]
+    shared = (await integration_client.get(f"/api/v1/shared/{token}")).json()
+    assert shared["experiment_names"] == names
+    async with sessions() as session:
+        assert (await session.scalars(select(Report))).one().snapshot == before

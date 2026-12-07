@@ -16,7 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { PageHeader } from "@/components/ui/page-header";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { DEMO, REFUSAL } from "@/demo/demo";
 import { cn } from "@/lib/cn";
 
@@ -288,8 +290,10 @@ const STEPS = [
 ];
 
 export function NewStudyScreen() {
+  useDocumentTitle("New study");
   return (
     <section className="grid gap-8">
+      <Breadcrumbs trail={[{ label: "Studies" }]} here="New study" />
       <PageHeader
         title="Start a new study"
         description="Give us a computational paper. We'll find the results it reports, rebuild the experiment, and tell you plainly how close our runs come."

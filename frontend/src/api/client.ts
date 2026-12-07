@@ -44,6 +44,12 @@ export type PaperOverview = components["schemas"]["PaperOverviewOut"];
 export type CheckedClaim = components["schemas"]["CheckedClaim"];
 export type Question = components["schemas"]["QuestionOut"];
 export type AuthProviders = components["schemas"]["AuthProviders"];
+export type StudyDelete = components["schemas"]["StudyDeleteOut"];
+export type BulkDelete = components["schemas"]["BulkDeleteOut"];
+export type BulkDeleteItem = components["schemas"]["BulkDeleteItem"];
+export type Invite = components["schemas"]["InviteOut"];
+export type InviteCreated = components["schemas"]["InviteCreatedOut"];
+export type InviteList = components["schemas"]["InviteList"];
 
 const BASE = "/api/v1";
 
@@ -55,6 +61,8 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly fields: FieldErrors = {},
+    /** The API's error code ("study_active", "quota_exceeded", ...), when it sent one. */
+    readonly code: string | null = null,
   ) {
     super(message);
   }
@@ -79,11 +87,14 @@ export function rememberCsrf(token: string | null): void {
 async function errorFrom(response: Response): Promise<ApiError> {
   const fallback = `Request failed (${response.status})`;
   try {
-    const body = (await response.json()) as { error?: { message?: string; details?: unknown } };
+    const body = (await response.json()) as {
+      error?: { message?: string; details?: unknown; code?: string };
+    };
     return new ApiError(
       response.status,
       body.error?.message ?? fallback,
       fieldErrorsFrom(body.error?.details),
+      body.error?.code ?? null,
     );
   } catch {
     return new ApiError(response.status, fallback);
@@ -134,6 +145,17 @@ export const api = {
     rememberCsrf(null);
   },
   studies: () => request<StudyList>("/studies"),
+  /** Delete one Study. A Study that is still working is refused (`study_active`) without `stop`. */
+  deleteStudy: (id: string, stop: boolean) =>
+    request<StudyDelete>(`/studies/${encodeURIComponent(id)}${stop ? "?stop=true" : ""}`, {
+      method: "DELETE",
+    }),
+  deleteStudies: (ids: string[], stop: boolean) =>
+    postJson<BulkDelete>("/studies/delete", { ids, stop }),
+  invites: () => request<InviteList>("/ops/invites"),
+  createInvite: (days: number) => postJson<InviteCreated>("/ops/invites", { days }),
+  revokeInvite: (id: string) =>
+    request<undefined>(`/ops/invites/${encodeURIComponent(id)}`, { method: "DELETE" }),
   study: (id: string) => request<Study>(`/studies/${encodeURIComponent(id)}`),
   understanding: (id: string) =>
     request<Understanding>(`/studies/${encodeURIComponent(id)}/understanding`),
@@ -235,7 +257,31 @@ export const api = {
 };
 
 export const meQuery = queryOptions({ queryKey: ["me"], queryFn: api.me, retry: false });
-export const studiesQuery = queryOptions({ queryKey: ["studies"], queryFn: api.studies });
+/** Statuses in which the system is working on its own (the list polls while any study is). */
+export const WORKING_STATUSES: ReadonlySet<string> = new Set([
+  "CREATED",
+  "INGESTING",
+  "EXTRACTING",
+  "PLANNING",
+  "GENERATING",
+  "EXECUTING",
+  "COMPARING",
+  "DIAGNOSING",
+  "INFERRING",
+  "REVISING",
+]);
+export const studiesQuery = queryOptions({
+  queryKey: ["studies"],
+  queryFn: api.studies,
+  // Live status without a refresh: poll while a study is working, slowly otherwise.
+  refetchInterval: (query) =>
+    DEMO
+      ? false
+      : query.state.data?.studies.some((s) => WORKING_STATUSES.has(s.status))
+        ? 3_000
+        : 30_000,
+});
+export const invitesQuery = queryOptions({ queryKey: ["ops", "invites"], queryFn: api.invites });
 export const studyQuery = (id: string) =>
   queryOptions({ queryKey: ["study", id], queryFn: () => api.study(id) });
 export const understandingQuery = (id: string) =>

@@ -24,6 +24,7 @@ const VERDICT: VerdictView = {
 };
 
 const REPORT: Comparison = {
+  experiment_names: {},
   study_id: "s1",
   revision_id: "rev1",
   revision_number: 1,

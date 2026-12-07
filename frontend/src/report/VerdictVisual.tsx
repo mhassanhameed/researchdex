@@ -1,4 +1,5 @@
 import type { VerdictView } from "@/api/client";
+import { sentenceCase, useExperimentName } from "@/copy/experiments";
 import {
   fmtNumber,
   orderingStats,
@@ -24,7 +25,20 @@ export function ticks(lo: number, hi: number, count = 5): number[] {
   return out;
 }
 
-/** The domain shows the paper value, both bands and our whole interval, with a margin. */
+/**
+ * The limits a metric cannot pass: an accuracy or error rate lives between 0 and 100% (0 and 1
+ * as a fraction). Other metrics have none. The scale is the engine's own (see `unitsFor`).
+ */
+export function bounds(s: ScalarStats): [number, number] | null {
+  if (s.family !== "accuracy" && s.family !== "error") return null;
+  return [0, s.tauApprox >= 0.1 ? 100 : 1];
+}
+
+/**
+ * The domain shows the paper value, both bands and our whole interval, with a margin, but
+ * never runs past what the metric can be: a band or interval that crosses 100% (or 0) is cut at
+ * that edge. The paper's value and our mean are always inside it.
+ */
 export function domain(s: ScalarStats): [number, number] {
   const values = [
     s.paper - s.tauApprox,
@@ -36,7 +50,38 @@ export function domain(s: ScalarStats): [number, number] {
   const lo = Math.min(...values);
   const hi = Math.max(...values);
   const pad = (hi - lo || Math.abs(s.paper) || 1) * 0.08;
-  return [lo - pad, hi + pad];
+  const limit = bounds(s);
+  // A paper value or mean outside the limits means the metric is not a bounded rate after all
+  // (a word error rate above 100%, or bad data): nothing is cut.
+  if (!limit || [s.paper, s.mean].some((v) => v < limit[0] || v > limit[1])) {
+    return [lo - pad, hi + pad];
+  }
+  return [Math.max(lo - pad, limit[0]), Math.min(hi + pad, limit[1])];
+}
+
+/**
+ * What the axis cut off, in words. A band and an interval that both end at the edge look alike
+ * in the picture whatever lies beyond it, so the caption says how far each really goes.
+ */
+export function cutNotes(s: ScalarStats, value: (v: number) => string): string[] {
+  const [lo, hi] = domain(s);
+  const notes: string[] = [];
+  for (const [edge, sign] of [
+    [hi, 1],
+    [lo, -1],
+  ] as const) {
+    const past = (v: number) => (sign > 0 ? v > edge : v < edge);
+    const interval = s.paper + (sign > 0 ? s.ciHigh : s.ciLow);
+    const close = s.paper + sign * s.tauApprox;
+    const tight = s.paper + sign * s.tauStrict;
+    const parts = [
+      past(interval) ? `the likely range continues to ${value(interval)}` : null,
+      past(close) ? `the close-match range to ${value(close)}` : null,
+      past(tight) ? `the tight-match range to ${value(tight)}` : null,
+    ].filter((part) => part !== null);
+    if (parts.length) notes.push(`Cut at ${value(edge)}: ${parts.join(", ")}.`);
+  }
+  return notes;
 }
 
 /**
@@ -48,8 +93,9 @@ export function ScalarVisual({ stats }: { stats: Record<string, unknown> }) {
   if (!s) return null;
   const u = unitsFor(s);
   const [lo, hi] = domain(s);
-  const x = (v: number) => ((v - lo) / (hi - lo)) * 100;
-  const pct = (v: number) => `${Math.min(100, Math.max(0, x(v)))}%`;
+  // Positions are cut at the axis ends: nothing is drawn beyond what the metric can be.
+  const x = (v: number) => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
+  const pct = (v: number) => `${x(v)}%`;
   const band = (tau: number) => ({
     left: pct(s.paper - tau),
     width: `max(4px, ${Math.max(0, x(s.paper + tau) - x(s.paper - tau))}%)`,
@@ -61,6 +107,7 @@ export function ScalarVisual({ stats }: { stats: Record<string, unknown> }) {
     `Paper ${u.value(s.paper)}; ours ${u.value(s.mean)} on average, ${level}% interval ` +
     `${u.value(ciLo)} to ${u.value(ciHi)}; close-match range ${u.value(s.paper - s.tauApprox)} to ` +
     `${u.value(s.paper + s.tauApprox)}.`;
+  const cuts = cutNotes(s, u.value);
   const paperLeft = x(s.paper);
   const meanLeft = x(s.mean);
   const align = (left: number) =>
@@ -84,7 +131,7 @@ export function ScalarVisual({ stats }: { stats: Record<string, unknown> }) {
             className="absolute inset-y-0 bg-success-bg ring-1 ring-success-line ring-inset"
             style={band(s.tauApprox)}
           />
-          <div className="absolute inset-y-1.5 bg-[#cdebd8]" style={band(s.tauStrict)} />
+          <div className="absolute inset-y-1.5 bg-band-strict" style={band(s.tauStrict)} />
           <div
             className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-ink"
             style={{ left: pct(s.paper) }}
@@ -94,14 +141,19 @@ export function ScalarVisual({ stats }: { stats: Record<string, unknown> }) {
             className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent"
             style={{ left: pct(ciLo), width: `max(2px, ${Math.max(0, x(ciHi) - x(ciLo))}%)` }}
           />
-          <div
-            className="absolute top-1/2 h-4 w-0.5 -translate-y-1/2 bg-accent"
-            style={{ left: pct(ciLo) }}
-          />
-          <div
-            className="absolute top-1/2 h-4 w-0.5 -translate-y-1/2 bg-accent"
-            style={{ left: pct(ciHi) }}
-          />
+          {/* An end cap only where the interval really ends: a cut end is left open. */}
+          {ciLo >= lo ? (
+            <div
+              className="absolute top-1/2 h-4 w-0.5 -translate-y-1/2 bg-accent"
+              style={{ left: pct(ciLo) }}
+            />
+          ) : null}
+          {ciHi <= hi ? (
+            <div
+              className="absolute top-1/2 h-4 w-0.5 -translate-y-1/2 bg-accent"
+              style={{ left: pct(ciHi) }}
+            />
+          ) : null}
           <div
             className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-accent shadow-sm"
             style={{ left: pct(s.mean) }}
@@ -132,7 +184,7 @@ export function ScalarVisual({ stats }: { stats: Record<string, unknown> }) {
           Close match ({u.range(s.tauApprox).replace(" range", "")})
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-sm bg-[#cdebd8]" />
+          <span className="size-2.5 rounded-sm bg-band-strict" />
           Tight match ({u.range(s.tauStrict).replace(" range", "")})
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -140,6 +192,11 @@ export function ScalarVisual({ stats }: { stats: Record<string, unknown> }) {
           Likely range of the difference, drawn around our average ({level}%; includes the paper's
           own spread)
         </span>
+        {cuts.map((note) => (
+          <span key={note} className="basis-full" data-testid="axis-cut">
+            {note}
+          </span>
+        ))}
       </figcaption>
     </figure>
   );
@@ -153,6 +210,7 @@ export function OrderingVisual({
   verdict: VerdictView;
   compact?: boolean;
 }) {
+  const name = useExperimentName();
   const s = orderingStats(verdict.stats);
   if (!s) return null;
   const paper = paperArms(verdict.notes);
@@ -171,7 +229,7 @@ export function OrderingVisual({
         className="grid gap-2.5"
         role="img"
         aria-label={arms
-          .map((a) => `${a}: paper ${paper[a] ?? "not given"}, ours ${ours[a] ?? "not run"}`)
+          .map((a) => `${name(a)}: paper ${paper[a] ?? "not given"}, ours ${ours[a] ?? "not run"}`)
           .join("; ")}
       >
         {arms.map((arm) => (
@@ -179,7 +237,7 @@ export function OrderingVisual({
             key={arm}
             className="grid grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)] items-center gap-x-3 gap-y-1"
           >
-            <span className="text-xs font-medium text-ink-soft">{arm}</span>
+            <span className="text-xs font-medium text-ink-soft">{sentenceCase(name(arm))}</span>
             <div className="grid gap-1">
               {typeof paper[arm] === "number" ? (
                 <div className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-2">

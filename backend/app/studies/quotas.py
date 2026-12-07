@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import QuotaExceededError
-from app.db.models import Study
+from app.db.models import DeletedStudy, Study
 
 WINDOW = timedelta(days=1)
 
@@ -33,6 +33,16 @@ async def check_new_study(
             )
         )
     ).one()
+    # A deleted Study still counts (UI round 2): deleting must never hand back quota.
+    gone, oldest_gone = (
+        await session.execute(
+            select(func.count(), func.min(DeletedStudy.created_at)).where(
+                DeletedStudy.owner_id == owner_id, DeletedStudy.created_at >= now - WINDOW
+            )
+        )
+    ).one()
+    count += gone
+    oldest = min((at for at in (oldest, oldest_gone) if at is not None), default=None)
     if count >= per_day:
         retry = int(((oldest or now) + WINDOW - now).total_seconds())
         raise QuotaExceededError(

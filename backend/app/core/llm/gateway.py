@@ -22,13 +22,14 @@ from typing import Any, Final
 from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import LlmModeName as LlmMode
 from app.core.config import Settings
 from app.core.errors import AppError, BudgetExceededError, QuotaExceededError, UpstreamError
 from app.core.llm.client import AnthropicClient, BatchClient, LlmClient, ProviderResponse, arguments
+from app.core.llm.ledger import record_call
 from app.core.llm.pricing import ALLOWED_MODELS, EXTRACTION_MODEL, Usage, worst_case_cost
 from app.core.llm.recordings import Recording, RecordingStore, SpendLog
 from app.core.logging import get_logger
@@ -278,8 +279,9 @@ class LlmGateway:
     async def _log_reuse(
         self, request: LlmRequest[Any], key: str, response: dict[str, Any]
     ) -> None:
-        async with self._sessions.begin() as session:
-            session.add(_call_row(request, key, response=response, cached=True))
+        await record_call(
+            self._sessions, lambda: _call_row(request, key, response=response, cached=True)
+        )
 
     async def _check_study_budget(self, request: LlmRequest[Any], input_tokens: int) -> None:
         if request.study_id is None:
@@ -311,9 +313,10 @@ class LlmGateway:
             since = datetime.now(UTC) - timedelta(days=1)
             used = await session.scalar(
                 select(func.coalesce(func.sum(_TOKENS), 0))
-                .join(Study, Study.id == ModelCall.study_id)
+                # A deleted Study's calls keep their owner on the row itself (UI round 2).
+                .outerjoin(Study, Study.id == ModelCall.study_id)
                 .where(
-                    Study.owner_id == owner.id,
+                    or_(Study.owner_id == owner.id, ModelCall.owner_id == owner.id),
                     ModelCall.cached.is_(False),
                     ModelCall.created_at >= since,
                 )
@@ -407,18 +410,18 @@ class LlmGateway:
                     output=response.output,
                 )
             )
-        async with self._sessions.begin() as session:
-            session.add(
-                _call_row(
-                    request,
-                    key,
-                    response=response.output if failure is None else None,  # type: ignore[arg-type]
-                    cached=False,
-                    usage=response.usage,
-                    latency_ms=latency_ms,
-                    error=None if failure is None else failure.code,
-                )
-            )
+        await record_call(
+            self._sessions,
+            lambda: _call_row(
+                request,
+                key,
+                response=response.output if failure is None else None,  # type: ignore[arg-type]
+                cached=False,
+                usage=response.usage,
+                latency_ms=latency_ms,
+                error=None if failure is None else failure.code,
+            ),
+        )
         if failure is not None:
             raise failure
         output = _validated(request.schema, response.output)

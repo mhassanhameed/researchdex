@@ -18,16 +18,20 @@ from sqlalchemy import cast, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.types import Date
 
+from app.auth import service as auth
 from app.contracts.ops import (
     ComputePauseOut,
     DaySpend,
     Failure,
+    InviteCreatedOut,
+    InviteList,
+    InviteOut,
     OpsSummaryOut,
     StudySpend,
 )
 from app.core.audit import record_audit
 from app.core.errors import ForbiddenError
-from app.db.models import ComputeLedgerEntry, ModelCall, Run, Study, SystemFlag, User
+from app.db.models import ComputeLedgerEntry, Invite, ModelCall, Run, Study, SystemFlag, User
 
 COMPUTE_PAUSED: Final = "compute_paused"
 DAYS: Final = 7
@@ -185,3 +189,38 @@ async def summary(
         spend_by_study=spend_by_study,
         failures=failures[:TOP],
     )
+
+
+# ---------------------------------------------------------------- invites (UI round 2)
+def _invite_out(invite: Invite, email: str | None) -> InviteOut:
+    return InviteOut(
+        id=auth.invite_id(invite.code),
+        hint=invite.code[:4],
+        created_at=invite.created_at,
+        expires_at=invite.expires_at,
+        created_by=email,
+    )
+
+
+async def list_invites(session: AsyncSession, *, role: str) -> InviteList:
+    require_admin(role)
+    rows = await auth.active_invites(session)
+    return InviteList(invites=[_invite_out(invite, email) for invite, email in rows])
+
+
+async def create_invite(
+    session: AsyncSession, *, actor_id: UUID, role: str, valid_for: timedelta
+) -> InviteCreatedOut:
+    """The existing invite service makes the code (and audits it); the code is returned once."""
+    require_admin(role)
+    code = await auth.create_invite(session, valid_for=valid_for, created_by=actor_id)
+    invite = await session.get(Invite, code)
+    email = await session.scalar(select(User.email).where(User.id == actor_id))
+    if invite is None:  # cannot happen: it was committed just above
+        raise ForbiddenError("the invite could not be created")
+    return InviteCreatedOut(code=code, invite=_invite_out(invite, email))
+
+
+async def revoke_invite(session: AsyncSession, *, actor_id: UUID, role: str, invite: str) -> None:
+    require_admin(role)
+    await auth.revoke_invite(session, invite=invite, revoked_by=actor_id)

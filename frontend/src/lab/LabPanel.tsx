@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { sentenceCase, useExperimentName } from "@/copy/experiments";
 import { useId, useMemo, useState } from "react";
 import {
   api,
@@ -147,6 +148,7 @@ function LabResult({
   ghostRunId?: string;
   onCode?: (implementationId: string) => void;
 }) {
+  const name = useExperimentName();
   const lab = useQuery({ ...runQuery(studyId, run.run.id), enabled: run.run.status === "DONE" });
   const ghost = useQuery({
     ...runQuery(studyId, ghostRunId ?? ""),
@@ -179,7 +181,7 @@ function LabResult({
             >
               {status.label}
             </Badge>
-            <span className="font-mono text-xs text-ink-soft">{run.experiment}</span>
+            <span className="text-xs text-ink-soft">{sentenceCase(name(run.experiment))}</span>
             <span className="ml-auto flex items-center gap-1">
               {run.run.implementation_id && onCode ? (
                 <Button
@@ -235,6 +237,7 @@ export function LabPanel({
   onCode?: (implementationId: string) => void;
 }) {
   const client = useQueryClient();
+  const name = useExperimentName();
   const { data, error } = useQuery(labQuery(studyId));
   const execution = useQuery(executionQuery(studyId));
   const [experiment, setExperiment] = useState<string>("");
@@ -311,7 +314,7 @@ export function LabPanel({
                 >
                   {data.experiments.map((e) => (
                     <option key={e.experiment} value={e.experiment}>
-                      {e.experiment}
+                      {sentenceCase(name(e.experiment))}
                     </option>
                   ))}
                 </select>

@@ -326,8 +326,28 @@ class Study(Base):
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lease_token: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     failure_reason: Mapped[str | None] = mapped_column(Text)
+    # UI round 2: the owner asked for this Study to be deleted while work was still open. From
+    # then on it is a 404 for everyone; the worker stops its runs and then removes it.
+    delete_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
+
+
+class DeletedStudy(Base):
+    """What remains of a deleted Study: who owned it and when it was created and deleted.
+
+    No title and no content. It keeps the new-Study quota honest: deleting a Study must never
+    give its owner another one within the same 24 hours."""
+
+    __tablename__ = "deleted_studies"
+    __table_args__ = (Index("ix_deleted_studies_owner_id_created_at", "owner_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # the Study's id
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # of the Study
+    deleted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
 
 
 class Revision(Base):
@@ -657,6 +677,9 @@ class Run(Base):
     reused_from_run_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("runs.id", ondelete="SET NULL")
     )
+    # The source run's id, end time, hardware and backend, written when the source run is
+    # deleted with its Study (UI round 2): a reused result keeps saying where it came from.
+    reuse_origin: Mapped[dict[str, Any] | None] = mapped_column()
     # Configuration.
     seed: Mapped[int | None] = mapped_column(BigInteger)
     fidelity: Mapped[str | None] = mapped_column(Text)
@@ -763,6 +786,11 @@ class ComputeLedgerEntry(Base):
         ForeignKey("studies.id", ondelete="SET NULL")
     )
     run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    # Set when the row's Study is deleted (study_id becomes NULL): the spend still counts
+    # against this owner's daily quota. NULL while the Study exists (the owner is the Study's).
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
     provider: Mapped[str] = mapped_column(Text)
     usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))
     basis: Mapped[str] = mapped_column(Text)
@@ -962,6 +990,10 @@ class ModelCall(Base):
     paper_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("papers.id", ondelete="SET NULL"))
     study_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("studies.id", ondelete="SET NULL")
+    )
+    # Set when the row's Study is deleted (see ComputeLedgerEntry.owner_id).
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()

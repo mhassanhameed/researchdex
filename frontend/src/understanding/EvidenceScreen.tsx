@@ -2,7 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ChevronLeft, CircleCheck } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { understandingQuery } from "@/api/client";
+import { studyQuery, understandingQuery } from "@/api/client";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -15,9 +17,19 @@ export function EvidenceScreen() {
   const { studyId, evidenceId } = useParams({ from: "/app/studies/$studyId/evidence/$evidenceId" });
   const { data, isPending, error } = useQuery(understandingQuery(studyId));
   const evidence = data?.evidence.find((item) => item.id === evidenceId);
+  const study = useQuery(studyQuery(studyId));
+  useDocumentTitle(evidence ? `Page ${evidence.page} of the paper` : "Quote", study.data?.title);
 
   return (
-    <section className="grid gap-5">
+    <section className="grid gap-3">
+      <Breadcrumbs
+        trail={[
+          { label: "Studies" },
+          { label: study.data?.title ?? "Study", studyId, userText: Boolean(study.data) },
+          { label: "The paper", studyId, tab: "paper" },
+        ]}
+        here={evidence ? `Page ${evidence.page}` : "Quote"}
+      />
       <button
         type="button"
         onClick={() => window.history.back()}

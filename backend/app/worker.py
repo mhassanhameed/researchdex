@@ -23,6 +23,7 @@ from app.core.llm.gateway import build_gateway
 from app.core.logging import configure_logging, get_logger
 from app.db.redis import create_redis
 from app.db.session import create_engine, create_session_factory
+from app.studies.deletion import Deleter, due_deletions
 from app.studies.overview import Assistant, due_overviews, due_questions
 from app.studies.pipeline import Pipeline, build_pipeline, due_real_studies
 from app.studies.reconciler import tick
@@ -34,6 +35,7 @@ STEP_TASK: Final = "pipeline.advance_study"
 CLEANUP_TASK: Final = "reconciler.clear_stalled"
 OVERVIEW_TASK: Final = "assist.overview"
 QUESTION_TASK: Final = "assist.question"
+DELETE_TASK: Final = "studies.delete"
 QUEUE: Final = "reconciler"
 PIPELINE_QUEUE: Final = "pipeline"
 STALLED_AFTER_SECONDS: Final = 60
@@ -58,7 +60,14 @@ async def reconcile_once(
 async def clear_stalled_jobs(manager: JobManager) -> int:
     """A killed worker leaves its job in `doing` forever. These jobs are safe to drop."""
     cleared = 0
-    for task_name in (TICK_TASK, CLEANUP_TASK, STEP_TASK, OVERVIEW_TASK, QUESTION_TASK):
+    for task_name in (
+        TICK_TASK,
+        CLEANUP_TASK,
+        STEP_TASK,
+        OVERVIEW_TASK,
+        QUESTION_TASK,
+        DELETE_TASK,
+    ):
         stalled = await manager.get_stalled_jobs(
             seconds_since_heartbeat=STALLED_AFTER_SECONDS, task_name=task_name
         )
@@ -102,12 +111,27 @@ async def enqueue_due_assists(app: procrastinate.App, factory: SessionFactory) -
     return queued
 
 
+async def enqueue_due_deletions(app: procrastinate.App, factory: SessionFactory) -> int:
+    """Queue each Study whose owner deleted it while it was working (UI round 2)."""
+    queued = 0
+    for study_id in await due_deletions(factory):
+        try:
+            await app.configure_task(
+                DELETE_TASK, queue=PIPELINE_QUEUE, queueing_lock=f"delete:{study_id}"
+            ).defer_async(study_id=str(study_id))
+        except AlreadyEnqueued:
+            continue
+        queued += 1
+    return queued
+
+
 def build_app(
     settings: Settings,
     store: EventStore,
     factory: SessionFactory,
     pipeline: Pipeline,
     assistant: Assistant | None = None,
+    deleter: Deleter | None = None,
 ) -> procrastinate.App:
     connector = procrastinate.PsycopgConnector(conninfo=libpq_url(str(settings.database_url)))
     app = procrastinate.App(connector=connector)
@@ -119,6 +143,13 @@ def build_app(
         await enqueue_due_steps(app, factory)
         if assistant is not None:
             await enqueue_due_assists(app, factory)
+        if deleter is not None:
+            await enqueue_due_deletions(app, factory)
+
+    @app.task(name=DELETE_TASK, queue=PIPELINE_QUEUE)
+    async def delete_study(study_id: str) -> None:
+        if deleter is not None:
+            await deleter.run(UUID(study_id))
 
     @app.task(name=STEP_TASK, queue=PIPELINE_QUEUE)
     async def advance_study(study_id: str) -> None:
@@ -150,7 +181,16 @@ async def run(settings: Settings) -> None:
     artifacts = S3ArtifactStore(settings)
     gateway = build_gateway(settings, factory)
     pipeline = build_pipeline(settings, factory, store, artifacts, gateway)
-    app = build_app(settings, store, factory, pipeline, Assistant(factory, artifacts, gateway))
+    deleter = Deleter(
+        sessions=factory,
+        artifacts=artifacts,
+        execution=pipeline.execution,
+        inference=pipeline.inference,
+        lease=pipeline.lease,
+    )
+    app = build_app(
+        settings, store, factory, pipeline, Assistant(factory, artifacts, gateway), deleter
+    )
     logger.info("worker_started", fake_pipeline=settings.fake_pipeline_enabled)
     try:
         async with app.open_async():

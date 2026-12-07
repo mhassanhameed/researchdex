@@ -126,6 +126,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Invites */
+        get: operations["list_invites_api_v1_ops_invites_get"];
+        put?: never;
+        /** Create Invite */
+        post: operations["create_invite_api_v1_ops_invites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/invites/{invite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Invite */
+        delete: operations["revoke_invite_api_v1_ops_invites__invite_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops/summary": {
         parameters: {
             query?: never;
@@ -211,6 +246,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/studies/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Studies
+         * @description Delete up to 50 Studies: the same rules for each, one result per id.
+         */
+        post: operations["delete_studies_api_v1_studies_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/upload": {
         parameters: {
             query?: never;
@@ -239,7 +294,12 @@ export interface paths {
         get: operations["get_study_api_v1_studies__study_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Study
+         * @description Delete a Study and everything that belongs only to it. A Study that is still working is
+         *     refused (409 `study_active`) unless `stop` is set; its runs are then stopped first.
+         */
+        delete: operations["delete_study_api_v1_studies__study_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -870,6 +930,34 @@ export interface components {
             method: "password" | "google";
             user: components["schemas"]["UserOut"];
         };
+        /** BulkDeleteItem */
+        BulkDeleteItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Message */
+            message: string | null;
+            outcome: components["schemas"]["DeleteOutcome"];
+            /** Title */
+            title: string | null;
+        };
+        /** BulkDeleteOut */
+        BulkDeleteOut: {
+            /** Results */
+            results: components["schemas"]["BulkDeleteItem"][];
+        };
+        /** BulkDeleteRequest */
+        BulkDeleteRequest: {
+            /** Ids */
+            ids: string[];
+            /**
+             * Stop
+             * @default false
+             */
+            stop: boolean;
+        };
         /** BundleFileOut */
         BundleFileOut: {
             /** Bytes */
@@ -911,6 +999,13 @@ export interface components {
          */
         ComparisonOut: {
             classification: components["schemas"]["StudyClassName"] | null;
+            /**
+             * Experiment Names
+             * @description A readable name per experiment id, read by code from the plan's parameter values ("64 hidden units"). Added when the report is served; not part of the frozen copy.
+             */
+            experiment_names: {
+                [key: string]: string;
+            };
             /**
              * Generated At
              * Format: date-time
@@ -1053,6 +1148,12 @@ export interface components {
             /** Llm Usd */
             llm_usd: string;
         };
+        /**
+         * DeleteOutcome
+         * @description What happened to one Study in a delete request (UI round 2).
+         * @enum {string}
+         */
+        DeleteOutcome: "deleted" | "stopping" | "not_found" | "active" | "failed";
         /** DependencyCheck */
         DependencyCheck: {
             /** Error */
@@ -1102,7 +1203,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.28.0
+             * @default 0.30.0
              */
             schema_version: string;
             /** Seq */
@@ -1195,6 +1296,13 @@ export interface components {
             budget_usd: string;
             /** Execution Complete */
             execution_complete: boolean;
+            /**
+             * Experiment Names
+             * @description A readable name per experiment id in the plan.
+             */
+            experiment_names: {
+                [key: string]: string;
+            };
             implementation: components["schemas"]["ImplementationOut"] | null;
             /** Notice */
             notice: string | null;
@@ -1563,6 +1671,50 @@ export interface components {
             /** Validation */
             validation: components["schemas"]["ValidationChangeOut"][];
         };
+        /**
+         * InviteCreateRequest
+         * @description An admin asks for a new single-use invite code (UI round 2).
+         */
+        InviteCreateRequest: {
+            /**
+             * Days
+             * @default 7
+             */
+            days: number;
+        };
+        /** InviteCreatedOut */
+        InviteCreatedOut: {
+            /** Code */
+            code: string;
+            invite: components["schemas"]["InviteOut"];
+        };
+        /** InviteList */
+        InviteList: {
+            /** Invites */
+            invites: components["schemas"]["InviteOut"][];
+        };
+        /**
+         * InviteOut
+         * @description An invite code that can still be used. The code itself is shown once, when created.
+         */
+        InviteOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Hint */
+            hint: string;
+            /** Id */
+            id: string;
+        };
         JsonValue: unknown;
         /** LabExperimentOut */
         LabExperimentOut: {
@@ -1722,6 +1874,11 @@ export interface components {
         };
         /** MetricSeriesOut */
         MetricSeriesOut: {
+            /**
+             * Label
+             * @description The paper's words for this metric, when the comparison reads a target from this series; null otherwise (the page then puts `name` into words).
+             */
+            label: string | null;
             /** Name */
             name: string;
             /** Nonfinite */
@@ -2196,6 +2353,11 @@ export interface components {
             entry_key: string | null;
             /** Est Cost Usd */
             est_cost_usd: string | null;
+            /**
+             * Experiment Name
+             * @description What sets the run's experiment apart in its plan ("64 hidden units").
+             */
+            experiment_name: string | null;
             failure_class: components["schemas"]["FailureClass"] | null;
             /** Failure Detail */
             failure_detail: string | null;
@@ -2304,6 +2466,11 @@ export interface components {
             entry_key: string | null;
             /** Est Cost Usd */
             est_cost_usd: string | null;
+            /**
+             * Experiment Name
+             * @description What sets the run's experiment apart in its plan ("64 hidden units").
+             */
+            experiment_name: string | null;
             failure_class: components["schemas"]["FailureClass"] | null;
             /** Failure Detail */
             failure_detail: string | null;
@@ -2445,6 +2612,17 @@ export interface components {
             /** Revision Number */
             revision_number: number;
         };
+        /** StudyDeleteOut */
+        StudyDeleteOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            outcome: components["schemas"]["DeleteOutcome"];
+            /** Title */
+            title: string;
+        };
         /** StudyList */
         StudyList: {
             /** Studies */
@@ -2452,6 +2630,7 @@ export interface components {
         };
         /** StudyOut */
         StudyOut: {
+            classification: components["schemas"]["StudyClassName"] | null;
             /**
              * Created At
              * Format: date-time
@@ -2466,6 +2645,8 @@ export interface components {
             id: string;
             /** Is Fake */
             is_fake: boolean;
+            /** Paper Title */
+            paper_title: string | null;
             status: components["schemas"]["StudyStatus"];
             /** Title */
             title: string;
@@ -2945,6 +3126,88 @@ export interface operations {
             };
         };
     };
+    list_invites_api_v1_ops_invites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteList"];
+                };
+            };
+        };
+    };
+    create_invite_api_v1_ops_invites_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteCreatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_invite_api_v1_ops_invites__invite_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_summary_api_v1_ops_summary_get: {
         parameters: {
             query?: never;
@@ -3084,6 +3347,39 @@ export interface operations {
             };
         };
     };
+    delete_studies_api_v1_studies_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkDeleteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     upload_study_api_v1_studies_upload_post: {
         parameters: {
             query?: never;
@@ -3130,6 +3426,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_study_api_v1_studies__study_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Also stop the Study if it is still working. */
+                stop?: boolean;
+            };
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyDeleteOut"];
                 };
             };
             /** @description Validation Error */

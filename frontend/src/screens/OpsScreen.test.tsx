@@ -34,6 +34,9 @@ function show(first: OpsSummary, after: OpsSummary) {
         current = after;
         return Promise.resolve(new Response(JSON.stringify(after.pause)));
       }
+      if (url.includes("/ops/invites")) {
+        return Promise.resolve(new Response(JSON.stringify({ invites: [] })));
+      }
       expect(url).toContain("/ops/summary");
       return Promise.resolve(new Response(JSON.stringify(current)));
     }),

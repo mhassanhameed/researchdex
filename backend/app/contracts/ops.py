@@ -55,3 +55,28 @@ class OpsSummaryOut(Contract):
     spend_by_day: list[DaySpend]  # the last 7 days, newest first, days with no spend included
     spend_by_study: list[StudySpend]  # the 20 most expensive Studies over the same 7 days
     failures: list[Failure]  # the 20 most recent, last 7 days
+
+
+class InviteCreateRequest(Contract):
+    """An admin asks for a new single-use invite code (UI round 2)."""
+
+    days: int = Field(default=7, ge=1, le=30)  # until it expires
+
+
+class InviteOut(Contract):
+    """An invite code that can still be used. The code itself is shown once, when created."""
+
+    id: str  # SHA-256 of the code: names it without revealing it
+    hint: str  # its first characters, to tell codes apart
+    created_at: datetime
+    expires_at: datetime
+    created_by: str | None  # the admin's email; None for `make invite`
+
+
+class InviteCreatedOut(Contract):
+    code: str  # shown once
+    invite: InviteOut
+
+
+class InviteList(Contract):
+    invites: list[InviteOut]  # unused and not expired, newest first

@@ -228,6 +228,79 @@ Design: `docs/adr/0017-google-sign-in.md`. Off (and the button hidden) until bot
    `docker compose -f /opt/researchdex/compose.prod.yml --env-file /opt/researchdex/.env up -d worker`.
 3. The last line is outside our code: the Anthropic workspace limit and the Modal spending limit.
 
+## Invites from the Ops page (December 2026)
+
+An admin can make, copy and revoke invite codes on **Ops → Invites** instead of the command in
+step 1 above (which still works).
+
+- A code is shown once, when it is made. The list shows only its first four characters, when it
+  expires and who made it. **Copy sign-up link** gives `https://<RDX_HOST>/register#invite=<code>`;
+  the sign-up page fills the code in and removes it from the address bar.
+- **Revoke** ends a code at once (its expiry is set to now; the row stays for the audit log).
+- Making and revoking are in the audit log (`auth.invite_created`, `auth.invite_revoked`) and are
+  limited to `RATE_INVITE_PER_HOUR` (20) per admin.
+
+## Deleting studies (December 2026)
+
+Owners delete their own studies from the study page (**… → Delete study**) or the list
+(**Delete selected**, up to 50 at once).
+
+- **What is removed:** the study and everything that belongs only to it: revisions, plans, runs
+  and their files, generated code, results, the report and any share link (which stops working
+  at once), questions, estimates and Lab runs. The paper's PDF and its parsed text are removed
+  only when no other study uses the same paper. Objects are removed from the store only when no
+  remaining row refers to them.
+- **What stays:** cost records. Each `model_calls` and `compute_ledger` row keeps its cost and
+  its owner (`owner_id`) with `study_id` empty, and `deleted_studies` keeps one line per deleted
+  study (id, owner, times; no title or content). Daily limits therefore do not reset when a
+  study is deleted. The audit log keeps a `study.deleted` line: who, when, the title and counts.
+- **A study that is still working** is stopped first: it disappears from every page at once,
+  the worker cancels its runs through the usual cancel path, records their cost, then deletes
+  it (normally within a minute; a step that had already started is allowed to finish).
+- **Backups still hold deleted data until they rotate.** `backup.sh` keeps 7 days on the VM,
+  and the copies in Azure Blob follow that container's own retention. If something must be gone
+  everywhere sooner, delete the backups that contain it by hand (on the VM:
+  `/var/backups/researchdex/<stamp>/`; in Azure: the blobs with the same stamps) and take a
+  fresh backup.
+- Package archives made before this release sit under `packages/<digest>.tar.gz` and are not
+  removed by a delete (new ones are under `packages/<revision id>/`). They hold generated code
+  and metrics, no paper text; remove them by hand if wanted.
+- **Do not delete the evaluation studies** (the `s7_*`, `DoD` and real-paper studies).
+  `eval/results/stage7/e8_e9.json` cannot be regenerated without them, and the runs behind E3,
+  E4 and E8 would be gone. The committed numbers stand either way.
+- A run that reused a deleted study's result keeps the source run's id, date and hardware
+  (`runs.reuse_origin`, migration 0022) and reads "reused from run …, since deleted".
+- If removing files fails, the worker logs `study_delete_objects_left` with the keys that
+  stayed; they are unused and can be removed by hand.
+
+## Summaries for studies made before summaries existed
+
+A study created before the December 2026 UI has no "What this paper is about" text. Opening
+its **Overview** now asks for the summary automatically (shown as "Writing the summary…"; a
+**Write the summary** button appears if asking fails). To write them ahead of time, on the VM
+(after the block in step 0 above):
+
+```bash
+dc exec -T api python -m scripts.assist_backfill <study id>[,<study id>...]
+```
+
+This runs the worker's own code through the configured gateway: it spends real model money in
+production, inside the usual spend caps and each study's budget. `--ask-suggested` also asks
+each suggested question as the study's owner. Study ids are in the page address
+(`/studies/<id>`).
+
+## Old reports and shared copies
+
+- The owner's **Results** page counts distinct settings ("3 our assumption") for every
+  revision, old ones included: the count is taken again from the stored runs each time the page
+  loads. The stored report is not rewritten.
+- A **shared copy** (`/r/<token>`) is frozen: it shows the numbers, verdicts and counts as they
+  were when the report was made, so an old shared report can still read "30 our assumption".
+  To share the corrected count, the owner revokes the link and creates a new one after the
+  study has a new revision; there is no way to rewrite a frozen copy, by design.
+- Experiment names ("64 hidden units") are labels read from the plan when a page is served, on
+  shared pages too; they are not part of the frozen copy and change no number.
+
 ## Backups
 
 - `backup.sh` writes `/var/backups/researchdex/<stamp>/`:

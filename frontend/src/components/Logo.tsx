@@ -13,14 +13,14 @@ export function Logo({
         <rect x="2" y="2" width="20" height="20" rx="6" fill="var(--color-accent)" />
         <path
           d="M8 7.5h5.5M8 11h8M8 14.5h3.5"
-          stroke="#fff"
+          stroke="var(--color-on-accent)"
           strokeWidth="1.6"
           strokeLinecap="round"
           opacity="0.85"
         />
         <path
           d="m13.5 15.2 1.8 1.8 3.2-3.6"
-          stroke="#fff"
+          stroke="var(--color-on-accent)"
           strokeWidth="1.8"
           fill="none"
           strokeLinecap="round"

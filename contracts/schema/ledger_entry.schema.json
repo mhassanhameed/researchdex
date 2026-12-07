@@ -38,7 +38,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.28.0/ledger_entry.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.30.0/ledger_entry.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -133,5 +133,5 @@
   ],
   "title": "LedgerEntry",
   "type": "object",
-  "x-schema-version": "0.28.0"
+  "x-schema-version": "0.30.0"
 }

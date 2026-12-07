@@ -1,12 +1,15 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowRight, ChevronLeft } from "lucide-react";
-import { useEffect, useMemo } from "react";
-import { studyQuery } from "@/api/client";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { ArrowRight, Ellipsis, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { executionQuery, studyQuery } from "@/api/client";
+import { ExperimentNamesProvider } from "@/copy/experiments";
 import { StatusPill } from "@/components/pills";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { Menu, MenuItem } from "@/components/ui/menu";
 import { Tab, TabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { DEMO } from "@/demo/demo";
 import type { StudyEvent } from "@/live/eventReducer";
@@ -14,6 +17,8 @@ import { useLiveState } from "@/live/liveStore";
 import { displayedStatus } from "@/live/timeline";
 import { useCoalescedInvalidate } from "@/live/useCoalescedInvalidate";
 import { useStudyStream } from "@/live/useStudyStream";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
+import { DeleteStudiesDialog } from "./DeleteStudiesDialog";
 import { ActivityTab } from "./ActivityTab";
 import { CodeTab } from "./CodeTab";
 import { LabTab } from "./LabTab";
@@ -77,12 +82,10 @@ export function StudyScreen() {
     });
   };
 
-  useEffect(() => {
-    document.title = `${study.title} · ResearchDex`;
-    return () => {
-      document.title = "ResearchDex";
-    };
-  }, [study.title]);
+  useDocumentTitle(study.is_fake ? null : TAB_LABELS[tab], study.title);
+  const [deleting, setDeleting] = useState(false);
+  // Experiments are named in words on every tab; the names come with the plan.
+  const execution = useQuery({ ...executionQuery(studyId), enabled: !study.is_fake });
 
   const props: StudyTabProps = {
     studyId,
@@ -94,97 +97,114 @@ export function StudyScreen() {
   };
 
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(value) => go(value as TabId)}
-      className="grid grid-cols-1 gap-6"
-    >
-      <div className="sticky top-14 z-20 -mx-4 border-b border-line bg-paper/95 px-4 pt-3 backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:-mx-6 sm:px-6">
-        <Link
-          to="/"
-          className="mb-1 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted hover:text-ink"
-        >
-          <ChevronLeft aria-hidden className="size-3.5" />
-          Studies
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1
-              data-user-text
-              className="min-w-0 truncate text-xl font-semibold tracking-tight sm:text-2xl"
-              title={study.title}
-            >
-              {study.title}
-            </h1>
-            <span
-              aria-live="polite"
-              className="inline-flex"
-              data-testid="study-status"
-              data-status={status}
-            >
-              <StatusPill status={status} />
-            </span>
-            {study.is_fake ? <SimulatedBadge /> : null}
+    <ExperimentNamesProvider names={execution.data?.experiment_names}>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => go(value as TabId)}
+        className="grid grid-cols-1 gap-6"
+      >
+        <div className="sticky top-14 z-20 -mx-4 border-b border-line bg-paper/95 px-4 pt-3 backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:-mx-6 sm:px-6">
+          <Breadcrumbs trail={[{ label: "Studies" }]} here={TAB_LABELS[tab]} />
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h1
+                data-user-text
+                className="min-w-0 truncate text-xl font-semibold tracking-tight sm:text-2xl"
+                title={study.title}
+              >
+                {study.title}
+              </h1>
+              <span
+                aria-live="polite"
+                className="inline-flex"
+                data-testid="study-status"
+                data-status={status}
+              >
+                <StatusPill status={status} />
+              </span>
+              {study.is_fake ? <SimulatedBadge /> : null}
+            </div>
+            <div className="flex items-center gap-2">
+              {action && tab !== "overview" && tab !== action.tab ? (
+                <Button
+                  onClick={() => go(action.tab, { anchor: action.anchor })}
+                  data-testid="primary-action"
+                >
+                  {action.label}
+                  <ArrowRight aria-hidden />
+                </Button>
+              ) : null}
+              {DEMO ? null : (
+                <Menu
+                  label="More actions"
+                  testId="study-menu"
+                  triggerClassName="grid size-11 place-items-center rounded-md text-ink-soft transition-colors hover:bg-n-100 hover:text-ink active:bg-n-150 aria-expanded:bg-n-100 sm:size-9"
+                  trigger={<Ellipsis aria-hidden className="size-5" />}
+                >
+                  <MenuItem tone="danger" onSelect={() => setDeleting(true)}>
+                    <Trash2 aria-hidden />
+                    Delete study
+                  </MenuItem>
+                </Menu>
+              )}
+            </div>
           </div>
-          {action && tab !== "overview" && tab !== action.tab ? (
-            <Button
-              onClick={() => go(action.tab, { anchor: action.anchor })}
-              data-testid="primary-action"
-            >
-              {action.label}
-              <ArrowRight aria-hidden />
-            </Button>
-          ) : null}
+          <TabList aria-label="Study sections" className={study.is_fake ? "hidden" : "mt-2"}>
+            {TABS.map((id) => (
+              <Tab key={id} value={id}>
+                {TAB_LABELS[id]}
+              </Tab>
+            ))}
+          </TabList>
         </div>
-        <TabList aria-label="Study sections" className={study.is_fake ? "hidden" : "mt-2"}>
-          {TABS.map((id) => (
-            <Tab key={id} value={id}>
-              {TAB_LABELS[id]}
-            </Tab>
-          ))}
-        </TabList>
-      </div>
 
-      {refused ? (
-        <Callout tone="warning" title="Live updates stopped">
-          Log in again, then reload this page to see new steps as they happen.
-        </Callout>
-      ) : null}
-      {study.is_fake ? (
-        <Callout tone="neutral">
-          This is a simulated pipeline for testing: no paper is analysed and no experiment is run.
-        </Callout>
-      ) : null}
+        <DeleteStudiesDialog
+          studies={[{ id: studyId, title: study.title, status }]}
+          open={deleting}
+          onOpenChange={setDeleting}
+          onDone={() => navigate({ to: "/", search: {} })}
+        />
+        {refused ? (
+          <Callout tone="warning" title="Live updates stopped">
+            Log in again, then reload this page to see new steps as they happen.
+          </Callout>
+        ) : null}
+        {study.is_fake ? (
+          <Callout tone="neutral">
+            This is a simulated pipeline for testing: no paper is analysed and no experiment is run.
+          </Callout>
+        ) : null}
 
-      {study.is_fake ? (
-        <div className="grid grid-cols-1 gap-6">
-          <ActivityTab {...props} />
-        </div>
-      ) : (
-        <>
-          <TabPanel value="overview">
-            <OverviewTab {...props} />
-          </TabPanel>
-          <TabPanel value="paper">
-            <PaperTab {...props} />
-          </TabPanel>
-          <TabPanel value="code">
-            <CodeTab {...props} impl={search.impl} file={search.file} />
-          </TabPanel>
-          <TabPanel value="results">
-            <ResultsTab {...props} />
-          </TabPanel>
-          <TabPanel value="missing">
-            <MissingTab {...props} />
-          </TabPanel>
-          <TabPanel value="lab">
-            <LabTab {...props} />
-          </TabPanel>
-          <TabPanel value="activity">
+        {study.is_fake ? (
+          <div className="grid grid-cols-1 gap-6">
             <ActivityTab {...props} />
-          </TabPanel>
-        </>
-      )}
-    </Tabs>
+          </div>
+        ) : (
+          <>
+            <TabPanel value="overview">
+              <OverviewTab {...props} />
+            </TabPanel>
+            <TabPanel value="paper">
+              <PaperTab {...props} />
+            </TabPanel>
+            <TabPanel value="code">
+              <CodeTab {...props} impl={search.impl} file={search.file} />
+            </TabPanel>
+            <TabPanel value="results">
+              <ResultsTab {...props} />
+            </TabPanel>
+            <TabPanel value="missing">
+              <MissingTab {...props} />
+            </TabPanel>
+            <TabPanel value="lab">
+              <LabTab {...props} />
+            </TabPanel>
+            <TabPanel value="activity">
+              <ActivityTab {...props} />
+            </TabPanel>
+          </>
+        )}
+      </Tabs>
+    </ExperimentNamesProvider>
   );
 }

@@ -29,52 +29,128 @@ export async function visibleText(page: Page): Promise<string> {
   });
 }
 
+/**
+ * An experiment id as the model writes it (UI round 2, D4): lower-case words joined by
+ * underscores with a digit somewhere ("mlp_h64", "resnet_20_cifar"), or any three-part
+ * snake_case token. Pages name experiments in words; ids live in Technical details.
+ */
+export const EXPERIMENT_ID =
+  /\b(?=[a-z0-9_]*\d)[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|\b[a-z]+(?:_[a-z0-9]+){2,}\b/;
+
 export async function expectPlain(page: Page, where: string): Promise<void> {
   const text = await visibleText(page);
-  const match = JARGON.exec(text);
+  const match = JARGON.exec(text) ?? EXPERIMENT_ID.exec(text);
   const context = match ? text.slice(Math.max(0, match.index - 60), match.index + 60) : "";
   expect(match, `${where}: internal code "${match?.[0]}" in “…${context}…”`).toBeNull();
 }
 
-/** axe on the page as shown: zero serious or critical violations. */
-export async function expectAccessible(page: Page, where: string): Promise<void> {
+/**
+ * Switch the page between the light and dark theme the way a person's system does (the app
+ * follows the system unless a choice was saved), and wait for the class the theme hangs on.
+ */
+export async function setScheme(page: Page, scheme: "light" | "dark"): Promise<void> {
+  await page.emulateMedia({ colorScheme: scheme });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.classList.contains("dark")))
+    .toBe(scheme === "dark");
+  await page.waitForTimeout(150); // charts redraw with the theme's colours
+}
+
+async function violations(page: Page): Promise<string[]> {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
-  const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(
-    bad.map(
+  return results.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map(
       (v) =>
         `${v.id} (${v.impact}): ${v.nodes
           .map((n) => n.target.join(" "))
           .slice(0, 3)
           .join(", ")}`,
-    ),
-    `${where}: accessibility`,
-  ).toEqual([]);
+    );
 }
 
-/** No horizontal scroll, then a PNG at 1440 and at 390 px wide into docs/ui/screenshots. */
+/** axe on the page as shown, in the light and the dark theme: zero serious or critical. */
+export async function expectAccessible(page: Page, where: string): Promise<void> {
+  expect(await violations(page), `${where}: accessibility (light)`).toEqual([]);
+  await setScheme(page, "dark");
+  const dark = await violations(page);
+  await setScheme(page, "light");
+  expect(dark, `${where}: accessibility (dark)`).toEqual([]);
+}
+
+/**
+ * The paper's page is really drawn (UI round 2, D2): a visible canvas is not enough, since a
+ * canvas that failed to draw is a white box. Counts pixels that are not near white.
+ */
+export async function expectPageDrawn(page: Page, where: string): Promise<void> {
+  const sheet = page.getByTestId("pdf-page").first();
+  await expect(sheet, `${where}: page drawn`).toHaveAttribute("data-drawn", "true", {
+    timeout: 30_000,
+  });
+  const ink = await sheet.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const context = canvas.getContext("2d");
+    if (!context || canvas.width === 0 || canvas.height === 0) return 0;
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let dark = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const [r = 255, g = 255, b = 255, alpha = 0] = data.subarray(i, i + 4);
+      if (alpha > 0 && r + g + b < 600) dark += 1;
+    }
+    return dark / (data.length / 4);
+  });
+  expect(ink, `${where}: the page canvas is blank`).toBeGreaterThan(0.002);
+  // The page fills its column and the mark sits inside it.
+  const box = await sheet.boundingBox();
+  const mark = await page.getByTestId("evidence-highlight").first().boundingBox();
+  const viewport = page.viewportSize();
+  expect(box && viewport && box.width > viewport.width * 0.5, `${where}: page width`).toBe(true);
+  expect(
+    box && mark && mark.x >= box.x - 1 && mark.x + mark.width <= box.x + box.width + 1,
+    `${where}: highlight inside the page`,
+  ).toBe(true);
+}
+
+/**
+ * No horizontal scroll, then a PNG at 1440 and at 390 px wide, in the light and the dark theme,
+ * into docs/ui/screenshots.
+ */
 export async function shoot(
   page: Page,
   name: string,
   dir = "../docs/ui/screenshots",
 ): Promise<void> {
-  for (const [width, height] of [
-    [1440, 900],
-    [390, 844],
-  ] as const) {
-    await page.setViewportSize({ width, height });
-    // From the top: a full-page capture taken while scrolled paints sticky headers mid-page.
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(250);
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    );
-    expect(overflow, `${name} at ${width}px scrolls sideways`).toBeLessThanOrEqual(0);
-    const pixels = await page.evaluate(() => document.documentElement.scrollHeight);
-    await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: pixels < 12000 });
+  for (const scheme of ["light", "dark"] as const) {
+    await setScheme(page, scheme);
+    // Light keeps the names it always had; dark adds "-dark".
+    const suffix = scheme === "dark" ? "-dark" : "";
+    for (const [width, height] of [
+      [1440, 900],
+      [390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      // From the top: a full-page capture taken while scrolled paints sticky headers mid-page.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(250);
+      // A paper page redraws at the new width: wait for it, or the capture shows a white box.
+      if (await page.getByTestId("pdf-page").count()) {
+        await expect(page.getByTestId("pdf-page").first()).toHaveAttribute("data-drawn", "true", {
+          timeout: 30_000,
+        });
+      }
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow, `${name} at ${width}px scrolls sideways`).toBeLessThanOrEqual(0);
+      const pixels = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.screenshot({
+        path: `${dir}/${name}-${width}${suffix}.png`,
+        fullPage: pixels < 12000,
+      });
+    }
   }
+  await setScheme(page, "light");
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 

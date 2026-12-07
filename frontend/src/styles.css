@@ -70,6 +70,43 @@
   --color-accent-soft: var(--color-a-50);
   --color-sim-bg: var(--color-warning-bg);
   --color-sim-ink: var(--color-warning);
+  /* Text on a filled accent or danger control, and the inverse surface (toasts, tooltips). */
+  --color-on-accent: #ffffff;
+  --color-accent-pressed: var(--color-a-800);
+  --color-danger-solid: #b42318;
+  --color-danger-solid-hover: #9a1d13;
+  --color-danger-solid-pressed: #7f180f;
+  --color-on-danger: #ffffff;
+  --color-inverse: var(--color-n-900);
+  --color-inverse-line: var(--color-n-800);
+  --color-on-inverse: #ffffff;
+  --color-success-on-inverse: #7ed3a1;
+  --color-danger-on-inverse: #f59a92;
+  --color-scrim: rgb(13 20 21 / 0.3);
+  /* The PDF page is paper: white in both themes. */
+  --color-page: #ffffff;
+  --color-page-muted: #5a676d;
+  --color-highlight: rgb(250 204 21 / 0.4);
+  --color-highlight-line: #b45309;
+
+  /* charts: three series (dashes back up the hue), axis ink, grid, and the verdict bands */
+  --color-chart-1: #1f6fb2;
+  --color-chart-2: #c2571a;
+  --color-chart-3: #6b4fa0;
+  --color-chart-ink: #5a676d;
+  --color-chart-grid: #dcdfdf;
+  --color-band-strict: #cdebd8;
+
+  /* code: GitHub's light palette, every colour >= 4.5:1 on the surface */
+  --color-code: #1f2328;
+  --color-code-comment: #57606a;
+  --color-code-keyword: #cf222e;
+  --color-code-string: #0a3069;
+  --color-code-number: #0550ae;
+  --color-code-function: #8250df;
+  --color-code-builtin: #953800;
+  --color-code-deleted: #82071e;
+  --color-code-inserted: #116329;
 
   /* type scale (px / line-height) */
   --text-xs: 0.75rem;
@@ -103,6 +140,8 @@
 
   --animate-fade-in: fade-in 160ms ease-out;
   --animate-slide-in: slide-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-rise-in: rise-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-pop-in: pop-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
 
   @keyframes fade-in {
@@ -113,6 +152,18 @@
   @keyframes slide-in {
     from {
       transform: translateX(16px);
+      opacity: 0;
+    }
+  }
+  @keyframes rise-in {
+    from {
+      transform: translateY(6px);
+      opacity: 0;
+    }
+  }
+  @keyframes pop-in {
+    from {
+      transform: scale(0.97);
       opacity: 0;
     }
   }
@@ -127,6 +178,97 @@
   --measure: 72ch;
   --header-h: 3.5rem;
   color-scheme: light;
+}
+
+/*
+ * Dark theme (UI round 2). The same tokens, re-valued: the neutral and accent scales run the
+ * other way (n-0 is still "the surface", n-900 still "the ink"), so every component reads the
+ * tokens it always did. The page sits below the surfaces, as in the light theme.
+ * Contrast on the surface (#141d1f): ink 15.6:1, muted 7.6:1, faint 6.6:1, accent 8.3:1,
+ * every semantic fg >= 6:1 on its own bg. `theme-init.js` sets the class before first paint.
+ */
+html.dark {
+  color-scheme: dark;
+
+  --color-n-0: #141d1f;
+  --color-n-25: #182224;
+  --color-n-50: #1c2729;
+  --color-n-100: #222e30;
+  --color-n-150: #2a3739;
+  --color-n-200: #334144;
+  --color-n-300: #465558;
+  --color-n-400: #6b7a7d;
+  --color-n-500: #8a9799;
+  --color-n-600: #a3aeb0;
+  --color-n-700: #c0c8c9;
+  --color-n-800: #dbe0e0;
+  --color-n-900: #eef1f1;
+  --color-n-950: #f8fafa;
+
+  --color-a-50: #0f2a2c;
+  --color-a-100: #123437;
+  --color-a-200: #1a4a4e;
+  --color-a-300: #23666b;
+  --color-a-400: #3f9a9d;
+  --color-a-500: #57adb0;
+  --color-a-600: #6cc0c2;
+  --color-a-700: #8fd1d3;
+  --color-a-800: #b3e1e2;
+  --color-a-900: #d6eeee;
+
+  --color-success: #6fcf97;
+  --color-success-bg: #10271a;
+  --color-success-line: #1f4a31;
+  --color-warning: #e9b44c;
+  --color-warning-bg: #2a2110;
+  --color-warning-line: #55431a;
+  --color-danger: #f28b82;
+  --color-danger-bg: #2d1513;
+  --color-danger-line: #5c2a26;
+  --color-info: #7fb4f0;
+  --color-info-bg: #111f30;
+  --color-info-line: #264467;
+
+  --color-paper: #0d1415;
+  --color-faint: #98a4a6;
+  --color-on-accent: #082f33;
+  --color-danger-solid: #c5352a;
+  --color-danger-solid-hover: #d9483b;
+  --color-danger-solid-pressed: #e25d51;
+  --color-inverse-line: var(--color-n-700);
+  --color-on-inverse: #0d1415;
+  --color-success-on-inverse: #1a6b3c;
+  --color-danger-on-inverse: #b42318;
+  --color-scrim: rgb(0 0 0 / 0.6);
+
+  --color-chart-1: #6cb0e8;
+  --color-chart-2: #f0975a;
+  --color-chart-3: #b39ae0;
+  --color-chart-ink: #a3aeb0;
+  --color-chart-grid: #334144;
+  --color-band-strict: #1f4a31;
+
+  --color-code: #e6edf3;
+  --color-code-comment: #9198a1;
+  --color-code-keyword: #ff7b72;
+  --color-code-string: #a5d6ff;
+  --color-code-number: #79c0ff;
+  --color-code-function: #d2a8ff;
+  --color-code-builtin: #ffa657;
+  --color-code-deleted: #ffa198;
+  --color-code-inserted: #7ee787;
+
+  --shadow-xs: 0 1px 0 rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.03);
+  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.7), 0 6px 12px -6px rgb(0 0 0 / 0.5);
+}
+
+/* Changing theme is one step, not a cascade of 150 ms colour transitions. */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
 }
 
 html {
@@ -157,6 +299,25 @@ td,
 
 .measure {
   max-width: var(--measure);
+}
+
+/* A row that scrolls sideways fades at the edge it can still scroll towards. */
+.scroll-fade {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-l),
+    #000 calc(100% - var(--fade-r)),
+    transparent
+  );
+}
+.scroll-fade[data-fade-left="true"] {
+  --fade-l: 28px;
+}
+.scroll-fade[data-fade-right="true"] {
+  --fade-r: 28px;
 }
 
 :focus-visible {
