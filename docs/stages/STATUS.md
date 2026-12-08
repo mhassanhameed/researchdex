@@ -1,5 +1,27 @@
 # Status (21 Nov 2026, overnight session: Stage 7 completion run)
 
+## 7 Dec: UI round 2 merged (PR #15)
+
+Report: `docs/stages/ui-round-2-report.md`; log and decisions: `docs/stages/ui-round-2-progress.md`.
+
+- PR #15 to `main` (explicit base). CI run 47894098265 on `c332c5e`: all 8 jobs green on the
+  first run, the WebKit phone upload test included (it had timed out once locally under load).
+- Squash-merged as **`33db3338d2cac84fcc1f5155f63c01a7079ecb31`** (7 Dec).
+- **Release images from `main`: run 47896097585 green** (push event on that commit). Digests, from
+  its `image-digests` artifact (the ones `make deploy` checks):
+  - api `sha256:1cfddfb2b9cadf4b9c0030dd8384a523990fcfba2afc03e57f823afc4e37c2d5`
+  - web `sha256:09ef3ba3ee1f6d8f89e899a452df60923139c3c81b7ba5f07db5908b8d4d592d`
+- CI on `main` for the merge commit (run 47896097448): 7 of 8 jobs green; the sandbox suite
+  failed on `test_a_forced_preemption_resumes_with_identical_metrics` (`dropped_after_checkpoint
+  > 0`, 1 failed, 34 passed), the timing flake already recorded for Stage 7 and for PR #13. This
+  round changes no file under `backend/app/compute`, `harness`, `backend/tests/sandbox` or
+  `.github`, and the same code passed that suite on the PR's run. The re-run of the failed job
+  did not start (GitHub: `startup_failure`, then "cannot be rerun"), so **that run stays red**;
+  the suite ran again on this docs PR's CI, on the same code.
+- Deploy (Hassan): `make deploy tag=33db3338d2cac84fcc1f5155f63c01a7079ecb31 DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser`.
+  It runs migrations `0021_study_deletion` and `0022_run_reuse_origin` (nullable columns and one
+  new table; no data is rewritten).
+
 ## 7 Dec: product UI overhaul merged (PR #13)
 
 Report: `docs/stages/ui-overhaul-report.md`; log and decisions: `docs/stages/ui-overhaul-progress.md`.
@@ -29,6 +51,7 @@ Report: `docs/stages/ui-overhaul-report.md`; log and decisions: `docs/stages/ui-
 | **Stage 6** | Merged (PR #9). Report: `docs/stages/stage-6-report.md` |
 | **Stage 7** | **Merged** (PR #11, squash `43bc9d2`, 21 Nov). Report: `docs/stages/stage-7-report.md` |
 | **Product UI overhaul** | **Merged** (PR #13, squash `1d1d2f1`, 7 Dec). Report: `docs/stages/ui-overhaul-report.md` |
+| **UI round 2** | **Merged** (PR #15, squash `33db333`, 7 Dec). Report: `docs/stages/ui-round-2-report.md` |
 
 ## 20 Nov (seventh session)
 
