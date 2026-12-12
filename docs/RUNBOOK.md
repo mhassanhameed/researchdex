@@ -220,6 +220,27 @@ Design: `docs/adr/0017-google-sign-in.md`. Off (and the button hidden) until bot
   2. Restore the backup taken before the deploy (below).
   3. Deploy the previous tag.
 
+### Rolling back to a tag built before the repository move (12 Dec 2026)
+
+The repository moved to a new history on 12 Dec 2026. Tags built before that (for example
+`f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb` and `33db3338d2cac84fcc1f5155f63c01a7079ecb31`) are
+commits of the earlier history: their images are still in GHCR under those tags, and their
+Release images runs (with the `image-digests` artifacts that `make deploy` checks) are in the
+archived repository `mhassanhameed/researchdex-archive`. `make deploy` reads the deployed
+commit's files with `git show <tag>:…` and finds the Release run with `gh` in the clone's own
+repository, so run it from a clone of the archive:
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone --branch main git@github.com:mhassanhameed/researchdex-archive.git ~/researchdex-rollback
+cd ~/researchdex-rollback
+make deploy tag=f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser
+```
+
+The digests are checked as usual (the artifacts of run 48913798756 for `f6b2d14` expire on
+12 Mar 2027, those of run 47896097585 for `33db333` on 7 Mar 2027). After they expire, the
+only path is `unverified=1`, which skips the digest check. The commit map from the earlier
+history to the current one is in `docs/history/commit-map.md`.
+
 ## Stop spending now
 
 1. **Ops page → Pause compute** (with a reason). No new run is submitted; runs already in flight

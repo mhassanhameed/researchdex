@@ -1,5 +1,30 @@
 # Status (21 Nov 2026, overnight session: Stage 7 completion run)
 
+## 12 Dec: repository moved; release `ac60df6`
+
+The repository moved to `mhassanhameed/researchdex` with a cleaned history; the earlier
+repository is archived as `mhassanhameed/researchdex-archive` (read-only). Commit hashes in
+older entries below refer to the earlier history; `docs/history/commit-map.md` maps them (for
+example `f6b2d14` → `a8474281`, `33db333` → `6caa6cf8`). The application code is unchanged
+apart from report wording (how the operator is named).
+
+- **Release tag:** `ac60df6eb034d453cb2b6235f27058ca79f82062` (main after the move).
+- **Release images run 48944225224 green.** Digests, from its `image-digests` artifact:
+  - api `sha256:5fb4bc76fd01f7100011118f058651b76962718d85abd3d8f540f96e9565b529`
+  - web `sha256:e724ba4bde8273ef4312b37673b905c534c76e4f47b85890b436c548de1b617e`
+- CI run 48944225243 on that commit: all 8 jobs green on the first run, the sandbox suite
+  included.
+- Deploy: `make deploy tag=ac60df6eb034d453cb2b6235f27058ca79f82062 DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser`.
+  No migration (same schema as `f6b2d14`).
+- **Rollback** to the previous release (`f6b2d14`, built before the move), from a clone of the
+  archive (`docs/RUNBOOK.md`, "Rolling back to a tag built before the repository move"):
+
+  ```bash
+  GIT_LFS_SKIP_SMUDGE=1 git clone --branch main git@github.com:mhassanhameed/researchdex-archive.git ~/researchdex-rollback
+  cd ~/researchdex-rollback
+  make deploy tag=f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser
+  ```
+
 ## 12 Dec: flagship UI redesign merged (PR #17)
 
 Report: `docs/history/redesign-report.md`; log and decisions: `docs/history/redesign-progress.md`.
