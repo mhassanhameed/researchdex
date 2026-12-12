@@ -1,6 +1,7 @@
 # Flagship UI redesign: report
 
-Branch `feat/flagship-ui`, PR #17. Frontend and docs only: no backend, contract, migration,
+Branch `feat/flagship-ui`, PR #17, squash-merged as `f6b2d14` (12 Dec); release images and
+digests in `docs/stages/STATUS.md`. Frontend and docs only: no backend, contract, migration,
 worker or infrastructure change (`git diff origin/main --stat` touches only `frontend/` and
 `docs/`). Rollback point: `33db3338d2cac84fcc1f5155f63c01a7079ecb31`.
 

@@ -141,8 +141,18 @@ Budget: initial JS ≤ ~568 kB gzip (+35%).
   to stay under the repo's 1 MB per-file limit. Final sweep with every section shown: 0 axe,
   0 sideways scroll, 0 console errors (Ops offline excepted) on 16 pages × 2 sizes × 2 themes.
 
-## Next
-- Merge PR #17 once CI is green; record the release image digests in a docs PR.
+## Shipped (12 Dec)
+- PR #17 to `main`. CI run 48906820945 on `a0de70f`: all 8 jobs green.
+- Squash-merged as **`f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb`** (12 Dec).
+- **Release images from `main`: run 48913798756 green** (push event on that commit). Digests, from
+  its `image-digests` artifact (the ones `make deploy` checks):
+  - api `sha256:3eccc69c5529f6db1cd4e9c5e3148dcb615c6fef6a08089918b80ffcf18ac399`
+  - web `sha256:50ea08489a2706106951b3ad79621731fe27c8e9e7af2fbe1077fdb531ae4006`
+- CI on `main` for the merge commit (run 48913798777): all 8 jobs green on the first run, the
+  sandbox suite included.
+- Deploy (Hassan): `make deploy tag=f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser`.
+  Frontend only: no migration. Rollback: the same command with
+  `tag=33db3338d2cac84fcc1f5155f63c01a7079ecb31`.
 
 ## Blockers
 - none

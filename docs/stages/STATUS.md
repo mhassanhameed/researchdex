@@ -1,5 +1,21 @@
 # Status (21 Nov 2026, overnight session: Stage 7 completion run)
 
+## 12 Dec: flagship UI redesign merged (PR #17)
+
+Report: `docs/stages/redesign-report.md`; log and decisions: `docs/stages/redesign-progress.md`.
+
+- PR #17 to `main`. CI run 48906820945 on `a0de70f`: all 8 jobs green.
+- Squash-merged as **`f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb`** (12 Dec).
+- **Release images from `main`: run 48913798756 green** (push event on that commit). Digests, from
+  its `image-digests` artifact (the ones `make deploy` checks):
+  - api `sha256:3eccc69c5529f6db1cd4e9c5e3148dcb615c6fef6a08089918b80ffcf18ac399`
+  - web `sha256:50ea08489a2706106951b3ad79621731fe27c8e9e7af2fbe1077fdb531ae4006`
+- CI on `main` for the merge commit (run 48913798777): all 8 jobs green on the first run, the
+  sandbox suite included.
+- Deploy (Hassan): `make deploy tag=f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser`.
+  Frontend only: no migration. Rollback: the same command with
+  `tag=33db3338d2cac84fcc1f5155f63c01a7079ecb31`.
+
 ## 7 Dec: UI round 2 merged (PR #15)
 
 Report: `docs/stages/ui-round-2-report.md`; log and decisions: `docs/stages/ui-round-2-progress.md`.
@@ -52,6 +68,7 @@ Report: `docs/stages/ui-overhaul-report.md`; log and decisions: `docs/stages/ui-
 | **Stage 7** | **Merged** (PR #11, squash `43bc9d2`, 21 Nov). Report: `docs/stages/stage-7-report.md` |
 | **Product UI overhaul** | **Merged** (PR #13, squash `1d1d2f1`, 7 Dec). Report: `docs/stages/ui-overhaul-report.md` |
 | **UI round 2** | **Merged** (PR #15, squash `33db333`, 7 Dec). Report: `docs/stages/ui-round-2-report.md` |
+| **Flagship UI redesign** | **Merged** (PR #17, squash `f6b2d14`, 12 Dec). Report: `docs/stages/redesign-report.md` |
 
 ## 20 Nov (seventh session)
 
