@@ -61,6 +61,29 @@ test("a paper is understood, asked about, tested, compared and shared, in plain 
   page,
   browser,
 }) => {
+  // 0. Logged out, "/" is the landing page: plain words, accessible, and it leads to sign in.
+  // "/" has to ask who is signed in (landing or studies list), and for a visitor that answer is
+  // a 401, which the browser logs. That one response, and nothing else, is allowed here.
+  const landingErrors = collectConsoleErrors(page);
+  const failed: string[] = [];
+  page.on("response", (r) => {
+    if (r.status() >= 400) failed.push(`${r.status()} ${new URL(r.url()).pathname}`);
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Run the paper again.");
+  await expectPlain(page, "landing");
+  await expectAccessible(page, "landing");
+  await shoot(page, "landing");
+  expect(failed.filter((f) => !/^401 .*\/auth\/me$/.test(f))).toEqual([]);
+  expect(
+    landingErrors.filter((e) => !/status of 401/.test(e)),
+    "landing: console errors",
+  ).toEqual([]);
+  expect(landingErrors.length).toBeLessThanOrEqual(failed.length);
+  page.removeAllListeners("response");
+  page.removeAllListeners("console");
+  page.removeAllListeners("pageerror");
+
   const errors = collectConsoleErrors(page);
 
   await page.goto("/login");
@@ -172,6 +195,30 @@ test("a paper is understood, asked about, tested, compared and shared, in plain 
     await expectAccessible(page, name);
     await shoot(page, `study-${name.toLowerCase().replace(" ", "-")}`);
   }
+
+  // The pipeline canvas on Overview shows the finished study stage by stage, from its events,
+  // and a stage opens its details.
+  await tab(page, "Overview");
+  const canvas = page.getByTestId("pipeline-canvas");
+  await expect(canvas.getByTestId("stage-read")).toHaveAttribute("data-state", "done");
+  await expect(canvas.getByTestId("stage-compare")).toHaveAttribute("data-state", "done");
+  await expect(canvas.locator('[data-state="running"]')).toHaveCount(0);
+  await shoot(page, "pipeline-canvas");
+  await canvas.getByTestId("stage-runs").click();
+  await expect(page.getByRole("tab", { name: "Results", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByTestId("run-list")).toBeVisible();
+
+  // The command menu jumps to a tab from the keyboard.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("missing");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "Missing details", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 
   // 8. One run's page, and the paper's page behind a quote.
   await tab(page, "Results");

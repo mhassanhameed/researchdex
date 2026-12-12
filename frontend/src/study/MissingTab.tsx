@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Check, CircleHelp, X } from "lucide-react";
+import { cn } from "@/lib/cn";
 import {
   api,
   inferencePreviewQuery,
@@ -46,7 +48,134 @@ function priorText(p: PosteriorParameter): string {
   return `between ${fmtNumber(prior.low ?? 0)} and ${fmtNumber(prior.high ?? 0)}${prior.kind === "log_uniform" ? " (log scale)" : ""}`;
 }
 
-function Unknown({ p, reliable }: { p: PosteriorParameter; reliable: boolean }) {
+interface Prior {
+  kind?: string;
+  low?: number;
+  high?: number;
+  categories?: string[];
+}
+
+/**
+ * Where the estimate sits in the range we searched: the track is the possible range (log scale
+ * when the search was), the band the 90% interval, the darker band the middle half, the dot the
+ * median, the dashed tick the value the earlier runs used. Drawn from the server's quantiles;
+ * an estimate that failed its checks is drawn hatched. The sentence next to it says the same.
+ */
+export function IntervalGraphic({ p, reliable }: { p: PosteriorParameter; reliable: boolean }) {
+  const prior = p.prior as Prior;
+  const { low, high } = prior;
+  if (
+    prior.kind === "categorical" ||
+    low === undefined ||
+    high === undefined ||
+    !(high > low) ||
+    p.q05 === null ||
+    p.q95 === null ||
+    p.median === null
+  )
+    return null;
+  const log = prior.kind === "log_uniform" && low > 0;
+  const f = (x: number) => (log ? Math.log10(x) : x);
+  const pos = (x: number) => {
+    const t = (f(Math.min(Math.max(x, low), high)) - f(low)) / (f(high) - f(low));
+    return `${(Number.isFinite(t) ? t : 0) * 100}%`;
+  };
+  const span = (a: number, b: number) => ({
+    left: pos(a),
+    width: `max(6px, calc(${pos(b)} - ${pos(a)}))`,
+  });
+  const ledger = typeof p.ledger_value === "number" ? p.ledger_value : null;
+  return (
+    <div aria-hidden className="grid gap-1 pt-1" data-testid="interval-graphic">
+      <div className="relative h-7">
+        <div className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-n-100 ring-1 ring-line ring-inset" />
+        <div
+          className={cn(
+            "band-grow absolute top-1/2 h-2 -translate-y-1/2 rounded-full",
+            reliable
+              ? "bg-a-300 shadow-[0_0_12px_var(--color-glow)]"
+              : "bg-[repeating-linear-gradient(135deg,var(--color-warning)_0_3px,transparent_3px_6px)]",
+          )}
+          style={span(p.q05, p.q95)}
+        />
+        {p.q25 !== null && p.q75 !== null ? (
+          <div
+            className={cn(
+              "band-grow absolute top-1/2 h-2 -translate-y-1/2 rounded-full",
+              reliable ? "bg-accent" : "bg-warning",
+            )}
+            style={span(p.q25, p.q75)}
+          />
+        ) : null}
+        <div
+          className="absolute top-1/2 h-5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink"
+          style={{ left: pos(p.median) }}
+        />
+        {ledger !== null ? (
+          <div
+            className="absolute inset-y-0 border-l border-dashed border-ink-soft"
+            style={{ left: pos(ledger) }}
+          />
+        ) : null}
+      </div>
+      <div className="flex justify-between gap-2 font-mono text-[11px] text-faint">
+        <span>{fmtNumber(low)}</span>
+        <span className="flex flex-wrap justify-center gap-x-3">
+          <span>
+            <span className="mr-1 inline-block h-1.5 w-3 rounded-full bg-a-300 align-middle" />
+            90% likely
+          </span>
+          {ledger !== null ? (
+            <span>
+              <span className="mr-1 inline-block h-3 border-l border-dashed border-ink-soft align-middle" />
+              earlier runs
+            </span>
+          ) : null}
+          {log ? <span>log scale</span> : null}
+        </span>
+        <span>{fmtNumber(high)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Probabilities of each category, as bars. */
+function CategoryBars({ p }: { p: PosteriorParameter }) {
+  const entries = Object.entries(p.category_probabilities ?? {});
+  if (!entries.length) return null;
+  return (
+    <ul aria-hidden className="grid gap-1 pt-1">
+      {entries.map(([c, v]) => (
+        <li key={c} className="grid grid-cols-[9rem_minmax(0,1fr)_3rem] items-center gap-2">
+          <span className="truncate font-mono text-[11px] text-ink-soft">{c}</span>
+          <span className="h-1.5 rounded-full bg-n-100">
+            <span
+              className={cn(
+                "band-grow block h-full rounded-full",
+                c === p.map_category ? "bg-accent" : "bg-n-300",
+              )}
+              style={{ width: `${Math.max(2, v * 100)}%` }}
+            />
+          </span>
+          <span className="text-right font-mono text-[11px] text-muted">
+            {(v * 100).toFixed(0)}%
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Unknown({
+  p,
+  reliable,
+  caveat,
+}: {
+  p: PosteriorParameter;
+  reliable: boolean;
+  /** Why the estimate isn't used, from the decision; null while there is no decision. */
+  caveat: string | null;
+}) {
   const ident = p.identifiability ? term(identifiability, p.identifiability) : null;
   return (
     <li className="grid gap-1.5 px-4 py-3" data-testid="posterior">
@@ -67,16 +196,15 @@ function Unknown({ p, reliable }: { p: PosteriorParameter; reliable: boolean }) 
       </p>
       {p.median !== null && p.median !== undefined ? (
         <p className="text-sm text-ink">
-          {reliable ? null : (
-            <span className="font-medium text-warning">
-              Not reliable: this estimate failed its checks.{" "}
-            </span>
+          {reliable || !caveat ? null : (
+            <span className="font-medium text-warning">Not used: {caveat} </span>
           )}
           Most likely around <span className="font-mono">{fmtNumber(p.median)}</span>; 90% likely
           between <span className="font-mono">{fmtNumber(p.q05 ?? 0)}</span> and{" "}
           <span className="font-mono">{fmtNumber(p.q95 ?? 0)}</span>.
         </p>
       ) : null}
+      <IntervalGraphic p={p} reliable={reliable} />
       {p.map_category ? (
         <p className="text-sm text-ink">
           Most likely <span className="font-mono">{p.map_category}</span> (
@@ -86,6 +214,7 @@ function Unknown({ p, reliable }: { p: PosteriorParameter; reliable: boolean }) 
           ).
         </p>
       ) : null}
+      {p.map_category ? <CategoryBars p={p} /> : null}
       <TechnicalDetails>
         <span>{p.path}</span>
         <span>
@@ -134,6 +263,39 @@ function DiffLoader({ studyId, number }: { studyId: string; number: number }) {
   );
 }
 
+function CheckChip({
+  state,
+  children,
+  tip,
+}: {
+  state: boolean | null;
+  children: ReactNode;
+  tip: string;
+}) {
+  return (
+    <Tooltip content={tip}>
+      <button
+        type="button"
+        className={cn(
+          "inline-flex min-h-7 cursor-help items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium",
+          state === true && "border-success-line bg-success-bg text-success",
+          state === false && "border-danger-line bg-danger-bg text-danger",
+          state === null && "border-line-strong bg-surface text-muted",
+        )}
+      >
+        {state === true ? (
+          <Check aria-hidden className="size-3.5" />
+        ) : state === false ? (
+          <X aria-hidden className="size-3.5" />
+        ) : (
+          <CircleHelp aria-hidden className="size-3.5" />
+        )}
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
 function Attempt({
   inference,
   latest,
@@ -164,7 +326,7 @@ function Attempt({
               {latest ? "Latest attempt" : "Earlier attempt"}
               {inference.created_at ? ` · ${day.format(new Date(inference.created_at))}` : ""}
             </p>
-            <h3 className="text-md font-semibold" data-testid="decision">
+            <h3 className="font-display text-2xl text-ink" data-testid="decision">
               {decision
                 ? decision.label
                 : `In progress: ${label(inferenceStatus, inference.status)}`}
@@ -176,7 +338,42 @@ function Attempt({
             </Badge>
           ) : null}
         </div>
-        {decision ? <p className="measure text-sm text-ink-soft">{decision.explanation}</p> : null}
+        {decision ? (
+          <p className="measure font-display text-xl leading-snug text-ink">
+            {decision.explanation}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2" data-testid="reliability">
+          <CheckChip
+            state={d.sbc === undefined || d.sbc.applicable === false ? null : Boolean(d.sbc.passed)}
+            tip="On simulations where the true values are known, does the method find them? Run before trusting an estimate."
+          >
+            {d.sbc === undefined
+              ? "Calibration check not run"
+              : d.sbc.applicable === false
+                ? "Calibration check not applicable"
+                : d.sbc.passed
+                  ? "Calibration check passed"
+                  : "Calibration check failed"}
+          </CheckChip>
+          <CheckChip
+            state={d.predictive?.coverage === undefined ? null : !d.predictive.misspecified}
+            tip="Do simulations with the estimated values cover the paper's results? It needs to reach the threshold shown."
+          >
+            {d.predictive?.coverage === undefined
+              ? "Fit check not run"
+              : `Covers ${(d.predictive.coverage * 100).toFixed(0)}% of the calibration points (needs ${((d.predictive.threshold ?? 0.8) * 100).toFixed(0)}%)`}
+          </CheckChip>
+          {inference.validation.length ? (
+            <CheckChip
+              state={null}
+              tip="The results held back from estimating, compared again with the estimated values. Each one's before and after is listed below."
+            >
+              {inference.validation.length} held-back{" "}
+              {inference.validation.length === 1 ? "result" : "results"} compared again
+            </CheckChip>
+          ) : null}
+        </div>
         <p className="text-sm text-muted">
           We estimated {inference.k} missing {inference.k === 1 ? "value" : "values"} from{" "}
           {inference.m} {inference.m === 1 ? "curve or number" : "curves and numbers"} in the{" "}
@@ -191,7 +388,16 @@ function Attempt({
         </p>
         <ul className="divide-y divide-line rounded-lg border border-line">
           {inference.parameters.map((p) => (
-            <Unknown key={p.path} p={p} reliable={inference.decision === "accepted"} />
+            <Unknown
+              key={p.path}
+              p={p}
+              reliable={inference.decision === "accepted"}
+              caveat={
+                inference.decision && inference.decision !== "accepted"
+                  ? term(inferenceDecision, inference.decision).explanation
+                  : null
+              }
+            />
           ))}
         </ul>
         {inference.validation.length ? (
@@ -401,42 +607,51 @@ export function MissingTab({ studyId, status }: StudyTabProps) {
   const attempts = [...(list.data ?? [])].sort(
     (a, b) => Date.parse(b.created_at ?? "") - Date.parse(a.created_at ?? ""),
   );
+  const outcomeFirst = attempts.length > 0;
+  const leavesOut = (
+    <Section
+      key="leaves-out"
+      title="What the paper leaves out"
+      description="Settings the paper doesn't give. Code worked these out from the extracted details; the biggest likely effects come first."
+    >
+      {understanding.data ? (
+        <LeavesOutList parameters={understanding.data.parameters} />
+      ) : (
+        <LoadingBlock label="Loading…" />
+      )}
+    </Section>
+  );
+  const estimating = (
+    <Section
+      key="estimating"
+      title="Estimating them from the results"
+      description="Some missing values can be estimated from the paper's own reported results."
+    >
+      <div className="grid gap-4">
+        {canStart && preview.data ? <Start studyId={studyId} preview={preview.data} /> : null}
+        {preview.error ? <ErrorNote message={preview.error.message} /> : null}
+        {!canStart && status !== "INFERRING" && attempts.length === 0 ? (
+          <Callout tone="neutral">
+            Estimation becomes available once the comparison is finished.
+          </Callout>
+        ) : null}
+        {list.error ? <ErrorNote message={list.error.message} /> : null}
+        {attempts.map((inference, i) => (
+          <Attempt key={inference.id} inference={inference} latest={i === 0} studyId={studyId} />
+        ))}
+        {attempts.length > 1 ? (
+          <Disclosure summary="Why there are several attempts">
+            Each attempt is kept, including ones whose estimate wasn&apos;t used, so the record
+            shows everything that was tried.
+          </Disclosure>
+        ) : null}
+      </div>
+    </Section>
+  );
+  // The honest outcome first: once an estimate exists, its result leads the page.
   return (
     <div className="grid grid-cols-1 gap-10">
-      <Section
-        title="What the paper leaves out"
-        description="Settings the paper doesn't give. Code worked these out from the extracted details; the biggest likely effects come first."
-      >
-        {understanding.data ? (
-          <LeavesOutList parameters={understanding.data.parameters} />
-        ) : (
-          <LoadingBlock label="Loading…" />
-        )}
-      </Section>
-      <Section
-        title="Estimating them from the results"
-        description="Some missing values can be estimated from the paper's own reported results."
-      >
-        <div className="grid gap-4">
-          {canStart && preview.data ? <Start studyId={studyId} preview={preview.data} /> : null}
-          {preview.error ? <ErrorNote message={preview.error.message} /> : null}
-          {!canStart && status !== "INFERRING" && attempts.length === 0 ? (
-            <Callout tone="neutral">
-              Estimation becomes available once the comparison is finished.
-            </Callout>
-          ) : null}
-          {list.error ? <ErrorNote message={list.error.message} /> : null}
-          {attempts.map((inference, i) => (
-            <Attempt key={inference.id} inference={inference} latest={i === 0} studyId={studyId} />
-          ))}
-          {attempts.length > 1 ? (
-            <Disclosure summary="Why there are several attempts">
-              Each attempt is kept, including ones whose estimate wasn&apos;t used, so the record
-              shows everything that was tried.
-            </Disclosure>
-          ) : null}
-        </div>
-      </Section>
+      {outcomeFirst ? [estimating, leavesOut] : [leavesOut, estimating]}
     </div>
   );
 }

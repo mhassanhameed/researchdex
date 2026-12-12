@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, TrendingUp } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   api,
   executionQuery,
@@ -42,8 +42,14 @@ import {
   targetKind,
 } from "@/copy/terms";
 import { OrderingVisual } from "@/report/VerdictVisual";
+import { cn } from "@/lib/cn";
+import { provenance, term } from "@/copy/terms";
+import { EvidenceThread } from "@/motion/EvidenceThread";
+import { useWide } from "@/motion/useWide";
 import { EvidenceLinks, PaperQuote, useEvidenceMap } from "./shared";
 import type { StudyTabProps } from "./StudyScreen";
+
+const PdfPage = lazy(() => import("@/understanding/PdfPage"));
 
 const SeriesChart = lazy(() =>
   import("@/understanding/SeriesChart").then((module) => ({ default: module.SeriesChart })),
@@ -85,6 +91,7 @@ function TargetCard({
     <Card
       className={selectable && chosen ? "ring-2 ring-a-300" : undefined}
       data-testid="target-card"
+      data-thread-scope
     >
       <div className="grid gap-3 p-4">
         <div className="flex items-start gap-3">
@@ -188,7 +195,10 @@ function Targets({
           : "The results the paper reports, each linked to where it says so."
       }
     >
-      <div id="targets" className="grid scroll-mt-48 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <div
+        id="targets"
+        className="grid scroll-mt-48 grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2"
+      >
         {data.targets.map((t) => {
           const figureId = t.observed.figure_id;
           return (
@@ -242,7 +252,7 @@ function SpecCard({
 }) {
   const quotes = item.evidence_ids.flatMap((id) => evidence.get(id) ?? []);
   return (
-    <Card>
+    <Card data-thread-scope>
       <div className="grid gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-sm font-semibold text-ink">{title}</h3>
@@ -299,7 +309,7 @@ function Method({
       title="How they did it"
       description="A short summary of each part of the method, next to the paper's own words. The summaries are written by a model; the quotes are checked against the PDF by code."
     >
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
         {entries.flatMap(([title, item]) =>
           item
             ? [
@@ -318,6 +328,47 @@ function Method({
   );
 }
 
+/** The left edge of a setting carries its provenance colour (the pill says it in words). */
+const PROVENANCE_EDGE: Record<string, string> = {
+  success: "border-l-success",
+  warning: "border-l-warning",
+  info: "border-l-info",
+  accent: "border-l-accent",
+  neutral: "border-l-line-strong",
+};
+
+/** Which labels this ledger uses, how many settings carry each, and what they mean. */
+function ProvenanceLegend({ parameters }: { parameters: Parameter[] }) {
+  const counts = new Map<string, number>();
+  for (const p of parameters) counts.set(p.label, (counts.get(p.label) ?? 0) + 1);
+  const order = Object.keys(provenance).filter((k) => counts.has(k));
+  return (
+    <ul
+      className="grid gap-3 rounded-lg border border-line bg-raised p-4 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2"
+      aria-label="Where values come from"
+      data-testid="provenance-legend"
+    >
+      {order.map((k) => (
+        <li key={k} className="flex gap-3">
+          <span
+            aria-hidden
+            className={cn("border-l-[3px]", PROVENANCE_EDGE[term(provenance, k).tone ?? "neutral"])}
+          />
+          <span className="grid gap-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <ProvenancePill label={k} />
+              <span className="readout">
+                {counts.get(k)} {counts.get(k) === 1 ? "setting" : "settings"}
+              </span>
+            </span>
+            <span className="text-sm text-muted">{term(provenance, k).explanation}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function LedgerRow({
   entry,
   studyId,
@@ -331,9 +382,13 @@ function LedgerRow({
 }) {
   return (
     <li
-      className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] sm:gap-6"
+      className={cn(
+        "grid gap-2 border-l-[3px] px-4 py-3 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] sm:gap-6",
+        PROVENANCE_EDGE[term(provenance, entry.label).tone ?? "neutral"] ?? "border-l-line-strong",
+      )}
       data-testid="ledger-row"
       data-path={entry.path}
+      data-thread-scope
     >
       <div className="grid min-w-0 content-start gap-1">
         <h3 className="text-sm font-medium text-ink">{settingName(entry.path)}</h3>
@@ -396,11 +451,10 @@ function Ledger({
       description="Every setting the experiment needs, and where its value comes from."
     >
       <div className="grid gap-4">
+        <ProvenanceLegend parameters={data.parameters} />
         {[...groups.entries()].map(([group, items]) => (
           <div key={group} className="overflow-hidden rounded-lg border border-line bg-surface">
-            <h3 className="border-b border-line bg-n-50 px-4 py-2 text-xs font-semibold tracking-wide text-muted uppercase">
-              {group}
-            </h3>
+            <h3 className="readout border-b border-line bg-n-50 px-4 py-2">{group}</h3>
             <ul className="divide-y divide-line">
               {items.map((p) => (
                 <LedgerRow
@@ -460,7 +514,7 @@ export function PaperTab({ studyId, status }: StudyTabProps) {
     ? [...extraction.conflicts, ...extraction.warnings, ...extraction.dropped_targets]
     : [];
   return (
-    <div className="grid grid-cols-1 gap-10">
+    <PaperSplit studyId={studyId} evidence={evidence}>
       {extraction?.reused ? (
         <Callout tone="neutral" title="Reused reading">
           This paper was read before (on {new Date(extraction.recorded_at).toLocaleDateString()}),
@@ -481,6 +535,119 @@ export function PaperTab({ studyId, status }: StudyTabProps) {
             <span key={item}>{item}</span>
           ))}
         </TechnicalDetails>
+      ) : null}
+    </PaperSplit>
+  );
+}
+
+const EVIDENCE_LINK = 'a[href*="/evidence/"]';
+
+/**
+ * The split view (flagship redesign): the paper's details on the left, the PDF page of the quote
+ * you point at on the right, joined by an evidence thread. The page and its highlight are the
+ * verified evidence's own; on narrow screens every quote keeps its "p. N" link to the page.
+ */
+function PaperSplit({
+  studyId,
+  evidence,
+  children,
+}: {
+  studyId: string;
+  evidence: EvidenceMap;
+  children: React.ReactNode;
+}) {
+  const wide = useWide();
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const from = useRef<HTMLElement | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  // The thread ends on the highlighted quote once the page is drawn, else on the page frame.
+  const [mark] = useState<{ readonly current: HTMLElement | null }>(() => ({
+    get current() {
+      return (
+        page.current?.querySelector<HTMLElement>('[data-testid="evidence-highlight"]') ??
+        page.current
+      );
+    },
+  }));
+  const [active, setActive] = useState<{ id: string; n: number } | null>(null);
+
+  const pick = (target: EventTarget | null) => {
+    if (!(target instanceof Element)) return;
+    const link =
+      target.closest<HTMLAnchorElement>(EVIDENCE_LINK) ??
+      target.closest("[data-thread-scope]")?.querySelector<HTMLAnchorElement>(EVIDENCE_LINK);
+    if (!link || link === from.current) return;
+    const id = link.getAttribute("href")?.split("/evidence/")[1]?.split(/[?#]/)[0];
+    if (!id || !evidence.has(id)) return;
+    from.current = link;
+    setActive((a) => ({ id, n: (a?.n ?? 0) + 1 }));
+  };
+
+  // Start on the first quote of the page, so the panel is never empty. A switch of layout
+  // remounts the list, so the old start link is gone: forget it.
+  useEffect(() => {
+    from.current = null;
+    if (!wide) return;
+    const frame = requestAnimationFrame(() => {
+      if (!from.current) pick(list.current?.querySelector(EVIDENCE_LINK) ?? null);
+    });
+    return () => cancelAnimationFrame(frame);
+    // pick reads refs only; run when the layout switches to wide or the evidence arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wide, evidence]);
+
+  const item = active ? evidence.get(active.id) : undefined;
+  if (!wide) return <div className="grid grid-cols-1 gap-10">{children}</div>;
+  return (
+    <div
+      ref={box}
+      className="relative grid grid-cols-[minmax(0,1fr)_minmax(0,30rem)] items-start gap-14"
+    >
+      <div
+        ref={list}
+        className="grid grid-cols-1 gap-10"
+        onPointerOver={(e) => pick(e.target)}
+        onFocus={(e) => pick(e.target)}
+      >
+        {children}
+      </div>
+      <aside
+        aria-label="The paper's page"
+        className="sticky top-52 grid max-h-[calc(100dvh-14rem)] gap-3 overflow-y-auto overscroll-contain rounded-xl border border-line bg-raised p-4 shadow-sm"
+        data-testid="paper-page-panel"
+      >
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="readout">On the page</p>
+          {item ? <p className="readout">page {item.page}</p> : null}
+        </div>
+        {item ? (
+          <>
+            <blockquote className="border-l-2 border-a-300 pl-3 text-sm text-ink-soft italic">
+              “{item.text}”
+            </blockquote>
+            <div ref={page}>
+              <Suspense fallback={<LoadingBlock label="Loading the PDF…" lines={8} />}>
+                <PdfPage studyId={studyId} evidence={item} reveal={false} />
+              </Suspense>
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-muted">
+            Point at a quote or a card to see its page here. Every quote was found on its page by
+            code.
+          </p>
+        )}
+      </aside>
+      {item ? (
+        <EvidenceThread
+          container={box}
+          from={from}
+          to={mark}
+          toSide="left"
+          redrawKey={active?.n}
+          track
+        />
       ) : null}
     </div>
   );

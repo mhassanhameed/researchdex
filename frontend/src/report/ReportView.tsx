@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Lightbulb } from "lucide-react";
+import { cn } from "@/lib/cn";
 import type { Comparison, Hypothesis, VerdictView } from "@/api/client";
 import { ClassPill, OutcomePill } from "@/components/pills";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,45 @@ function Formal({ show, children }: { show: boolean; children: ReactNode }) {
   ) : null;
 }
 
+/** Tone strips follow the plain term's tone; a fitted result is never shown as independent. */
+const TONE_BAR: Record<string, string> = {
+  success: "bg-success",
+  danger: "bg-danger",
+  warning: "bg-warning",
+  info: "bg-info",
+  accent: "bg-accent",
+  neutral: "bg-n-300",
+};
+// The same override as OutcomePill: only a fitted *pass* becomes "consistent after fitting";
+// a fitted failure keeps its own colour, and a scaled-down (L2) result is never a match.
+const FITTED_PASS = new Set(["equivalent_strict", "equivalent_approximate", "confirmed"]);
+const toneOf = (v: VerdictView) =>
+  v.fitted && FITTED_PASS.has(v.outcome)
+    ? "info"
+    : v.fidelity === "L2" && FITTED_PASS.has(v.outcome)
+      ? "warning"
+      : (term(verdictOutcome, v.outcome).tone ?? "neutral");
+const outcomeText = (v: VerdictView) =>
+  v.fitted && FITTED_PASS.has(v.outcome)
+    ? "Consistent after fitting"
+    : term(verdictOutcome, v.outcome).label;
+
+/** One segment per main result, coloured by its outcome (the sentence below says it in words). */
+function OutcomeTally({ verdicts }: { verdicts: VerdictView[] }) {
+  if (!verdicts.length) return null;
+  return (
+    <div className="flex gap-1" aria-hidden data-testid="outcome-tally">
+      {verdicts.map((v) => (
+        <span
+          key={v.id}
+          title={`${v.target}: ${outcomeText(v)}`}
+          className={cn("h-2 flex-1 rounded-full", TONE_BAR[toneOf(v)])}
+        />
+      ))}
+    </div>
+  );
+}
+
 function VerdictCard({
   verdict,
   evidenceLink,
@@ -39,7 +79,11 @@ function VerdictCard({
   const sentence = verdictSentence(verdict, useExperimentName());
   return (
     <li data-testid="verdict" className="min-w-0">
-      <Card className="w-full">
+      <Card className="relative w-full overflow-hidden" spotlight>
+        <span
+          aria-hidden
+          className={cn("absolute inset-x-0 top-0 h-[3px]", TONE_BAR[toneOf(verdict)])}
+        />
         <div className="grid gap-3 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="grid min-w-0 gap-1.5">
@@ -147,16 +191,24 @@ function Explanations({ items }: { items: Hypothesis[] }) {
       title="Possible explanations"
       description="Checked by code against the runs. These are leads, not proven causes."
     >
-      <ul className="grid gap-2">
-        {items.map((h) => {
+      <ol className="relative grid scroll-mt-48 gap-3 sm:grid-cols-2" id="diagnosis">
+        {items.map((h, i) => {
           const plain = plainHypothesis(h);
           return (
             <li
               key={`${h.kind}-${h.title}`}
-              className="flex gap-3 rounded-lg border border-line bg-surface p-3 text-sm"
+              className="relative flex gap-3 rounded-lg border border-dashed border-warning-line bg-surface p-4 text-sm"
             >
-              <Lightbulb aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-              <div className="grid min-w-0 gap-0.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-warning-bg text-warning">
+                <Lightbulb aria-hidden className="size-4" />
+              </span>
+              <div className="grid min-w-0 content-start gap-1">
+                <p className="readout">
+                  Lead {i + 1}
+                  {h.supporting_runs.length
+                    ? ` · seen in ${h.supporting_runs.length} ${h.supporting_runs.length === 1 ? "run" : "runs"}`
+                    : ""}
+                </p>
                 <p className="font-medium text-ink">{plain.title}</p>
                 <p className="text-muted">{plain.text}</p>
                 <TechnicalDetails>
@@ -173,7 +225,7 @@ function Explanations({ items }: { items: Hypothesis[] }) {
             </li>
           );
         })}
-      </ul>
+      </ol>
     </Section>
   );
 }
@@ -213,11 +265,12 @@ export function ReportView({
   return (
     <ExperimentNamesProvider names={report.experiment_names}>
       <article className="grid grid-cols-1 gap-8" aria-labelledby="report-heading">
-        <Card className="w-full">
-          <div className="grid gap-4 p-5 sm:p-6">
+        <Card className="relative w-full overflow-hidden" data-testid="verdict-hero">
+          <div className="absolute inset-0 bg-graticule opacity-60" aria-hidden />
+          <div className="relative grid gap-5 p-5 sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="grid gap-2">
-                <h2 id="report-heading" className="text-sm font-medium text-muted">
+              <div className="grid gap-3">
+                <h2 id="report-heading" className="readout">
                   How our runs compare with the paper
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
@@ -233,7 +286,10 @@ export function ReportView({
                   <Formal show={formal}>{report.scoped?.label ?? shown ?? "none"}</Formal>
                 </div>
                 {report.scoped?.classification ? (
-                  <p className="measure text-md text-ink" data-testid="scoped-meaning">
+                  <p
+                    className="measure font-display text-2xl leading-snug text-ink sm:text-[1.75rem]"
+                    data-testid="scoped-meaning"
+                  >
                     Within the scope you approved (
                     {primary.length - report.scoped.excluded.filter((e) => e.primary).length} of the
                     paper&apos;s{" "}
@@ -245,11 +301,16 @@ export function ReportView({
                     {term(studyClass, shown).explanation.slice(1)}
                   </p>
                 ) : (
-                  <p className="measure text-md text-ink">{term(studyClass, shown).explanation}</p>
+                  <p className="measure font-display text-2xl leading-snug text-ink sm:text-[1.75rem]">
+                    {term(studyClass, shown).explanation}
+                  </p>
                 )}
-                <p className="text-sm text-muted">{outcomeSummary(report.verdicts)}</p>
+                <div className="grid max-w-xl gap-2">
+                  <OutcomeTally verdicts={primary} />
+                  <p className="text-sm text-muted">{outcomeSummary(report.verdicts)}</p>
+                </div>
               </div>
-              <p className="text-xs text-faint">
+              <p className="readout">
                 Revision {report.revision_number} · {new Date(report.generated_at).toLocaleString()}
               </p>
             </div>

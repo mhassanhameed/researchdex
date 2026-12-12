@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 /** Inputs are 16px on phones (iOS zooms into anything smaller), 14px from `sm`. */
 export const inputClass = cn(
   "min-h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-base text-ink shadow-xs max-sm:text-[16px] sm:min-h-9",
-  "placeholder:text-n-400 hover:border-n-300 focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-a-200",
+  "transition-[border-color,box-shadow] duration-150 placeholder:text-n-500 hover:border-n-300 focus-visible:border-accent focus-visible:shadow-[0_0_0_3px_var(--color-a-100),0_0_20px_-6px_var(--color-glow)] focus-visible:outline-none",
   "disabled:cursor-not-allowed disabled:bg-n-50 disabled:text-muted aria-invalid:border-danger",
 );
 

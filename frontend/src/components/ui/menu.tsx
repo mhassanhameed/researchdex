@@ -113,7 +113,7 @@ export function Menu({
           aria-label={label}
           onKeyDown={onKeyDown}
           className={cn(
-            "absolute top-full z-40 mt-1.5 grid min-w-56 animate-pop-in gap-0.5 rounded-lg border border-line-strong bg-surface p-1 shadow-lg",
+            "glass absolute top-full z-40 mt-1.5 grid min-w-56 animate-pop-in gap-0.5 rounded-lg border border-line-strong p-1 shadow-lg",
             align === "end" ? "right-0 origin-top-right" : "left-0 origin-top-left",
           )}
         >

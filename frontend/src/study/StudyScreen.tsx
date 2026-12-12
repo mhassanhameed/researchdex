@@ -74,11 +74,22 @@ export function StudyScreen() {
       }),
       resetScroll: false,
     }).then(() => {
-      if (extra.anchor) {
-        requestAnimationFrame(() =>
-          document.getElementById(extra.anchor ?? "")?.scrollIntoView({ block: "start" }),
-        );
-      }
+      const anchor = extra.anchor;
+      if (!anchor) return;
+      // The tab's data may still be loading: wait (up to about a second) for the place to exist,
+      // then bring it into view and move keyboard focus there, so focus isn't lost on <body>.
+      let tries = 0;
+      const find = () => {
+        const el = document.getElementById(anchor);
+        if (!el) {
+          if (tries++ < 60) requestAnimationFrame(find);
+          return;
+        }
+        el.scrollIntoView({ block: "start" });
+        if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+        el.focus({ preventScroll: true });
+      };
+      requestAnimationFrame(find);
     });
   };
 

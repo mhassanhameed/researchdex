@@ -131,7 +131,16 @@ function Sheet({
 }
 
 /** One PDF page with its evidence highlighted, and a full-screen view to read it closely. */
-export default function PdfPage({ studyId, evidence }: { studyId: string; evidence: Evidence }) {
+export default function PdfPage({
+  studyId,
+  evidence,
+  reveal = true,
+}: {
+  studyId: string;
+  evidence: Evidence;
+  /** Scroll the quote into view when the page appears (off beside a list, where it would jump). */
+  reveal?: boolean;
+}) {
   const [full, setFull] = useState(false);
   return (
     <Document
@@ -160,7 +169,7 @@ export default function PdfPage({ studyId, evidence }: { studyId: string; eviden
           Open full page
         </button>
       </div>
-      <Sheet key={evidence.id} evidence={evidence} reveal={!full} />
+      <Sheet key={evidence.id} evidence={evidence} reveal={reveal && !full} />
       <Full.Root open={full} onOpenChange={setFull}>
         <Full.Portal>
           <Full.Content

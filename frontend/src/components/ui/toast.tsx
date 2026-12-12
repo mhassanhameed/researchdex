@@ -42,12 +42,12 @@ export function Toaster() {
           key={t.id}
           role="status"
           className={cn(
-            "pointer-events-auto flex max-w-sm animate-rise-in items-center gap-2 rounded-lg border bg-inverse py-2 pr-1.5 pl-3 text-sm text-on-inverse shadow-lg",
+            "pointer-events-auto flex max-w-sm animate-slide-in items-center gap-2 rounded-lg border bg-inverse py-2 pr-1.5 pl-3 text-sm text-on-inverse shadow-lg",
             "border-inverse-line",
           )}
         >
           {t.tone === "success" ? (
-            <CircleCheck aria-hidden className="size-4 text-success-on-inverse" />
+            <CircleCheck aria-hidden className="check-pop size-4 text-success-on-inverse" />
           ) : t.tone === "danger" ? (
             <CircleAlert aria-hidden className="size-4 text-danger-on-inverse" />
           ) : null}

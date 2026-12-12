@@ -1,5 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { Code2, FileCode2, FileJson, FileText } from "lucide-react";
+import {
+  Bot,
+  Check,
+  Code2,
+  FileCode2,
+  FileJson,
+  FileText,
+  Fingerprint,
+  FlaskConical,
+  Package,
+  Wrench,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { implementationFileQuery, implementationQuery, type Implementation } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Callout } from "@/components/ui/callout";
@@ -63,6 +76,132 @@ function Viewer({
   return <CodeViewer name={name} code={file.data} />;
 }
 
+interface Check {
+  icon: LucideIcon;
+  title: string;
+  text: string;
+  tone: "done" | "failed" | "plain";
+}
+
+/** What happened to this code before any experiment ran, from the implementation record. */
+export function codeChecks(item: Implementation): Check[] {
+  const out: Check[] = [];
+  out.push(
+    item.origin === "repository"
+      ? {
+          icon: Package,
+          title: "Taken from the authors' repository",
+          text: "The published code, unchanged apart from the files that run it here.",
+          tone: "done",
+        }
+      : {
+          icon: Bot,
+          title: "Written by the coding agent",
+          text: `From the method and settings on the paper tab${
+            item.turns ? `, in ${item.turns} ${item.turns === 1 ? "turn" : "turns"}` : ""
+          }.`,
+          tone: "done",
+        },
+  );
+  out.push({
+    icon: FlaskConical,
+    title: "Quick check in a sandbox",
+    text: "Run end to end on a tiny setting, with no network and no secrets, to check that it runs.",
+    tone: "plain",
+  });
+  out.push({
+    icon: Wrench,
+    title:
+      item.repair_rounds === 0
+        ? item.l0_status === "passed"
+          ? "No repairs needed"
+          : "No repairs made"
+        : `${item.repair_rounds} ${item.repair_rounds === 1 ? "repair" : "repairs"}`,
+    text:
+      item.repair_rounds === 0
+        ? item.l0_status === "passed"
+          ? "It passed the quick check the first time."
+          : "No fix was attempted after a failed quick check."
+        : "Each failed quick check went back to the agent, which tried a fix and checked again.",
+    tone: "plain",
+  });
+  out.push({
+    icon: item.l0_status === "failed" ? X : Check,
+    title: label(l0Status, item.l0_status).replace(/^./, (c) => c.toUpperCase()),
+    text:
+      item.l0_status === "passed"
+        ? "Only code that passes is used for the experiments."
+        : item.l0_status === "failed"
+          ? "No experiment ran with this code."
+          : "The result appears here when the check ends.",
+    tone: item.l0_status === "passed" ? "done" : item.l0_status === "failed" ? "failed" : "plain",
+  });
+  out.push({
+    icon: Fingerprint,
+    title: "Fingerprinted",
+    text: `${item.files.length} ${item.files.length === 1 ? "file" : "files"} recorded with their checksums, so every run names the exact code it used.`,
+    tone: "done",
+  });
+  if (item.environment) {
+    out.push({
+      icon: Package,
+      title: "Environment pinned",
+      text: `${item.environment.packages.length} packages at fixed versions${
+        item.environment.image_digest ? ", in an image recorded by its digest" : ""
+      }.`,
+      tone: "done",
+    });
+  }
+  return out;
+}
+
+function CheckTimeline({ item }: { item: Implementation }) {
+  const steps = codeChecks(item);
+  return (
+    <section
+      id="checks"
+      aria-labelledby="checks-heading"
+      className="scroll-mt-48 rounded-xl border border-line bg-raised p-5 shadow-xs sm:p-6"
+      data-testid="code-checks"
+    >
+      <h3 id="checks-heading" className="font-display text-xl text-ink">
+        How this code was checked
+      </h3>
+      <ol className="relative mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {steps.map((st, i) => {
+          const Icon = st.icon;
+          return (
+            // No fade-in: the steps are the record of what happened, readable at once (and in
+            // print, screenshots, and accessibility checks).
+            <li key={st.title} className="relative grid content-start gap-2">
+              <span className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    "grid size-9 shrink-0 place-items-center rounded-full border",
+                    st.tone === "done" && "border-a-300 bg-accent-soft text-accent",
+                    st.tone === "failed" && "border-danger-line bg-danger-bg text-danger",
+                    st.tone === "plain" && "border-line-strong bg-surface text-ink-soft",
+                  )}
+                >
+                  <Icon aria-hidden className="size-4" />
+                </span>
+                {i < steps.length - 1 ? (
+                  <span
+                    aria-hidden
+                    className="hidden h-px flex-1 bg-[linear-gradient(90deg,var(--color-a-300),transparent)] xl:block"
+                  />
+                ) : null}
+              </span>
+              <span className="text-sm font-semibold text-ink">{st.title}</span>
+              <span className="text-sm text-muted">{st.text}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 export function CodeTab({
   studyId,
   status,
@@ -115,7 +254,7 @@ export function CodeTab({
     <div className="grid grid-cols-1 gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
-          <h2 className="text-lg font-semibold">The code we run</h2>
+          <h2 className="font-display text-2xl text-ink">The code we run</h2>
           <p className="text-sm text-muted" data-testid="code-header">
             {codeHeader(item)}
             {item.replayed ? " · replayed from a recording" : ""}
@@ -154,6 +293,8 @@ export function CodeTab({
         </Callout>
       ) : null}
 
+      <CheckTimeline item={item} />
+
       {item.repository ? (
         <Callout tone="info" title="The authors' own code">
           <p data-testid="repository-source">
@@ -172,7 +313,10 @@ export function CodeTab({
       ) : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <nav aria-label="Files" className="rounded-lg border border-line bg-surface p-1.5">
+        <nav
+          aria-label="Files"
+          className="rounded-lg border border-line bg-surface p-1.5 lg:sticky lg:top-52"
+        >
           <ul className="grid gap-0.5">
             {files.map((f) => (
               <li key={f.name}>

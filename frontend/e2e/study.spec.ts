@@ -31,7 +31,13 @@ test("log in, upload a PDF, and watch the study finish live", async ({ page }, i
   const project = info.project.name;
   const email = `e2e-${project}-${Date.now()}@example.org`;
 
+  // Logged out, a signed-in page sends you to the sign-in form...
+  await page.goto("/studies/new");
+  await expect(page).toHaveURL(/\/login$/);
+  // ...and "/" is the public landing page; its "Log in" leads to the sign-in form.
   await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Run the paper again.");
+  await page.getByRole("link", { name: "Log in", exact: true }).first().click();
   await expect(page).toHaveURL(/\/login$/);
   await page.getByRole("link", { name: "Create an account" }).click();
 

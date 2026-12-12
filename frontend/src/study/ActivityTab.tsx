@@ -1,5 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CheckCircle2, CircleDot, List, XCircle } from "lucide-react";
+import { DEMO } from "@/demo/demo";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -98,7 +99,17 @@ function RawLog({ events }: { events: StudyEvent[] }) {
 
 export function ActivityTab({ status, events }: StudyTabProps) {
   const [open, setOpen] = useState(false);
-  const steps = useMemo(() => milestones(events, status), [events, status]);
+  // A recording is replayed with its own timestamps: a running step is timed to the last
+  // recorded event, never against today's clock.
+  const steps = useMemo(
+    () =>
+      milestones(
+        events,
+        status,
+        DEMO ? Date.parse(events[events.length - 1]?.ts ?? "") || undefined : undefined,
+      ),
+    [events, status],
+  );
   const name = useExperimentName();
   const items = useMemo(() => activity(events, name), [events, name]);
   if (!events.length) {

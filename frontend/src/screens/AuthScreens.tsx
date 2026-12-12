@@ -16,6 +16,9 @@ import { Logo } from "@/components/Logo";
 import { GoogleButton, googleErrorMessage } from "@/components/GoogleButton";
 import { googleStartUrl } from "@/api/client";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
+import { Aurora, TickRuler } from "@/components/ui/atmosphere";
+import { ThemeButton } from "@/components/PublicShell";
+import { PipelineArt } from "@/landing/PipelineArt";
 
 function AuthFrame({
   title,
@@ -30,27 +33,45 @@ function AuthFrame({
 }) {
   useDocumentTitle(title);
   return (
-    <main
-      id="main"
-      className="grid min-h-dvh content-center justify-items-center bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--color-a-50),transparent)] px-4 py-10"
-    >
-      <div className="grid w-full max-w-sm gap-6">
-        <Link
-          to="/evaluation"
-          className="inline-flex min-h-11 items-center justify-self-start"
-          aria-label="ResearchDex"
-        >
-          <Logo />
-        </Link>
-        <div className="grid gap-5 rounded-xl border border-line bg-surface p-6 shadow-sm">
-          <div className="grid gap-1">
-            <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-            <p className="text-sm text-muted">{subtitle}</p>
-          </div>
-          {children}
+    <main id="main" className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="relative grid content-center justify-items-center bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--color-a-50),transparent)] px-4 py-10">
+        <div className="absolute top-4 right-4">
+          <ThemeButton />
         </div>
-        <p className="text-center text-sm text-muted">{footer}</p>
+        <div className="grid w-full max-w-sm gap-6">
+          <Link
+            to="/"
+            className="inline-flex min-h-11 items-center justify-self-start"
+            aria-label="ResearchDex home"
+          >
+            <Logo />
+          </Link>
+          <div className="grid gap-5 rounded-xl border border-line bg-surface p-6 shadow-sm">
+            <div className="grid gap-1">
+              <h1 className="font-display text-3xl text-ink">{title}</h1>
+              <p className="text-sm text-muted">{subtitle}</p>
+            </div>
+            {children}
+          </div>
+          <p className="text-center text-sm text-muted">{footer}</p>
+        </div>
       </div>
+      <aside
+        aria-hidden
+        className="relative hidden overflow-hidden border-l border-line bg-raised lg:grid lg:content-center"
+      >
+        <Aurora quiet />
+        <div className="absolute inset-0 bg-graticule [mask-image:radial-gradient(closest-side,black,transparent)]" />
+        <div className="relative grid gap-8 px-12 xl:px-20">
+          <TickRuler />
+          <p className="max-w-md text-balance font-display text-[2.75rem] leading-[1.05] tracking-display text-ink">
+            Every sentence, back to its page.
+          </p>
+          <div className="corners relative max-w-lg rounded-xl border border-line bg-surface/70 p-4 shadow-md backdrop-blur-sm">
+            <PipelineArt />
+          </div>
+        </div>
+      </aside>
     </main>
   );
 }

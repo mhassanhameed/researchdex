@@ -73,11 +73,17 @@ export function CodeViewer({ name, code }: { name: string; code: string }) {
   };
   return (
     <div
-      className="min-w-0 overflow-hidden rounded-lg border border-line bg-surface"
+      className="min-w-0 overflow-hidden rounded-lg border border-line bg-surface shadow-sm"
       data-testid="code-viewer"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-n-50 px-3 py-1.5">
-        <span className="font-mono text-xs text-ink-soft">{name}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-raised px-3 py-1.5">
+        <span className="inline-flex items-center gap-2 font-mono text-xs text-ink-soft">
+          <span
+            aria-hidden
+            className="size-1.5 rounded-full bg-accent shadow-[0_0_6px_var(--color-glow)]"
+          />
+          {name}
+        </span>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
             <WrapText aria-hidden />
@@ -115,14 +121,21 @@ export function CodeViewer({ name, code }: { name: string; code: string }) {
                 } = getLineProps({ line });
                 void _lineKey;
                 return (
-                  <span key={i} className={cn("table-row", lineClass)} {...lineProps}>
+                  <span
+                    key={i}
+                    className={cn(
+                      "group/line table-row transition-colors hover:bg-a-50",
+                      lineClass,
+                    )}
+                    {...lineProps}
+                  >
                     <span
                       aria-hidden
-                      className="table-cell w-[1%] pr-4 pl-3 text-right text-muted select-none"
+                      className="table-cell w-[1%] border-r border-line pr-3 pl-3 text-right text-faint select-none group-hover/line:text-accent"
                     >
                       {i + 1}
                     </span>
-                    <span className="table-cell pr-4">
+                    <span className="table-cell pr-4 pl-4">
                       {line.map((token, j) => {
                         const { key: _tokenKey, ...tokenProps } = getTokenProps({ token });
                         void _tokenKey;

@@ -7,7 +7,9 @@ import { cn } from "@/lib/cn";
 export const buttonVariants = cva(
   [
     "inline-flex min-h-11 select-none items-center justify-center gap-2 whitespace-nowrap rounded-md",
-    "font-medium transition-[background-color,border-color,color,box-shadow] duration-150",
+    "font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-(--ease-standard)",
+    // A springy press: down fast, back with a little overshoot.
+    "active:scale-[0.97] active:duration-75 motion-reduce:active:scale-100",
     "disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
     "sm:min-h-9 [&_svg]:size-4 [&_svg]:shrink-0",
   ],
@@ -15,9 +17,15 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-accent text-on-accent shadow-xs hover:bg-accent-strong active:bg-accent-pressed focus-visible:outline-offset-2",
+          "bg-accent text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.18),var(--shadow-xs)] hover:bg-accent-strong hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_0_20px_-6px_var(--color-glow)] active:bg-accent-pressed focus-visible:outline-offset-2",
+        /** The one call-to-action of a screen: the signature gradient, a slowly turning border. */
+        signal: [
+          "relative isolate border-signal text-on-signal shadow-[0_8px_28px_-10px_var(--color-glow)] [--signal-fill:var(--color-signal-fill)]",
+          "hover:shadow-[0_10px_36px_-8px_var(--color-glow)] focus-visible:outline-offset-3",
+          "[&_svg]:transition-transform hover:[&_svg:last-child]:translate-x-0.5",
+        ],
         secondary:
-          "border border-line-strong bg-surface text-ink shadow-xs hover:border-n-300 hover:bg-n-50 active:bg-n-100",
+          "border border-line-strong bg-surface text-ink shadow-xs hover:border-a-300 hover:bg-raised active:bg-n-100",
         ghost: "text-ink-soft hover:bg-n-100 hover:text-ink active:bg-n-150",
         danger:
           "bg-danger-solid text-on-danger shadow-xs hover:bg-danger-solid-hover active:bg-danger-solid-pressed",

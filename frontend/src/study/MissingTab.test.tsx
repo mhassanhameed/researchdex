@@ -149,7 +149,8 @@ describe("MissingTab", () => {
     expect(cards[0]).not.toHaveTextContent("Not possible");
     expect(cards[1]).toHaveTextContent("Earlier attempt");
     expect(cards[1]).toHaveTextContent("Not used");
-    expect(cards[1]).toHaveTextContent("Not reliable: this estimate failed its checks.");
+    // The caveat on its estimate gives the decision's own reason, not a generic "failed".
+    expect(cards[1]).toHaveTextContent(/Not used: .*held back/);
   });
 
   it("explains a misspecified attempt and flags few results for many unknowns", async () => {
@@ -159,9 +160,11 @@ describe("MissingTab", () => {
         : understanding,
     );
     renderWithProviders(<MissingTab {...props} status="CLASSIFIED" />);
+    // Said once as the decision and again beside the estimate it rules out.
     expect(
-      await screen.findByText(/Our code couldn't reproduce the paper's curves closely enough/),
-    ).toBeInTheDocument();
+      (await screen.findAllByText(/Our code couldn't reproduce the paper's curves closely enough/))
+        .length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText(/Few results for this many unknowns/)).toBeInTheDocument();
   });
 });

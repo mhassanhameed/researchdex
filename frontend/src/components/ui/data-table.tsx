@@ -24,17 +24,20 @@ export function DataTable<T>({
   testId?: string;
 }) {
   return (
-    <div className="-mx-px overflow-x-auto rounded-lg border border-line" data-testid={testId}>
+    <div
+      className="-mx-px overflow-x-auto rounded-lg border border-line bg-surface shadow-xs"
+      data-testid={testId}
+    >
       <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
         {caption ? <caption className="sr-only">{caption}</caption> : null}
-        <thead className="bg-n-50 text-xs text-muted">
+        <thead className="bg-raised text-xs text-muted">
           <tr>
             {columns.map((c) => (
               <th
                 key={c.key}
                 scope="col"
                 className={cn(
-                  "border-b border-line px-3 py-2 font-medium",
+                  "readout border-b border-line px-3 py-2 font-normal",
                   c.align === "right" && "text-right",
                 )}
               >
@@ -45,7 +48,10 @@ export function DataTable<T>({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-b border-line last:border-0 hover:bg-n-25">
+            <tr
+              key={rowKey(row)}
+              className="border-b border-line transition-colors last:border-0 hover:bg-a-50/50"
+            >
               {columns.map((c) => (
                 <td
                   key={c.key}

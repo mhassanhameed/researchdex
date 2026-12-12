@@ -1,12 +1,20 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-/** A surface. Cards size to their content (never stretched by a grid row: items-start). */
-export function Card({ className, ...props }: ComponentProps<"div">) {
+/**
+ * A surface. Cards size to their content (never stretched by a grid row: items-start).
+ * `spotlight`: a soft glow follows the pointer on desktop (cards you can act on or explore).
+ */
+export function Card({
+  className,
+  spotlight = false,
+  ...props
+}: ComponentProps<"div"> & { spotlight?: boolean }) {
   return (
     <div
       className={cn(
         "min-w-0 self-start rounded-lg border border-line bg-surface shadow-xs",
+        spotlight && "spotlight transition-[border-color,box-shadow] hover:border-a-200",
         className,
       )}
       {...props}

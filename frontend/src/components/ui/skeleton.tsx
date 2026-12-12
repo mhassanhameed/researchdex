@@ -1,7 +1,7 @@
 import { cn } from "@/lib/cn";
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cn("animate-pulse-soft rounded-md bg-n-100", className)} />;
+  return <div aria-hidden className={cn("shimmer rounded-md", className)} />;
 }
 
 /** A labelled loading block: screen readers hear the label, sighted users see the shape. */

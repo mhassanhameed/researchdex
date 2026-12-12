@@ -1,68 +1,79 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
+/* Display and mono: the full variable files (width + weight axes), Latin downloaded on demand. */
+@import "@fontsource-variable/bricolage-grotesque/wdth.css";
+@import "@fontsource-variable/martian-mono/wdth.css";
+
+/* `dark:` follows the theme class (set by theme-init.js), not the media query. A
+   `.theme-dark` element shows its subtree in the dark theme (the dev component gallery). */
+@custom-variant dark (&:where(.dark, .dark *, .theme-dark, .theme-dark *));
 
 /*
- * ResearchDex design tokens (UI overhaul, Dec 2026). One neutral scale, one accent (deep teal),
- * four semantic colours with tinted backgrounds, a 4px spacing grid (Tailwind's default), and
- * radius / shadow / type scales. Text colours meet WCAG AA on white and on the canvas:
- * ink 16:1, muted 5.9:1, accent 7.4:1, every semantic fg ≥ 5:1 on its own bg.
+ * ResearchDex design tokens, v2 "Luminous instrument" (flagship redesign, Dec 2026; see
+ * docs/design/direction.md). Token names are the ones every screen has read since Stage 1;
+ * their values changed. Light: a cool graticule white with a signal teal. Dark (the showcase):
+ * near-black instrument glass with a luminous cyan. Contrast on the surface, light / dark:
+ * ink 18.6 / 16.3, muted 7.1 / 7.5, accent 5.8 / 11.6; every semantic fg >= 5:1 on its own bg.
  */
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  --font-mono: "Martian Mono Variable", ui-monospace, "SFMono-Regular", monospace;
 
-  /* neutral */
+  /* neutral: cool graphite */
   --color-n-0: #ffffff;
-  --color-n-25: #fbfcfc;
-  --color-n-50: #f6f7f7;
-  --color-n-100: #eef0f0;
-  --color-n-150: #e5e8e8;
-  --color-n-200: #d9dddd;
-  --color-n-300: #c2c8c8;
-  --color-n-400: #98a1a3;
-  --color-n-500: #6c7779;
-  --color-n-600: #545f61;
-  --color-n-700: #3e484a;
-  --color-n-800: #283133;
-  --color-n-900: #172022;
-  --color-n-950: #0d1415;
+  --color-n-25: #f7f9fa;
+  --color-n-50: #f1f4f5;
+  --color-n-100: #e8edee;
+  --color-n-150: #dbe2e4;
+  --color-n-200: #c7d1d4;
+  --color-n-300: #aab7bb;
+  --color-n-400: #889599;
+  --color-n-500: #67767b;
+  --color-n-600: #4b5b61;
+  --color-n-700: #34434a;
+  --color-n-800: #1f2b30;
+  --color-n-900: #0c1417;
+  --color-n-950: #060a0c;
 
-  /* accent: deep teal */
-  --color-a-50: #eef7f7;
-  --color-a-100: #d6ecec;
-  --color-a-200: #acd7d8;
-  --color-a-300: #76bbbd;
-  --color-a-400: #3f9a9d;
-  --color-a-500: #1d7c80;
-  --color-a-600: #0c5c63;
-  --color-a-700: #0a4b51;
-  --color-a-800: #093c41;
-  --color-a-900: #082f33;
+  /* accent: signal teal (light) / luminous cyan (dark) */
+  --color-a-50: #e8f6f7;
+  --color-a-100: #cdeef0;
+  --color-a-200: #9edde2;
+  --color-a-300: #5ec4cc;
+  --color-a-400: #1fa3ae;
+  --color-a-500: #008593;
+  --color-a-600: #00707d;
+  --color-a-700: #005b66;
+  --color-a-800: #00464f;
+  --color-a-900: #003239;
+
+  /* the two companions of the accent, for the signature gradient only */
+  --color-accent-2: #1f5fd6;
+  --color-accent-3: #6a4fd8;
 
   /* semantic: fg / bg / border */
-  --color-success: #1a6b3c;
-  --color-success-bg: #ecf7f0;
-  --color-success-line: #b9e2c7;
+  --color-success: #13703f;
+  --color-success-bg: #e9f7ef;
+  --color-success-line: #b4e0c5;
   --color-warning: #8a5300;
   --color-warning-bg: #fdf6e7;
   --color-warning-line: #efd59b;
   --color-danger: #b42318;
-  --color-danger-bg: #fdf1f0;
+  --color-danger-bg: #fdf0ef;
   --color-danger-line: #f2c4c0;
   --color-info: #1d5fa8;
-  --color-info-bg: #eff5fd;
+  --color-info-bg: #eef4fd;
   --color-info-line: #c3d8f2;
 
   /* roles (names kept from Stages 1-7 so every screen reads the same tokens) */
-  --color-paper: var(--color-n-50);
+  --color-paper: #eef2f3;
   --color-surface: var(--color-n-0);
   --color-raised: var(--color-n-25);
   --color-ink: var(--color-n-900);
   --color-ink-soft: var(--color-n-700);
   --color-muted: var(--color-n-600);
-  --color-faint: #5d686a; /* ≥ 4.9:1 on the tinted backgrounds (axe, Phase 9) */
+  --color-faint: #56656b; /* >= 4.9:1 on the tinted backgrounds */
   --color-line: var(--color-n-150);
   --color-line-strong: var(--color-n-200);
   --color-accent: var(--color-a-600);
@@ -82,12 +93,21 @@
   --color-on-inverse: #ffffff;
   --color-success-on-inverse: #7ed3a1;
   --color-danger-on-inverse: #f59a92;
-  --color-scrim: rgb(13 20 21 / 0.3);
+  --color-scrim: rgb(6 10 12 / 0.38);
   /* The PDF page is paper: white in both themes. */
   --color-page: #ffffff;
   --color-page-muted: #5a676d;
   --color-highlight: rgb(250 204 21 / 0.4);
   --color-highlight-line: #b45309;
+
+  /* instrument: graticule dots, glass fill, glow */
+  --color-grid-dot: rgb(12 20 23 / 0.1);
+  --color-glass: rgb(255 255 255 / 0.78);
+  --color-glow: rgb(0 112 125 / 0.28);
+  --color-thread: var(--color-a-500);
+  /* the signal call-to-action: an inked button inside the turning gradient border */
+  --color-signal-fill: #0c1417;
+  --color-on-signal: #ffffff;
 
   /* charts: three series (dashes back up the hue), axis ink, grid, and the verdict bands */
   --color-chart-1: #1f6fb2;
@@ -126,23 +146,32 @@
   --text-3xl: 1.875rem;
   --text-3xl--line-height: 2.375rem;
 
-  /* radius */
+  /* radius: controls 6, cards 12, hero panels and dialogs 16 */
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
 
   /* shadow: hairline first, then soft depth */
-  --shadow-xs: 0 1px 0 rgb(13 20 21 / 0.04);
-  --shadow-sm: 0 1px 2px rgb(13 20 21 / 0.06), 0 0 0 1px rgb(13 20 21 / 0.03);
-  --shadow-md: 0 4px 12px -2px rgb(13 20 21 / 0.08), 0 2px 4px -2px rgb(13 20 21 / 0.06);
-  --shadow-lg: 0 16px 40px -8px rgb(13 20 21 / 0.18), 0 6px 12px -6px rgb(13 20 21 / 0.1);
+  --shadow-xs: 0 1px 0 rgb(12 20 23 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(12 20 23 / 0.06), 0 0 0 1px rgb(12 20 23 / 0.03);
+  --shadow-md: 0 6px 16px -4px rgb(12 20 23 / 0.1), 0 2px 4px -2px rgb(12 20 23 / 0.06);
+  --shadow-lg: 0 24px 48px -12px rgb(12 20 23 / 0.22), 0 8px 16px -8px rgb(12 20 23 / 0.12);
+  --shadow-glow: 0 0 0 1px var(--color-a-300), 0 0 28px -6px var(--color-glow);
 
-  --animate-fade-in: fade-in 160ms ease-out;
-  --animate-slide-in: slide-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-rise-in: rise-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-pop-in: pop-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --animate-fade-in: fade-in 180ms var(--ease-standard);
+  --animate-slide-in: slide-in 280ms var(--ease-out-expo);
+  --animate-rise-in: rise-in 280ms var(--ease-out-expo);
+  --animate-pop-in: pop-in 200ms var(--ease-out-expo);
   --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.8s linear infinite;
+  --animate-ping-soft: ping-soft 1.8s var(--ease-standard) infinite;
+  --animate-draw: draw 900ms var(--ease-out-expo) both;
+  --animate-flow: flow 1.2s linear infinite;
+  --animate-spin-slow: spin 6s linear infinite;
 
   @keyframes fade-in {
     from {
@@ -151,25 +180,60 @@
   }
   @keyframes slide-in {
     from {
-      transform: translateX(16px);
+      transform: translateX(24px);
       opacity: 0;
     }
   }
   @keyframes rise-in {
     from {
-      transform: translateY(6px);
+      transform: translateY(8px);
       opacity: 0;
     }
   }
   @keyframes pop-in {
     from {
-      transform: scale(0.97);
+      transform: scale(0.96) translateY(-2px);
       opacity: 0;
     }
   }
   @keyframes pulse-soft {
     50% {
       opacity: 0.55;
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+  /* A ring that grows and fades from a status dot: only on things that are really running. */
+  @keyframes ping-soft {
+    0% {
+      transform: scale(1);
+      opacity: 0.7;
+    }
+    80%,
+    100% {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+  /* A line drawing itself: give the path pathLength="1" and stroke-dasharray 1. */
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  /* Dashes travelling along an edge (a stage that is running). */
+  @keyframes flow {
+    to {
+      stroke-dashoffset: -24;
     }
   }
 }
@@ -181,72 +245,99 @@
 }
 
 /*
- * Dark theme (UI round 2). The same tokens, re-valued: the neutral and accent scales run the
- * other way (n-0 is still "the surface", n-900 still "the ink"), so every component reads the
- * tokens it always did. The page sits below the surfaces, as in the light theme.
- * Contrast on the surface (#141d1f): ink 15.6:1, muted 7.6:1, faint 6.6:1, accent 8.3:1,
+ * Dark theme, the showcase (v2). The same tokens, re-valued: the neutral and accent scales run
+ * the other way (n-0 is still "the surface", n-900 still "the ink"), so every component reads
+ * the tokens it always did. The canvas sits below the surfaces, as in the light theme.
+ * Contrast on the surface (#0b1215): ink 16.3:1, muted 7.5:1, faint 6.5:1, accent 11.6:1,
  * every semantic fg >= 6:1 on its own bg. `theme-init.js` sets the class before first paint.
  */
-html.dark {
+html.dark,
+.theme-dark {
   color-scheme: dark;
 
-  --color-n-0: #141d1f;
-  --color-n-25: #182224;
-  --color-n-50: #1c2729;
-  --color-n-100: #222e30;
-  --color-n-150: #2a3739;
-  --color-n-200: #334144;
-  --color-n-300: #465558;
-  --color-n-400: #6b7a7d;
-  --color-n-500: #8a9799;
-  --color-n-600: #a3aeb0;
-  --color-n-700: #c0c8c9;
-  --color-n-800: #dbe0e0;
-  --color-n-900: #eef1f1;
-  --color-n-950: #f8fafa;
+  --color-n-0: #0b1215;
+  --color-n-25: #0f181b;
+  --color-n-50: #121d21;
+  --color-n-100: #172428;
+  --color-n-150: #1a282d;
+  --color-n-200: #26363c;
+  --color-n-300: #3a4c53;
+  --color-n-400: #5d7178;
+  --color-n-500: #7d9197;
+  --color-n-600: #93a6ac;
+  --color-n-700: #bccacf;
+  --color-n-800: #d6e1e4;
+  --color-n-900: #e6f0f2;
+  --color-n-950: #f4f9fa;
 
-  --color-a-50: #0f2a2c;
-  --color-a-100: #123437;
-  --color-a-200: #1a4a4e;
-  --color-a-300: #23666b;
-  --color-a-400: #3f9a9d;
-  --color-a-500: #57adb0;
-  --color-a-600: #6cc0c2;
-  --color-a-700: #8fd1d3;
-  --color-a-800: #b3e1e2;
-  --color-a-900: #d6eeee;
+  --color-a-50: #0a2226;
+  --color-a-100: #0d2d32;
+  --color-a-200: #134249;
+  --color-a-300: #1d6169;
+  --color-a-400: #2fa3ad;
+  --color-a-500: #3cc6d1;
+  --color-a-600: #4fdde8;
+  --color-a-700: #86eaf1;
+  --color-a-800: #b0f2f6;
+  --color-a-900: #d8f9fb;
 
-  --color-success: #6fcf97;
-  --color-success-bg: #10271a;
-  --color-success-line: #1f4a31;
-  --color-warning: #e9b44c;
-  --color-warning-bg: #2a2110;
+  --color-accent-2: #74adff;
+  --color-accent-3: #a493ff;
+
+  --color-success: #6fdc9c;
+  --color-success-bg: #0d2318;
+  --color-success-line: #1d4a31;
+  --color-warning: #f0bb55;
+  --color-warning-bg: #261d0c;
   --color-warning-line: #55431a;
-  --color-danger: #f28b82;
-  --color-danger-bg: #2d1513;
+  --color-danger: #ff8f86;
+  --color-danger-bg: #2a1210;
   --color-danger-line: #5c2a26;
-  --color-info: #7fb4f0;
-  --color-info-bg: #111f30;
+  --color-info: #86b8f4;
+  --color-info-bg: #0f1c2c;
   --color-info-line: #264467;
 
-  --color-paper: #0d1415;
-  --color-faint: #98a4a6;
-  --color-on-accent: #082f33;
+  /* roles that point at the scales, re-declared so a `.theme-dark` subtree resolves them too */
+  --color-surface: var(--color-n-0);
+  --color-raised: var(--color-n-25);
+  --color-ink: var(--color-n-900);
+  --color-ink-soft: var(--color-n-700);
+  --color-muted: var(--color-n-600);
+  --color-line: var(--color-n-150);
+  --color-line-strong: var(--color-n-200);
+  --color-accent: var(--color-a-600);
+  --color-accent-strong: var(--color-a-700);
+  --color-accent-soft: var(--color-a-50);
+  --color-accent-pressed: var(--color-a-800);
+  --color-sim-bg: var(--color-warning-bg);
+  --color-sim-ink: var(--color-warning);
+  --color-signal-fill: #0b1215;
+  --color-on-signal: #e6f0f2;
+
+  --color-paper: #060a0c;
+  --color-faint: #8a9ea4;
+  --color-on-accent: #04181b;
   --color-danger-solid: #c5352a;
   --color-danger-solid-hover: #d9483b;
   --color-danger-solid-pressed: #e25d51;
+  --color-inverse: #e6f0f2;
   --color-inverse-line: var(--color-n-700);
-  --color-on-inverse: #0d1415;
-  --color-success-on-inverse: #1a6b3c;
+  --color-on-inverse: #060a0c;
+  --color-success-on-inverse: #13703f;
   --color-danger-on-inverse: #b42318;
-  --color-scrim: rgb(0 0 0 / 0.6);
+  --color-scrim: rgb(0 0 0 / 0.62);
 
-  --color-chart-1: #6cb0e8;
-  --color-chart-2: #f0975a;
-  --color-chart-3: #b39ae0;
-  --color-chart-ink: #a3aeb0;
-  --color-chart-grid: #334144;
-  --color-band-strict: #1f4a31;
+  --color-grid-dot: rgb(134 234 241 / 0.09);
+  --color-glass: rgb(11 18 21 / 0.74);
+  --color-glow: rgb(79 221 232 / 0.38);
+  --color-thread: var(--color-a-600);
+
+  --color-chart-1: #6fb6f2;
+  --color-chart-2: #f39d5f;
+  --color-chart-3: #b8a2f2;
+  --color-chart-ink: #93a6ac;
+  --color-chart-grid: #26363c;
+  --color-band-strict: #1d4a31;
 
   --color-code: #e6edf3;
   --color-code-comment: #9198a1;
@@ -258,10 +349,10 @@ html.dark {
   --color-code-deleted: #ffa198;
   --color-code-inserted: #7ee787;
 
-  --shadow-xs: 0 1px 0 rgb(0 0 0 / 0.3);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.03);
-  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.4);
-  --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.7), 0 6px 12px -6px rgb(0 0 0 / 0.5);
+  --shadow-xs: 0 1px 0 rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --shadow-md: 0 8px 20px -6px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --shadow-lg: 0 28px 60px -12px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 
 /* Changing theme is one step, not a cascade of 150 ms colour transitions. */
@@ -272,7 +363,7 @@ html.theme-switching *::after {
 }
 
 html {
-  background: var(--color-paper);
+  background-color: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 16px;
@@ -288,6 +379,20 @@ body {
   overflow-wrap: anywhere;
   font-size: var(--text-base);
   line-height: var(--text-base--line-height);
+}
+
+/* Martian Mono is wide at its default width; the narrower cut reads better in running UI. */
+.font-mono,
+code,
+kbd,
+pre {
+  font-variation-settings: "wdth" 78;
+}
+
+/* Display headings set in the display face pick up its weight range. */
+h1.font-display,
+h2.font-display {
+  font-weight: 720;
 }
 
 /* Numbers line up in tables and values. */
@@ -327,7 +432,295 @@ td,
 }
 
 ::selection {
-  background: var(--color-a-100);
+  background: var(--color-a-200);
+}
+
+/* ------------------------------------------------------------------ signature utilities */
+
+/* Display type: the condensed grotesk, tight. Headlines, the verdict word, key numbers. */
+@utility font-display {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 86;
+  letter-spacing: -0.01em;
+  word-spacing: 0.04em;
+}
+
+/* Large display headlines tighten further (>= 2.5rem). */
+@utility tracking-display {
+  letter-spacing: -0.035em;
+  word-spacing: 0.02em;
+}
+
+/* A small mono readout label in small capitals (tile labels, node counts, metadata). */
+@utility readout {
+  font-family: var(--font-mono);
+  font-variation-settings: "wdth" 82;
+  font-variant-caps: all-small-caps;
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  line-height: 1.1rem;
+  color: var(--color-muted);
+}
+
+/* Numbers in the mono face, narrow. */
+@utility mono-narrow {
+  font-family: var(--font-mono);
+  font-variation-settings: "wdth" 78;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The graticule behind data: a fine dot grid. */
+@utility bg-graticule {
+  background-image: radial-gradient(var(--color-grid-dot) 1px, transparent 1.3px);
+  background-size: 20px 20px;
+  background-position: -10px -10px;
+}
+
+/* Floating surfaces (header, command menu, menus, dialogs, toasts). The fill alone passes AA,
+   so text stays readable where backdrop-filter is unsupported. */
+@utility glass {
+  background-color: var(--color-glass);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+
+/* One key phrase per page at most: the signature gradient as text (every stop >= 5:1). */
+@utility text-signal {
+  background-image: linear-gradient(
+    100deg,
+    var(--color-accent) 0%,
+    var(--color-accent-2) 55%,
+    var(--color-accent-3) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+@utility bg-signal {
+  background-image: linear-gradient(
+    100deg,
+    var(--color-accent) 0%,
+    var(--color-accent-2) 55%,
+    var(--color-accent-3) 100%
+  );
+}
+
+/* The active thing on screen: an accent hairline with a soft glow. */
+@utility glow {
+  box-shadow: var(--shadow-glow);
+}
+
+/* A tick ruler, the instrument edge on hero panels and page headers. */
+@utility tick-ruler {
+  height: 12px;
+  background:
+    repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 8px) bottom / 100% 4px
+      no-repeat,
+    repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 80px) bottom / 100% 11px
+      no-repeat;
+  opacity: 0.28;
+}
+
+/* Fine grain over large surfaces: a tiny SVG noise tile, rasterised once. */
+@utility grain {
+  position: relative;
+  isolation: isolate;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
+
+/* Skeleton shimmer (static under reduced motion). */
+@utility shimmer {
+  background-color: var(--color-n-100);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklab, var(--color-n-0) 60%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+/*
+ * Cursor-following spotlight on cards (desktop pointers only). `useSpotlight` (one listener for
+ * the whole document) writes --mx and --my on the element under the pointer.
+ */
+@utility spotlight {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms var(--ease-standard);
+    background: radial-gradient(
+      360px circle at var(--mx, 50%) var(--my, 50%),
+      color-mix(in oklab, var(--color-accent) 9%, transparent),
+      transparent 60%
+    );
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover::before {
+      opacity: 1;
+    }
+  }
+}
+
+/* The animated gradient border of the primary call-to-action (one per screen). */
+@property --angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes angle-spin {
+  to {
+    --angle: 360deg;
+  }
+}
+@utility border-signal {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(
+        var(--signal-fill, var(--color-surface)),
+        var(--signal-fill, var(--color-surface))
+      )
+      padding-box,
+    conic-gradient(
+        from var(--angle),
+        var(--color-accent),
+        var(--color-accent-2),
+        var(--color-accent-3),
+        var(--color-accent-2),
+        var(--color-accent)
+      )
+      border-box;
+  animation: angle-spin 6s linear infinite;
+}
+
+/* The aurora: slow, cool colour fields behind a hero or page header. Decorative only. */
+.aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.aurora::before,
+.aurora::after {
+  content: "";
+  position: absolute;
+  inset: -40% -20%;
+  background:
+    radial-gradient(
+      38% 46% at 18% 34%,
+      color-mix(in oklab, var(--color-accent) 42%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      34% 42% at 72% 22%,
+      color-mix(in oklab, var(--color-accent-2) 34%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      26% 36% at 58% 70%,
+      color-mix(in oklab, var(--color-accent-3) 22%, transparent),
+      transparent 70%
+    );
+  filter: blur(48px);
+  opacity: 0.5;
+  animation: aurora-drift 24s ease-in-out infinite alternate;
+}
+.aurora::after {
+  opacity: 0.28;
+  animation-duration: 31s;
+  animation-direction: alternate-reverse;
+}
+html.dark .aurora::before,
+.theme-dark .aurora::before {
+  opacity: 0.42;
+}
+.aurora[data-quiet="true"]::before {
+  opacity: 0.22;
+}
+.aurora[data-quiet="true"]::after {
+  opacity: 0.12;
+}
+html.dark .aurora[data-quiet="true"]::before,
+.theme-dark .aurora[data-quiet="true"]::before {
+  opacity: 0.26;
+}
+@keyframes aurora-drift {
+  to {
+    transform: translate3d(4%, 5%, 0) rotate(6deg) scale(1.08);
+  }
+}
+
+/* Noise over the aurora dithers its soft gradients (no banding on 8-bit screens). */
+.aurora-noise {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0.08;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Instrument corners: two accent brackets on a page's hero panel, nowhere else. */
+.corners {
+  position: relative;
+}
+.corners::before,
+.corners::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--color-accent);
+  pointer-events: none;
+}
+.corners::before {
+  top: -1px;
+  left: -1px;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: var(--radius-xl);
+}
+.corners::after {
+  right: -1px;
+  bottom: -1px;
+  border-left: 0;
+  border-top: 0;
+  border-bottom-right-radius: var(--radius-xl);
+}
+
+/* Disclosure bodies open with a height transition where the browser can animate to auto. */
+@supports (interpolate-size: allow-keywords) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 260ms var(--ease-out-expo),
+      content-visibility 260ms allow-discrete;
+  }
+  details[open]::details-content {
+    height: auto;
+  }
 }
 
 /* Native disclosure: hide the default marker; our chevron carries the state. */
@@ -342,6 +735,10 @@ details[open] > summary .disclosure-chevron {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .aurora::before,
+  .aurora::after {
+    animation: none !important;
+  }
   *,
   *::before,
   *::after {
@@ -364,5 +761,135 @@ details[open] > summary .disclosure-chevron {
       opacity: 0;
       transform: translateY(4px);
     }
+  }
+}
+
+/* A success check that pops in (toasts, confirmations). */
+@media (prefers-reduced-motion: no-preference) {
+  .check-pop {
+    animation: check-pop 420ms var(--ease-out-expo) both;
+  }
+  @keyframes check-pop {
+    0% {
+      transform: scale(0.4) rotate(-12deg);
+      opacity: 0;
+    }
+    60% {
+      transform: scale(1.18);
+      opacity: 1;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ landing illustration */
+.pa-label {
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 500;
+  fill: var(--color-ink-soft);
+}
+.pa-caption {
+  font-family: var(--font-mono);
+  font-variation-settings: "wdth" 82;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  font-size: 13px;
+  fill: var(--color-muted);
+}
+.pa-travel {
+  animation: pa-travel 3.3s linear infinite;
+}
+@keyframes pa-travel {
+  to {
+    stroke-dashoffset: -348;
+  }
+}
+/* Each stage glows briefly as the light passes it (decorative). */
+.pa-stage rect {
+  animation: pa-stage 3.3s var(--ease-standard) infinite;
+}
+@keyframes pa-stage {
+  0%,
+  100% {
+    filter: none;
+  }
+  12% {
+    filter: drop-shadow(0 0 6px var(--color-glow)) drop-shadow(0 0 2px var(--color-accent));
+  }
+  30% {
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pa-travel {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .pa-label {
+    font-size: 17px;
+  }
+  .pa-caption {
+    font-size: 15px;
+  }
+}
+
+/* ------------------------------------------------------------------ pipeline canvas */
+/* A node flashes once when its state changes while you watch (never on a finished study). */
+@media (prefers-reduced-motion: no-preference) {
+  .node-flash {
+    animation: node-flash 1.1s var(--ease-out-expo) both;
+    background: radial-gradient(
+      120% 90% at 20% 50%,
+      color-mix(in oklab, var(--color-accent) 22%, transparent),
+      transparent 70%
+    );
+  }
+  @keyframes node-flash {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  /* A light that sweeps the top edge of a running node. */
+  .node-scan {
+    animation: node-scan 2.4s ease-in-out infinite;
+  }
+  @keyframes node-scan {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node-scan,
+  .node-flash {
+    display: none;
+  }
+}
+
+/* Interval bands grow from their middle once (estimates on the Missing details tab). */
+@media (prefers-reduced-motion: no-preference) {
+  .band-grow {
+    animation: band-grow 0.9s var(--ease-out-expo) both;
+    transform-origin: center;
+  }
+  @keyframes band-grow {
+    from {
+      scale: 0 1;
+    }
+  }
+}
+
+/* Printing shows everything, whether or not it has scrolled into view yet. */
+@media print {
+  [data-shown="false"] {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

@@ -1,4 +1,45 @@
-/** The ResearchDex mark: a page with a check, in the accent colour. */
+import { useId } from "react";
+
+/**
+ * The ResearchDex mark (design v2): a page whose line of text is joined by a luminous evidence
+ * thread to a verified point. The tile carries the signature gradient in mid-tones that hold in both themes.
+ */
+export function LogoMark({ className = "size-7" }: { className?: string }) {
+  const id = useId();
+  return (
+    <svg aria-hidden viewBox="0 0 32 32" className={`${className} shrink-0`}>
+      <defs>
+        <linearGradient id={`${id}-g`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#00a3b2" />
+          <stop offset="0.6" stopColor="#2f6fe0" />
+          <stop offset="1" stopColor="#7a5ae6" />
+        </linearGradient>
+      </defs>
+      <rect x="1" y="1" width="30" height="30" rx="9" fill={`url(#${id}-g)`} />
+      <rect
+        x="1.5"
+        y="1.5"
+        width="29"
+        height="29"
+        rx="8.5"
+        fill="none"
+        stroke="white"
+        strokeOpacity="0.25"
+      />
+      <path d="M8 10h9M8 14.5h6" stroke="white" strokeWidth="2" strokeLinecap="round" />
+      <path
+        d="M17 10c5 0 5 12 6.2 12"
+        fill="none"
+        stroke="white"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeOpacity="0.9"
+      />
+      <circle cx="23.2" cy="22" r="2.6" fill="white" />
+    </svg>
+  );
+}
+
 export function Logo({
   withName = true,
   compact = false,
@@ -8,28 +49,11 @@ export function Logo({
   compact?: boolean;
 }) {
   return (
-    <span className="inline-flex items-center gap-2">
-      <svg aria-hidden viewBox="0 0 24 24" className="size-6 shrink-0">
-        <rect x="2" y="2" width="20" height="20" rx="6" fill="var(--color-accent)" />
-        <path
-          d="M8 7.5h5.5M8 11h8M8 14.5h3.5"
-          stroke="var(--color-on-accent)"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          opacity="0.85"
-        />
-        <path
-          d="m13.5 15.2 1.8 1.8 3.2-3.6"
-          stroke="var(--color-on-accent)"
-          strokeWidth="1.8"
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+    <span className="inline-flex items-center gap-2.5">
+      <LogoMark />
       {withName ? (
         <span
-          className={`text-[15px] font-semibold tracking-tight text-ink ${compact ? "max-sm:sr-only" : ""}`}
+          className={`font-display text-[17px] font-[720] tracking-[-0.02em] text-ink ${compact ? "max-sm:sr-only" : ""}`}
         >
           ResearchDex
         </span>

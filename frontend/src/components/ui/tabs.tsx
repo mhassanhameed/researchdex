@@ -9,8 +9,9 @@ export const Tabs = Primitive.Root;
  * the edge it can still scroll towards fades out, and the active tab is brought into view
  * (also when the keyboard arrows move to a tab that is off screen).
  */
-export function TabList({ className, ...props }: ComponentProps<typeof Primitive.List>) {
+export function TabList({ className, children, ...props }: ComponentProps<typeof Primitive.List>) {
   const list = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLSpanElement>(null);
 
   const measure = useCallback(() => {
     const el = list.current;
@@ -24,8 +25,14 @@ export function TabList({ className, ...props }: ComponentProps<typeof Primitive
     const el = list.current;
     if (!el) return;
     const reveal = () => {
-      const active = el.querySelector<HTMLElement>('[data-state="active"]');
+      const active = el.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
       if (!active) return;
+      // One indicator slides to the active tab (design v2); CSS transitions it.
+      if (bar.current) {
+        bar.current.style.transform = `translateX(${active.offsetLeft}px)`;
+        bar.current.style.width = `${active.offsetWidth}px`;
+        bar.current.dataset.ready = "true";
+      }
       // Scroll the bar only (never the page): centre the active tab in it.
       const target = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
       el.scrollTo({ left: Math.max(0, target), behavior: "auto" });
@@ -50,11 +57,18 @@ export function TabList({ className, ...props }: ComponentProps<typeof Primitive
       ref={list}
       onScroll={measure}
       className={cn(
-        "scroll-fade -mb-px flex gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        "scroll-fade relative -mb-px flex gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      <span
+        ref={bar}
+        aria-hidden
+        className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-0 rounded-full bg-signal opacity-0 shadow-[0_0_12px_var(--color-glow)] data-[ready=true]:opacity-100 data-[ready=true]:transition-[transform,width] data-[ready=true]:duration-300 data-[ready=true]:ease-(--ease-out-expo)"
+      />
+    </Primitive.List>
   );
 }
 
@@ -68,7 +82,7 @@ export function Tab({
     <Primitive.Trigger
       className={cn(
         "inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap text-muted",
-        "transition-colors hover:text-ink active:bg-n-100 disabled:opacity-50 data-[state=active]:border-accent data-[state=active]:text-ink",
+        "rounded-t-md transition-colors hover:text-ink active:bg-n-100 disabled:opacity-50 data-[state=active]:text-ink forced-colors:data-[state=active]:underline forced-colors:data-[state=active]:decoration-2",
         "focus-visible:-outline-offset-2",
         className,
       )}

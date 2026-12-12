@@ -52,6 +52,8 @@ import { usd } from "@/execution/runs";
 import { useCoalescedInvalidate } from "@/live/useCoalescedInvalidate";
 import { EXECUTION_EVENTS } from "@/execution/runs";
 import { ReportView } from "@/report/ReportView";
+import { cn } from "@/lib/cn";
+import { duration } from "@/live/activity";
 import { EvidenceLink } from "./shared";
 import type { StudyTabProps } from "./StudyScreen";
 import { UsageAndCost } from "./UsageAndCost";
@@ -125,6 +127,67 @@ function RunRow({ run, studyId, go }: { run: Run; studyId: string; go: StudyTabP
 const runName = (run: Run) =>
   run.experiment_name ?? experimentName({}, experimentLabel(run.entry_key));
 
+const ACTIVE_RUN = new Set(["PREPARING", "RUNNING", "COLLECTING"]);
+
+/**
+ * The run grid: one cell per run, experiments in rows and repeats in columns, coloured by the
+ * run's real status (a cell pulses only while that run is running) with its wall time. A
+ * picture of the list below, which carries the same facts in words and the links.
+ */
+function RunGrid({ groups }: { groups: [string, Run[]][] }) {
+  return (
+    <div
+      aria-hidden
+      className="relative overflow-x-auto rounded-xl border border-line bg-raised p-4 shadow-xs sm:p-5"
+      data-testid="run-grid"
+    >
+      <div className="absolute inset-0 bg-graticule opacity-60" />
+      <div className="relative grid gap-3">
+        {groups.map(([id, items]) => (
+          <div key={id} className="grid items-center gap-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
+            <span className="truncate text-sm font-medium text-ink-soft">
+              {sentenceCase(items[0] ? runName(items[0]) : "the experiment")}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {items.map((r) => {
+                const done = r.status === "DONE";
+                const failed = r.status === "FAILED";
+                const active = ACTIVE_RUN.has(r.status);
+                return (
+                  <span
+                    key={r.id}
+                    title={`Repeat ${(r.seed ?? 0) + 1}: ${label(runStatus, r.status)}`}
+                    className={cn(
+                      "relative grid h-12 w-16 content-center justify-items-center rounded-md border text-[11px] transition-shadow",
+                      done &&
+                        "border-success-line bg-success-bg text-success shadow-[0_0_14px_-4px_var(--color-success)]",
+                      failed &&
+                        "border-danger-line bg-danger-bg text-danger shadow-[0_0_14px_-4px_var(--color-danger)]",
+                      active &&
+                        "animate-pulse-soft border-a-300 bg-a-50 text-accent shadow-[var(--shadow-glow)]",
+                      !done && !failed && !active && "border-dashed border-line-strong text-faint",
+                      r.reused_from && "border-dashed",
+                    )}
+                  >
+                    <span className="mono-narrow font-medium">#{(r.seed ?? 0) + 1}</span>
+                    <span className="mono-narrow">
+                      {r.reused_from
+                        ? "reused"
+                        : r.wall_s !== null
+                          ? duration(r.wall_s * 1000)
+                          : "–"}
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Runs({ runs, studyId, go }: { runs: Run[]; studyId: string; go: StudyTabProps["go"] }) {
   // Grouped by experiment id; the heading is the experiment's name in words.
   const groups = new Map<string, Run[]>();
@@ -136,6 +199,9 @@ function Runs({ runs, studyId, go }: { runs: Run[]; studyId: string; go: StudyTa
   const done = runs.filter((r) => r.status === "DONE").length;
   return (
     <Section title="Runs" description={`${done} of ${runs.length} finished.`}>
+      <div id="runs" className="scroll-mt-48">
+        <RunGrid groups={[...groups.entries()]} />
+      </div>
       <div className="grid gap-3" data-testid="run-list">
         {[...groups.entries()].map(([id, items]) => (
           <Card key={id} className="w-full">

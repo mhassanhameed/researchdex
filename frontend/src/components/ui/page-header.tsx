@@ -19,8 +19,10 @@ export function PageHeader({
   return (
     <header className={cn("flex flex-wrap items-start justify-between gap-x-6 gap-y-3", className)}>
       <div className="grid min-w-0 gap-1.5">
-        {eyebrow ? <div className="text-xs font-medium text-muted">{eyebrow}</div> : null}
-        <h1 className="text-2xl font-semibold tracking-tight text-ink text-balance">{title}</h1>
+        {eyebrow ? <div className="readout">{eyebrow}</div> : null}
+        <h1 className="font-display text-3xl leading-[1.05] text-ink text-balance sm:text-[2.5rem]">
+          {title}
+        </h1>
         {description ? <p className="measure text-md text-muted">{description}</p> : null}
         {meta ? <div className="flex flex-wrap items-center gap-2 pt-0.5">{meta}</div> : null}
       </div>

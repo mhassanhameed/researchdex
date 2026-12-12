@@ -11,7 +11,7 @@ const ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 const NAME: Record<ThemeChoice, string> = { system: "System", light: "Light", dark: "Dark" };
 
 /** One button that steps through System, Light and Dark (public pages have no account menu). */
-function ThemeButton() {
+export function ThemeButton() {
   const { choice, setChoice } = useTheme();
   const Icon = ICON[choice];
   return (

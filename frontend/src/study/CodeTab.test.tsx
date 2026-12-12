@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ImplementationView } from "@/api/client";
 import { renderWithProviders } from "@/test-utils";
-import { CodeTab, codeHeader } from "./CodeTab";
+import { CodeTab, codeChecks, codeHeader } from "./CodeTab";
 
 const CODE =
   "import json\n\n\ndef main(ctx):\n    ctx.log(accuracy=0.97)  # <script>alert(1)</script>\n";
@@ -89,5 +89,27 @@ describe("CodeTab", () => {
     expect(codeHeader({ ...IMPL, repair_rounds: 1, origin: "repository" } as never)).toBe(
       "From the authors' repository · passed the quick check · 1 repair round",
     );
+  });
+});
+
+describe("codeChecks", () => {
+  it("says what happened to the code, from the record only", () => {
+    const base = IMPL as unknown as Parameters<typeof codeChecks>[0];
+    const clean = codeChecks({ ...base, repair_rounds: 0, l0_status: "passed", environment: null });
+    expect(clean.map((c) => c.title)).toEqual([
+      "Written by the coding agent",
+      "Quick check in a sandbox",
+      "No repairs needed",
+      "Passed the quick check",
+      "Fingerprinted",
+    ]);
+    const failed = codeChecks({
+      ...base,
+      repair_rounds: 3,
+      l0_status: "failed",
+      environment: null,
+    });
+    expect(failed[2]?.title).toBe("3 repairs");
+    expect(failed[3]).toMatchObject({ title: "Failed the quick check", tone: "failed" });
   });
 });

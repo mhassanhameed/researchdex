@@ -27,10 +27,10 @@ export function Dialog({
   return (
     <Primitive.Root open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))}>
       <Primitive.Portal>
-        <Primitive.Overlay className="fixed inset-0 z-40 animate-fade-in bg-scrim" />
+        <Primitive.Overlay className="fixed inset-0 z-40 animate-fade-in bg-scrim backdrop-blur-[2px]" />
         <Primitive.Content
           data-testid={testId}
-          className="fixed inset-x-0 bottom-0 z-50 grid max-h-[90dvh] animate-rise-in gap-4 overflow-y-auto rounded-t-xl border border-line bg-surface p-5 shadow-lg focus:outline-none sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:animate-pop-in sm:rounded-xl"
+          className="fixed inset-x-0 bottom-0 z-50 grid max-h-[90dvh] animate-rise-in gap-4 overflow-y-auto rounded-t-xl border border-line-strong bg-surface p-5 shadow-lg dark:shadow-[var(--shadow-lg),0_0_60px_-20px_var(--color-glow)] focus:outline-none sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:animate-pop-in sm:rounded-xl"
         >
           <div className="grid gap-1.5">
             <Primitive.Title className="text-lg font-semibold text-ink">{title}</Primitive.Title>

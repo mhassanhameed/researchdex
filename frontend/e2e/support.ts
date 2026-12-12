@@ -71,8 +71,30 @@ async function violations(page: Page): Promise<string[]> {
     );
 }
 
-/** axe on the page as shown, in the light and the dark theme: zero serious or critical. */
+/**
+ * Scrolls through the page once and back to the top, so content that fades in when it comes
+ * into view is shown (otherwise axe skips it and full-page captures show it blank).
+ */
+async function showAll(page: Page): Promise<void> {
+  // Back where it was, so the journey carries on from the same place.
+  await page.evaluate(async () => {
+    const start = window.scrollY;
+    for (let y = 0; y < document.documentElement.scrollHeight; y += window.innerHeight / 3) {
+      // Instant: the page scrolls smoothly, and the next step would cut a smooth scroll short.
+      window.scrollTo({ top: y, behavior: "instant" });
+      // Two drawn frames: visibility is only checked when a frame is drawn.
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    window.scrollTo({ top: start, behavior: "instant" });
+  });
+  // Long enough for the slowest fade (700 ms) after its stagger delay.
+  await page.waitForTimeout(1200);
+}
+
+/** axe on the whole page, in the light and the dark theme: zero serious or critical. */
 export async function expectAccessible(page: Page, where: string): Promise<void> {
+  await showAll(page);
   expect(await violations(page), `${where}: accessibility (light)`).toEqual([]);
   await setScheme(page, "dark");
   const dark = await violations(page);
@@ -130,8 +152,10 @@ export async function shoot(
       [390, 844],
     ] as const) {
       await page.setViewportSize({ width, height });
-      // From the top: a full-page capture taken while scrolled paints sticky headers mid-page.
-      await page.evaluate(() => window.scrollTo(0, 0));
+      // Everything shown, then from the top: a full-page capture taken while scrolled paints
+      // sticky headers mid-page.
+      await showAll(page);
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await page.waitForTimeout(250);
       // A paper page redraws at the new width: wait for it, or the capture shows a white box.
       if (await page.getByTestId("pdf-page").count()) {

@@ -8,6 +8,8 @@ import { LoadingBlock } from "@/components/ui/skeleton";
 import { Callout } from "@/components/ui/callout";
 import { Disclosure } from "@/components/ui/disclosure";
 import { CHECKS, SECTIONS, plainTarget } from "@/evaluation/copy";
+import { evaluationQuery } from "@/evaluation/data";
+import { Counter } from "@/motion/Counter";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 /** One metric, exactly as `eval/stage7_dashboard_data.py` copied it from the committed results. */
@@ -197,14 +199,7 @@ function SectionCard({ row }: { row: EvaluationRow }) {
 
 export function EvaluationScreen() {
   useDocumentTitle("Evaluation");
-  const { data, error, isPending } = useQuery({
-    queryKey: ["evaluation", 7],
-    queryFn: async () => {
-      const response = await fetch("/evaluation/stage7.json");
-      if (!response.ok) throw new Error("The evaluation results are not available.");
-      return (await response.json()) as EvaluationData;
-    },
-  });
+  const { data, error, isPending } = useQuery(evaluationQuery);
   const metrics = data?.rows.flatMap((r) => r.metrics) ?? [];
   const count = (met: boolean | null) => metrics.filter((m) => m.met === met).length;
   return (
@@ -233,7 +228,9 @@ export function EvaluationScreen() {
                 ).map(([name, n, colour]) => (
                   <Card key={name} className="p-4">
                     <p className="text-sm text-muted">{name}</p>
-                    <p className={`text-2xl font-semibold tabular ${colour}`}>{n}</p>
+                    <p className={`font-display text-4xl leading-tight tabular ${colour}`}>
+                      <Counter value={n} />
+                    </p>
                   </Card>
                 ))}
               </div>
