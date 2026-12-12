@@ -911,7 +911,7 @@ Timeline, ledger view, verdict matrix with reasons, posterior view with identifi
 | CC5 | **Negative controls**: SynthPaper with a fabricated result; SynthPaper with a structural mismatch | C0 | Fabricated: inflated Table 1 scalars Not equivalent, Study **Partial** (the ordering still holds) with the inflated targets named, never "reproduced" (ADR 0011). Structural: misspecified |
 | CC6 | ResNet-50 on ImageNet (plan only) | C4 | Compute planning, manifest, Blocked/approval |
 
-**Demo reliability:** demo studies are run through the pipeline in advance; the live part uses C0/C1 cases (seconds to minutes); the GPU run is a labelled reuse with a one-click live re-run; there's an offline demo mode (a static replay of recorded studies) as a fallback.
+**Demo reliability:** demo studies are run through the pipeline in advance; the live part uses C0/C1 cases (seconds to minutes); the GPU run is a labelled reuse with a one-click live re-run; there's an offline mode (a static replay of recorded studies) as a fallback.
 
 ---
 
@@ -922,7 +922,7 @@ Timeline, ledger view, verdict matrix with reasons, posterior view with identifi
 3. Cross-device E2E (WebKit phone).
 4. Stage 6 SHOULD features.
 5. UI polish (one design language, light and dark).
-6. Offline demo mode.
+6. Offline mode.
 7. Documentation and ADRs.
 8. Performance (cache hit rate, cold starts).
 9. Presentation.
@@ -988,7 +988,7 @@ Stages are functional milestones. Any number of commits, any number per day.
   - The package re-runs in a clean container.
 
 ### Stage 7: Deployment, hardening, evaluation and demo readiness
-- **Builds:** VM + Caddy + CI/CD deploy; R2 switch (if D2 is settled); security suite on Modal; rate limits and quotas; E1–E9 runs; evaluation dashboard; offline demo mode; Playwright matrix across engines and phones; polish; README.
+- **Builds:** VM + Caddy + CI/CD deploy; R2 switch (if D2 is settled); security suite on Modal; rate limits and quotas; E1–E9 runs; evaluation dashboard; offline mode; Playwright matrix across engines and phones; polish; README.
 - **DoD:**
   - Public URL works on a laptop, a tablet and a phone.
   - All evaluations are recorded with CIs.

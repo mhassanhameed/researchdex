@@ -16,7 +16,7 @@ Start with the [project README](../README.md).
 | Document | What |
 |---|---|
 | [SETUP.md](SETUP.md) | Developer setup |
-| [RUNBOOK.md](RUNBOOK.md) | Production: VM setup, deploy, rollback, backups, restore, offline demo |
+| [RUNBOOK.md](RUNBOOK.md) | Production: VM setup, deploy, rollback, backups, restore, offline mode |
 | [HUMAN_TEST_WALKTHROUGH.md](HUMAN_TEST_WALKTHROUGH.md) | End-to-end check of CC1 in the browser on local Docker |
 | [stages/STATUS.md](stages/STATUS.md) | Current status: releases, image digests, deploy commands |
 

@@ -29,7 +29,7 @@ called "reproduced" unless those rules say so.
 - **Shareable reports and Reproduction Packages** that re-run everything without ResearchDex.
 - **Live pipeline canvas, Lab and Ops.** Watch every stage as events arrive, explore parameters,
   and see costs and caps.
-- **Offline demo.** A static replay of recorded Studies that needs no backend or network.
+- **Offline mode.** A static replay of recorded Studies that needs no backend or network.
 
 | Study overview with the pipeline canvas | Results |
 |---|---|
@@ -119,7 +119,7 @@ make invite        # an invite code to register
 Model calls replay recorded responses in development, tests and CI, so they cost nothing. Real
 calls happen only in the `make llm-*` / `coder-record` targets, under the caps in the Makefile.
 An end-to-end walkthrough on local Docker ($0) is in
-[docs/HUMAN_TEST_WALKTHROUGH.md](docs/HUMAN_TEST_WALKTHROUGH.md). The offline demo:
+[docs/HUMAN_TEST_WALKTHROUGH.md](docs/HUMAN_TEST_WALKTHROUGH.md). The offline mode:
 `make demo-export && make demo-preview`.
 
 ## Tests
@@ -168,7 +168,7 @@ used.
 | `backend/app/contracts` | shared Pydantic contracts (JSON Schema in `contracts/schema`) |
 | `backend/app/db`, `backend/migrations` | SQLAlchemy models and Alembic migrations |
 | `backend/tests` | pytest (unit, integration, sandbox, recorded responses) |
-| `frontend/` | React + TypeScript SPA, including the offline demo build |
+| `frontend/` | React + TypeScript SPA, including the offline mode build |
 | `harness/`, `infer/` | the package installed in experiment images; the inference engine |
 | `infra/` | sandbox images, production compose file, Caddy, deploy, backups |
 | `eval/`, `library/` | SynthPaper generator, canonical cases, evaluation scripts and results |

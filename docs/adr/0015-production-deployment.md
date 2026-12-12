@@ -49,7 +49,7 @@ in `make llm-record`. A deployment that accepts new papers must call the model.
 
 ## Consequences
 
-- One VM is a single point of failure. The offline demo (Slice 4) is the fallback for the demo.
+- One VM is a single point of failure. The offline mode (Slice 4) is the fallback for the demo.
 - Backups live on the same VM until the owner adds the Azure Blob SAS URL.
 - A deployment can spend real money. The guards above bound it. The owner keeps the provider
   limits, which are the last line and are outside our code.

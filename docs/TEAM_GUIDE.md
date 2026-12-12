@@ -117,7 +117,7 @@ Every meaningful action in ResearchDex becomes an **event**. For example:
 - "implementations disagree"
 - "chart data ready"
 
-Events are stored in Postgres and streamed to the browser. **The React app builds its whole screen from the list of events.** That's why live view, replay and the offline demo all work the same way.
+Events are stored in Postgres and streamed to the browser. **The React app builds its whole screen from the list of events.** That's why live view, replay and the offline mode all work the same way.
 
 The event shape is a strict Python class:
 
@@ -184,7 +184,7 @@ researchdex/
 ├── frontend/                 React app (from Friday)                                  (Hassan)
 ├── library/                  Papers (via Git LFS), gold specs, edited + invented papers (Yousaf)
 ├── evaluation/               Evaluation runners and result tables              (Yousaf + Azaan)
-├── demo/                     Stored event logs for offline demo mode                     (all)
+├── demo/                     Stored event logs for offline mode                     (all)
 ├── infra/                    Postgres init script; later the sandbox image (Azaan)
 ├── docs/                     SETUP.md, TEAM_GUIDE.md, adr/ (decision records)
 ├── .github/                  CI workflow, CODEOWNERS (review routing), PR template
@@ -324,7 +324,7 @@ async def test_unknown_paper_is_404(client):
 - Database migrations (Alembic) for all 10 tables in the brief
 - **Event system:** event store (assigns `seq`), Redis fan-out, WebSocket streaming with reconnect-after-seq, replay API
 - Background job queue (long jobs like ingestion run outside the request)
-- Logging, health and metrics; deployment; offline demo-mode packaging
+- Logging, health and metrics; deployment; offline-mode packaging
 - End-to-end browser test (Playwright) of the full demo order
 
 **Frontend (React + TypeScript)**
@@ -473,7 +473,7 @@ Working days are **Monday, Wednesday and Friday**. These are the targets from th
 | 4 | Playground, chat, Shadow, A* | User changes parameters and sees live charts; chat cites pages |
 | 5 | Claims, layers 5 and 6, what-if | All six layers show; claims get verdicts |
 | 6 | Arena, grounding, export, evaluation | **Fri 20 Nov: feature freeze.** Everything works end to end; the evaluation table has real numbers; the demo runs on the demo machine |
-| Final (23, 25, 26 Nov) | Hardening only | Offline demo mode, cached demo runs, polish. **No new features.** |
+| Final (23, 25, 26 Nov) | Hardening only | Offline mode, cached demo runs, polish. **No new features.** |
 
 **Your path through the weeks**
 
@@ -507,7 +507,7 @@ Working days are **Monday, Wednesday and Friday**. These are the targets from th
 - **Monday:** plan and merge.
 - **Wednesday:** integration check. One person (rotating) runs the whole slice on a fresh `docker compose up`.
 - **Friday:** demo something that actually runs.
-- Every successful run of a polished paper is saved to `demo/` as an event log. These become the offline demo.
+- Every successful run of a polished paper is saved to `demo/` as an event log. These become the offline mode.
 
 **Git and reviews** (details in `CONTRIBUTING.md`)
 - **Branches:** `<name>/<area>-<description>`, for example `yousaf/ingest-pymupdf-spans` or `azaan/sandbox-image`.

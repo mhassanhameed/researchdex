@@ -352,7 +352,7 @@ writes `drill.json` next to the backup, and removes what it created. The live da
 4. Objects: stop seaweedfs, then untar `objects.tgz` into its volume. Start it again.
 5. Start the API and worker. Check the Ops page and one Study's report.
 
-## Offline demo (no VM, no network)
+## Offline mode (no VM, no network)
 
 The fallback for the demo (blueprint §23, Stage 7 Slice 4).
 
@@ -366,7 +366,7 @@ The fallback for the demo (blueprint §23, Stage 7 Slice 4).
    - Phones on the same Wi-Fi open `http://<laptop IP>:4173`.
    - Add `?speed=` to a Study's URL to change the replay speed. The default replays CC1's
      27 minutes in about 54 s.
-3. A fixed banner says "Offline demo: recorded on <date>, <hardware>; nothing runs live".
+3. A fixed banner says "Offline mode: recorded on <date>, <hardware>; nothing runs live".
    Every write is refused, with that reason.
 4. `make e2e-demo` runs the journey: Chromium and WebKit at phone size, no API calls.
 

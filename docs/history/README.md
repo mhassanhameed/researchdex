@@ -7,6 +7,9 @@ recorded in [commit-map.md](commit-map.md).
 
 The current status is in [../stages/STATUS.md](../stages/STATUS.md).
 
+In December 2026 a wording-only edit was made to `eval/results/stage7/cc4_both_rules.json`
+(how the operator is named in its reason texts); no value in that file changed.
+
 ## Process
 
 - [STAGES.md](STAGES.md): stage definitions, definitions of done and checklists
