@@ -1,7 +1,7 @@
 # Product UI overhaul: audit and plan
 
 Branch `feat/product-ui`. Written 6 Dec 2026 for the 15 December showing. Progress:
-`docs/stages/ui-overhaul-progress.md`. Decisions taken during this run
+`docs/history/ui-overhaul-progress.md`. Decisions taken during this run
 are marked **D-n** and listed in the progress file.
 
 ## 1. Audit: how the UI works today

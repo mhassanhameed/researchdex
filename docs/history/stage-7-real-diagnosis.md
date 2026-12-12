@@ -237,7 +237,7 @@ ASSUMED is the correct label under the rule that the value is inside the quote.
      counts as "no ±" (`eval/stage7_real_score.py`). Both numbers are reported: 3/7 as written,
      and the fixed figure (expected 5/7: R1 γ = 3 and R3 λc = 0).
   3. **Extraction-check fixes F1–F4** in `app/spec/checks.py` and `app/ingest/verify.py`, as in
-     §3 of `docs/stages/stage-7-real-diagnosis.md`. The tests are written first, and each fails on
+     §3 of `docs/history/stage-7-real-diagnosis.md`. The tests are written first, and each fails on
      the current code. The extraction instructions and schema are **not** changed, so the
      recorded requests replay byte for byte.
   4. **Re-measure ($0, no model call).**

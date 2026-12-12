@@ -14,7 +14,7 @@ through the same `extract()` the pipeline uses (no model call, no spend) and wri
   the proposed matches that the user confirms (v1.13 item 4). Nothing in this file is a final
   E1 rate: recall and false-STATED are computed only after the user has confirmed the proposals.
 
-Ground truth is the user's marks of 20 Nov (`docs/stages/real-papers-checklist.md`, `7501130`);
+Ground truth is the user's marks of 20 Nov (`docs/history/real-papers-checklist.md`, `7501130`);
 the "?" row (R3's infection rule) is not here at all.
 """
 

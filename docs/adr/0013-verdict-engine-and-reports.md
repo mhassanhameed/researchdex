@@ -7,7 +7,7 @@
 ## Context
 
 Stage 4 turns run records into verdicts, a Study class and a report (blueprint §5.2–5.7, §8,
-ADR 0011). The detailed choices are U1–U14 in `docs/stages/stage-4-plan.md`. This ADR records the
+ADR 0011). The detailed choices are U1–U14 in `docs/history/stage-4-plan.md`. This ADR records the
 ones that change how results are judged, and why `verdict_policy.yaml` went from 1.0 to 1.1
 before any result was accepted.
 

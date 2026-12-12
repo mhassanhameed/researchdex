@@ -145,6 +145,10 @@ synthpapers: ## Run the SynthPaper experiments and write eval/synthpapers/out (c
 contracts: ## Regenerate contracts/schema/*.json from the Pydantic contracts
 	$(UV) run python -m scripts.export_contracts
 
+.PHONY: docs-links
+docs-links: ## Fail if a relative link in a Markdown file points to a missing file or heading
+	python3 scripts/check_links.py
+
 contracts-check: ## Fail if committed contract schemas are stale
 	$(UV) run python -m scripts.export_contracts --check
 

@@ -1,6 +1,6 @@
 # Product UI overhaul: progress
 
-Branch `feat/product-ui`. Plan: `docs/stages/ui-overhaul-plan.md`. To resume after a reset:
+Branch `feat/product-ui`. Plan: `docs/history/ui-overhaul-plan.md`. To resume after a reset:
 read this file, then the plan, then `git log --oneline main..HEAD`.
 
 ## Done
@@ -14,7 +14,7 @@ read this file, then the plan, then `git log --oneline main..HEAD`.
   - c) `PRODUCTION_PATH_DEFAULTS` in `app/core/config.py`; `tests/unit/core/test_production_paths.py`.
   - Gates: lint, mypy, `make test-unit` 1141 passed.
 
-- **Phase 1** (audit + plan): `docs/stages/ui-overhaul-plan.md`. Root causes for defects 1, 2,
+- **Phase 1** (audit + plan): `docs/history/ui-overhaul-plan.md`. Root causes for defects 1, 2,
   4, 6, 7, 8, 9, 11 written there; defect 10 replayed (only the list case is a genuine false
   negative; test_fraction is the tie window, weight_decay is a correct downgrade).
 

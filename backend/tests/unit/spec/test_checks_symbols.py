@@ -1,5 +1,5 @@
 # ruff: noqa: RUF001  (Greek symbols are the subject of these tests)
-"""EVALUATION_PLAN v1.14, fixes F1-F4 (docs/stages/stage-7-real-diagnosis.md).
+"""EVALUATION_PLAN v1.14, fixes F1-F4 (docs/history/stage-7-real-diagnosis.md).
 
 The positive cases are the quotes traced on the four real papers (v1.13); each fails on the code
 before its fix. The negative cases keep the rules a model can never talk its way past.

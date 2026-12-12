@@ -9,7 +9,7 @@
 Stage 3 runs generated, untrusted experiment code. Blueprint §9.5 and §11 set the rules, and ADR
 0004 chose Modal for production. This ADR records how the rules are implemented and the decisions
 made when the Stage 3 plan was approved. Decisions 5 to 13 are numbered as in
-`docs/stages/stage-3-plan.md`.
+`docs/history/stage-3-plan.md`.
 
 ## Decisions
 

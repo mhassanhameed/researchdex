@@ -7,26 +7,22 @@ human checks pass, and it is merged to `main`. Full detail: `docs/BLUEPRINT.md` 
 Main working implementation = **Stages 1–5**. Stage 6 = depth (SHOULD features).
 Stage 7 = deployment, hardening, evaluation, demo readiness.
 
-## How to run any stage (human steps)
+## How to run any stage
 
-1. `git switch main && git pull`.
-2. Switch to **plan mode** (Shift+Tab until "plan mode" shows) and type: `/stage <n>`.
-3. Read the stage plan in `docs/stages/stage-<n>-plan.md`. Edit or answer its
-   questions, then approve. (Switch to "accept edits" mode with Shift+Tab for implementation.)
-4. Let it work slice by slice. Interrupt (Esc) if it drifts; redirect in one sentence.
-5. When it reports the stage ready: do the **human checks** below yourself.
-6. Push the branch and open a PR (`gh pr create` or GitHub UI); CI must be green; merge.
-7. `/clear` before the next stage (fresh context; the next stage re-reads the docs).
+1. `git switch main && git pull`; create the stage branch `stage/<n>-<short-name>`.
+2. Write the stage plan to `docs/history/stage-<n>-plan.md` (thin vertical slices) and agree it
+   before implementation.
+3. Work slice by slice; run the relevant tests after each slice.
+4. When the stage is ready: do the **human checks** below.
+5. Push the branch and open a PR (`gh pr create` or GitHub UI); CI must be green; merge.
 
-**One developer, sequential stages.** Hassan builds every stage
-on one branch per stage (`stage/<n>-<short-name>`), and opens and merges each PR
-after CI is green. Ownership is redistributed only after the full system works.
+**One developer, sequential stages.** Hassan builds every stage on one branch per stage
+(`stage/<n>-<short-name>`), and opens and merges each PR after CI is green. Ownership is
+redistributed only after the full system works.
 
 **When something goes wrong.**
-- Tests fail repeatedly on the same issue → stop: "Stop. Explain the root cause with
-  evidence before changing more code."
-- Context getting long/confused → ask for a short status summary, `/clear`, then
-  `/stage <n>` again (it resumes from the plan checklist and stage files).
+- Tests fail repeatedly on the same issue → stop and explain the root cause with evidence
+  before changing more code.
 - A change to the blueprint is needed → say so explicitly; Hassan decides; record an ADR.
 
 ---
@@ -124,7 +120,7 @@ demo rehearsed from a phone; backup/restore drill passed.
 ## Stage 1 kickoff brief
 
 > We are starting Stage 1 of ResearchDex. Read CONTRIBUTING.md, docs/BLUEPRINT.md (§0, §7, §9.1,
-> §14, §15, §19–§21, §25 Stage 1) and docs/STAGES.md Stage 1. Then inspect the existing
+> §14, §15, §19–§21, §25 Stage 1) and docs/history/STAGES.md Stage 1. Then inspect the existing
 > backend thoroughly: app/core/events (bus, store, stream — keep and extend), app/db
 > models and the existing migration, app/api, tests, Makefile, docker-compose.yml, CI.
 > Run `make up-deps && make check` and report the baseline.

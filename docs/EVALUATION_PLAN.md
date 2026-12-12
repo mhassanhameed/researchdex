@@ -69,7 +69,7 @@ Optuna TPE with the same simulation budget; ABC rejection.
      not corrected for this bias.
 - **v1.2 (2026-11-12): Stage 5 inference, pre-registered before any inference run.** No v1
   success criterion changes; this fixes the method choices that results could otherwise tempt.
-  Decisions marked "provisional" are listed for review in `docs/stages/stage-5-plan.md`.
+  Decisions marked "provisional" are listed for review in `docs/history/stage-5-plan.md`.
   1. **Engine (provisional).** `sbi` cannot be installed wheels-only (its `nflows`
      dependency ships no wheel), so neural posterior estimation is implemented in-house
      (`infer/`, torch only): a mixture-density network (5 full-covariance Gaussian components)
@@ -246,7 +246,7 @@ Optuna TPE with the same simulation budget; ABC rejection.
   rule 1 was not exercised; that run is in effect a fresh sample of the same procedure.
 - **v1.7 (2026-11-13, Stage 6 Slice 0): engine bug fixes after the Stage 5 results; no rule
   changed.** *Timing:* written **after** every Stage 5 result. It changes no Stage 5 result and
-  re-runs nothing. Evidence: `docs/stages/stage-6-slice0-investigation.md`.
+  re-runs nothing. Evidence: `docs/history/stage-6-slice0-investigation.md`.
   1. **Sampling.** The posterior sampler gave up after 50 fixed batches. It is now exact rejection
      inside the prior box, up to 2,000,000 draws per observation. In CC5-structural's failure,
      **most likely** one SBC held-out simulation at the edge of the box ended the whole engine
@@ -542,7 +542,7 @@ Optuna TPE with the same simulation budget; ABC rejection.
   5. **D-S7-2 (user, 17 Nov): the real-paper part is 4–5 papers, not v1's 10.** A declared
      deviation from v1, decided before any real-paper extraction. The papers and their protocol
      go into a later version once the user has confirmed their ledgers
-     (`docs/stages/real-papers-checklist.md`).
+     (`docs/history/real-papers-checklist.md`).
   6. **Addendum (same day, written after the post-hoc re-measure and the science audit).** The
      text above describes the two fixes loosely; as built:
      - the table-row rule searches the pages cited by the model's quotes, verified or not; it needs
@@ -610,7 +610,7 @@ Optuna TPE with the same simulation budget; ABC rejection.
   No system output exists for these papers: they have never been sent to a model.
   1. **Papers (D-S7-2: 4, a declared deviation from v1's 10).** The four PDFs in
      `library/cache/real/`, checked against the sha256 values in
-     `docs/stages/real-papers-checklist.md` before the batch is sent; a mismatch stops the run.
+     `docs/history/real-papers-checklist.md` before the batch is sent; a mismatch stops the run.
      - R1 Barabási & Albert 1999 (network science);
      - R2 Vicsek et al. 1995 (statistical physics);
      - R3 Pastor-Satorras & Vespignani 2001 (epidemics on networks);
@@ -673,7 +673,7 @@ Optuna TPE with the same simulation budget; ABC rejection.
 - **v1.14 (2026-11-21, Stage 7): real-paper E1/E2 after fixes decided after seeing the v1.13
   results.** Approved by the user as drafted (21 Nov), written and committed **before** any
   re-measure. No v1 criterion, margin or threshold changes. Full reasoning:
-  `docs/stages/stage-7-real-diagnosis.md`.
+  `docs/history/stage-7-real-diagnosis.md`.
   1. **Disclosure.** The E2 rounding-σ ruling (user, 21 Nov) and the label-check fixes F1–F4 were
      chosen **after** seeing v1.13's results; they are not pre-registered. **v1.13 stays the
      result of record, exactly as committed** (`real_scores_v1_13.json`, `ea6d860`: recall 3/45,

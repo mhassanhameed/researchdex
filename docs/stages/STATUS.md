@@ -2,7 +2,7 @@
 
 ## 12 Dec: flagship UI redesign merged (PR #17)
 
-Report: `docs/stages/redesign-report.md`; log and decisions: `docs/stages/redesign-progress.md`.
+Report: `docs/history/redesign-report.md`; log and decisions: `docs/history/redesign-progress.md`.
 
 - PR #17 to `main`. CI run 48906820945 on `a0de70f`: all 8 jobs green.
 - Squash-merged as **`f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb`** (12 Dec).
@@ -18,7 +18,7 @@ Report: `docs/stages/redesign-report.md`; log and decisions: `docs/stages/redesi
 
 ## 7 Dec: UI round 2 merged (PR #15)
 
-Report: `docs/stages/ui-round-2-report.md`; log and decisions: `docs/stages/ui-round-2-progress.md`.
+Report: `docs/history/ui-round-2-report.md`; log and decisions: `docs/history/ui-round-2-progress.md`.
 
 - PR #15 to `main` (explicit base). CI run 47894098265 on `c332c5e`: all 8 jobs green on the
   first run, the WebKit phone upload test included (it had timed out once locally under load).
@@ -40,7 +40,7 @@ Report: `docs/stages/ui-round-2-report.md`; log and decisions: `docs/stages/ui-r
 
 ## 7 Dec: product UI overhaul merged (PR #13)
 
-Report: `docs/stages/ui-overhaul-report.md`; log and decisions: `docs/stages/ui-overhaul-progress.md`.
+Report: `docs/history/ui-overhaul-report.md`; log and decisions: `docs/history/ui-overhaul-progress.md`.
 
 - PR #13 to `main` (explicit base; GitHub's default branch is `hassan/infra-foundation`). First CI
   run: 7 of 8 jobs green, Frontend failed (a test read the git-ignored offline bundle; fixed with
@@ -64,11 +64,11 @@ Report: `docs/stages/ui-overhaul-report.md`; log and decisions: `docs/stages/ui-
 
 | Stage | State |
 |---|---|
-| **Stage 6** | Merged (PR #9). Report: `docs/stages/stage-6-report.md` |
-| **Stage 7** | **Merged** (PR #11, squash `43bc9d2`, 21 Nov). Report: `docs/stages/stage-7-report.md` |
-| **Product UI overhaul** | **Merged** (PR #13, squash `1d1d2f1`, 7 Dec). Report: `docs/stages/ui-overhaul-report.md` |
-| **UI round 2** | **Merged** (PR #15, squash `33db333`, 7 Dec). Report: `docs/stages/ui-round-2-report.md` |
-| **Flagship UI redesign** | **Merged** (PR #17, squash `f6b2d14`, 12 Dec). Report: `docs/stages/redesign-report.md` |
+| **Stage 6** | Merged (PR #9). Report: `docs/history/stage-6-report.md` |
+| **Stage 7** | **Merged** (PR #11, squash `43bc9d2`, 21 Nov). Report: `docs/history/stage-7-report.md` |
+| **Product UI overhaul** | **Merged** (PR #13, squash `1d1d2f1`, 7 Dec). Report: `docs/history/ui-overhaul-report.md` |
+| **UI round 2** | **Merged** (PR #15, squash `33db333`, 7 Dec). Report: `docs/history/ui-round-2-report.md` |
+| **Flagship UI redesign** | **Merged** (PR #17, squash `f6b2d14`, 12 Dec). Report: `docs/history/redesign-report.md` |
 
 ## 20 Nov (seventh session)
 
@@ -112,7 +112,7 @@ versions first, then runs within caps; order items 1-7. Assumptions I made are l
 
 | # | Item | State |
 |---|---|---|
-| 1 | v1.14: F1-F4 + re-measure | **Done.** Plan `2319548` before re-measure; fixes `ffadc00` (each fix's tests fail without it). Real papers post-hoc: recall **16/45 (35.6%)** vs 3/45 of record; false-STATED **1/17** vs 1/4; E2 **5/7** fixed vs 3/7 as written. SynthPapers: identical to v1.11 (78/84, 0/78). `docs/stages/stage-7-real-diagnosis.md` §5 |
+| 1 | v1.14: F1-F4 + re-measure | **Done.** Plan `2319548` before re-measure; fixes `ffadc00` (each fix's tests fail without it). Real papers post-hoc: recall **16/45 (35.6%)** vs 3/45 of record; false-STATED **1/17** vs 1/4; E2 **5/7** fixed vs 3/7 as written. SynthPapers: identical to v1.11 (78/84, 0/78). `docs/history/stage-7-real-diagnosis.md` §5 |
 | 2 | L9, L-2, L-3, M3-b re-audit | **Done in code** (re-audit of M3-b goes to the final security audit, item 5). **L9** (`7da567a`), rebuilt from the code since its text is not in the repo: login limited per address and per address+account (every attempt), plus failed logins per account from all addresses (50/15 min, new setting `RATE_LOGIN_FAILURES_PER_EMAIL_15MIN`), so a stranger can no longer lock an owner out with 10 tries; login and registration limits **fail closed** (503) when Redis is down, others still fail open; IPv6 clients keyed by /64. **L-2**: the preview takes the chosen roles (`?role=<target>:<role>`) and the panel re-prices before approving. **L-3**: experiments frozen at start in `inference_studies.base_entries` (**migration 0018**, nullable; older inferences recompute as before). Every fix's test fails without it |
 | 3 | Real-paper E5/E7 | **Done.** v1.15 before any call. **E7 real 3/4 [0.30, 0.95], 0 memory** (R4 miss: the model proposed STATED 25, code downgraded it because the tie check reads only the path's last segment `logreg`; found after results, not fixed). **E5 (a) 0/4 leaked.** **E5 (b) LLM guess 3/4 exact, from memory of the published papers by its own account.** **E5 (c) no masked value reached a posterior:** R1, R2 plans ran nothing (unstated binning/initial edges; equilibration steps), denied by the operator (`scripts/deny_plan.py`) → BLOCKED → inference `not_possible` (no library prior); R3 Study FAILED at the $3.30 spend stop rule; R4 Study FAILED (L0 after 4 repairs). Anthropic Stage 7 **$3.1295** of $3.50 (all stages $5.3009) |
 | 4 | Demo bundle refresh | **Done.** `make demo-export` with CC4 attempt 2 (`cfb8cc81`) added to `DEMO_STUDIES`: its stored report labels the batch-norm deviation ASSUMED and credits the operator script (an agent on the owner's account), not "the owner" (checked in the DB), so it qualifies. 76 files, 6.6 MiB, not committed (real papers inside). `make e2e-demo`: **6 passed** (the journey now expects 5 Studies and the CC4 attempt 2 entry). CC4 attempt 1 (`0c158470`, "added by the owner") stays out |
@@ -166,7 +166,7 @@ After it: RUNBOOK "After the first deploy" backup and restore drill.
   - E2 **3/7**.
 
   Both v1 criteria missed. Unmatched entries are listed per paper (R4: 2 STATED ICA entries).
-- **Diagnosis (read-only):** `docs/stages/stage-7-real-diagnosis.md`.
+- **Diagnosis (read-only):** `docs/history/stage-7-real-diagnosis.md`.
   - The model proposed STATED for every value; code downgraded them.
   - 14 of 21 right values were downgraded or cleared wrongly. The main cause is the name-tie
     check, which does not know symbols (`m0 = m = 5`, `r = 1`, `δ = 1`).
@@ -226,7 +226,7 @@ figure of record; a dated snapshot is committed at stage end).
   1311 passed, 37 skipped; harness 19; infer 10.**
 - **Science audit of Stage 7: FAIL on the report and dashboard, not the code.** No rule was
   weakened; v1.10 files unchanged; every Wilson interval recomputed and matching. Fixed in the
-  report draft (`docs/stages/stage-7-report.md`) and the dashboard (`make eval-dashboard`):
+  report draft (`docs/history/stage-7-report.md`) and the dashboard (`make eval-dashboard`):
   every SynthPaper class shown (two faithful MLP papers FAILED); E4 0/2 [0, 0.66] among controls
   that ran; E5 coverage **not met** (1.0 above the band), dashboard E5/E6 filled in from the
   results, post-hoc shown apart; my claim that `s7_sir_01`'s rejection is robust was **wrong**
@@ -300,7 +300,7 @@ figure of record; a dated snapshot is committed at stage end).
 | Slice 6: evaluation dashboard | **Done** | `/evaluation`, public and read-only, built from the committed results (`238e64f`); 375 px screenshot `docs/walkthrough/07-evaluation-phone.png` |
 | Slice 8: cross-device + polish | **Done except the VM checks** | Playwright: Chromium + WebKit, phone + tablet, no Firefox; the demo journey passes 6/6 incl. iPad. README rewritten; demo script §23.1 steps 7–8 corrected; live-chart duplicates after resume fixed (3 Vitest); repository README disclaimer shown in the UI and reports (contracts 0.24.0) |
 | Clean CC4 re-run (D-S7-4 a + ASSUMED batch-norm deviation) | **Ran; no full run finished → INCONCLUSIVE** (whole paper and within scope) | Study `7e360411`. Deviation recorded as ASSUMED by the operator; no hand-added value; the extracted ResNet-20 target confirmed by the operator. L4 pilot DONE (7.7 s/unit, about 21 min per run), T4 pilot OOM; the stop gate passed. **All 3 L3 runs failed: 2 timeouts at 1977 s, 1 OOM at 1654 s, each with zero telemetry ingested** (the pilot of the same code reported steady progress; Stage 6's runs took 1017–1525 s). Not re-run (v1.10 stop rules: a timeout is not an infrastructure failure). Modal **$2.61** this stage. Report wording fixed: the deviation was called "added from the paper" (`fix(compare)`) |
-| **Real papers (D-S7-2: 4–5)** | **Proposed; waiting for your marks** | `docs/stages/real-papers-checklist.md`: Barabási–Albert 1999, Vicsek et al. 1995, Pastor-Satorras & Vespignani 2001 (arXiv), Welling & Teh 2011 (author copy). Draft ledgers (value, label, quote, page) written from the PDF text before any extraction of them; only rows you mark count. PDFs in `library/cache/real/` (git-ignored), sha256 recorded. Lorenz 1963 / Kermack–McKendrick could be R5 if you download one (publishers refused scripts). Commit `345788c` |
+| **Real papers (D-S7-2: 4–5)** | **Proposed; waiting for your marks** | `docs/history/real-papers-checklist.md`: Barabási–Albert 1999, Vicsek et al. 1995, Pastor-Satorras & Vespignani 2001 (arXiv), Welling & Teh 2011 (author copy). Draft ledgers (value, label, quote, page) written from the PDF text before any extraction of them; only rows you mark count. PDFs in `library/cache/real/` (git-ignored), sha256 recorded. Lorenz 1963 / Kermack–McKendrick could be R5 if you download one (publishers refused scripts). Commit `345788c` |
 | **E2 fixes (v1.11) and post-hoc re-measure** | **Done** | v1.11 committed first (`9155268`), disclosed as decided after seeing v1.10. Root causes: the SIR attack rate is printed only as a table cell and the model quoted the caption or label (7/8 papers, code dropped it); log axes with wide labels lost their base span and the raised exponent was read as a tick of −1. Fixes `ebade3d` (tests fail without them; canonical recorded extractions unchanged, 51 passed). **Post-hoc (`71e03d3`, not the result of record): tables 48/48 [0.926, 1.0], curves 80/80 [0.954, 1.0]**; exactly the 17 targeted items changed, none worse; E1/E7 identical. Not independent evidence (fixes designed on these papers). **v1.10 stays: tables 41/48 MISSED, curves 74/80.** **Science audit: FAIL, then fixed:** the row rule could give an SEIR target the SIR row's value; now a row naming another quantity, or two qualifying rows, is refused (`f0f014f`, 2 regression tests). The post-hoc numbers are byte-identical under the stricter rule. Its low notes are applied (v1.11 addendum item 6, dashboard caveat) |
 | **CC4 investigation** | **Cause found and fixed; merged (`5524898`, security re-review PASS)** | Modal keeps no output after a sandbox ends (a successful pilot's output reads 0 bytes too), so logs could not be read. From the spend log and events: each L3 `Sandbox.create` returned 22–65 min after it was requested (all three at 01:21:39); the tick waited on it, so polling began only after the sandboxes had ended or nearly: 0 bytes ingested. Wall time counted from the request, so the runs were labelled timeout/OOM. **Not the Slice 3 size check** (pilots never read checkpoints). Fix `e1ac83c`: a create waits ≤ 60 s then continues in the background (`SubmitPending`, run stays QUEUED, no error counted, one create and one spend line); timeout evidence counts from when the sandbox was handed back. 3 tests, each fails without its fix. **Security audit: FAIL twice, fixed each time** (`110997b`, `cff469b`): a run cancelled mid-creation could leave an unwatched, uncharged sandbox (now: cancel waits, a reaper stops and bills it, the Study is charged at its plan hardware); a 2 h deadline on creations; the kill switch reconciles only creations already in flight. Final re-review pending. **Still unknown:** why Modal took so long to hand the sandboxes back (GPU capacity is the likeliest) |
 | **CC4 attempt 2 (the one retry)** | **Done (18 Nov): whole paper INCONCLUSIVE; within approved scope APPROXIMATE; 2 of 3 L3 runs finished, 1 FAILED (exit 137)** | Study `cfb8cc81`, started 17 Nov 19:04 PKT. L4 pilot reused from attempt 1 ($0, labelled reused); the T4 pilot ran 39 steps, then the laptop lost DNS: FAILED (infra), charged its worst case **$0.2108**; no sandbox left on Modal (checked). **The stop gate first failed under a mis-set stage cap:** the previous session ran with `COMPUTE_STAGE_CAP_USD=5.61` (attempt 1's $2.61 + your $3), which double-counted with the gate's own $1.50 reserve ("stage spend $2.69 + reservation $2.17 > $4.11"). On your instruction (18 Nov) the cap is back to the Stage 7 $10 and the gate was **re-evaluated with the rule unchanged: passed** ("stage $2.69 + reservation $2.17 <= $8.50"); approved by the operator (automation, recorded under its operator id) on Hassan's instruction of 17 Nov with the Study's total spend capped at **$3.00** (`decide_plan` ceiling; Study budget now $2.38). **Then the per-user daily compute quota ($3.00 / 24 h) refused the first L3 run** (attempt 1's runs, $2.12, are still in the window) and the driver re-approved in a loop, **452 approvals over 19 minutes (18:54–19:13 UTC) before I stopped it**: no run started, $0 spent, but the Study's event stream and audit log carry 451 extra approval decisions and notes (kept; not deleted). Driver fixed: it approves again only after a run has moved (`modal_dod`). Not changing the quota: the window clears at 01:30 UTC = **06:30 PKT**, then $0.21 + $2.17 ≤ $3.00. No further retry, whatever the result. **Result (launched 06:42 PKT once the window cleared, $0.21 in it):** L3 seed 1 DONE 1411 s, seed 2 DONE 1090 s, both on L4 with telemetry ingested throughout (attempt 1 ingested 0 bytes). **Seed 0 FAILED, exit 137, labelled `oom` by the rule:** Modal handed its sandbox back at 02:02:39 UTC, about 22 min after the request, and it ended at 02:05:10 with 0 telemetry; its 1320 s wall is almost entirely the wait for Modal to hand the sandbox back (correction, 19 Nov: an earlier guess here that it "ran unseen" is unsupported). The CC4 fix stopped a slow create from blocking the other runs, but cannot show a sandbox Modal has not handed back; whether it was memory cannot be confirmed (Modal keeps no output). Verdict on the in-scope ResNet-20 target: **equivalent_approximate, d = −0.355, 90% CI [−1.204, 0.494], 2 seeds**; it rests on the ASSUMED filter widths, so at most APPROXIMATE. **Whole paper INCONCLUSIVE** (3 primaries outside the approved scope, not run); **within approved scope APPROXIMATE**. Study ledger **$1.6556** of the $3.00 ceiling. To report next to attempt 1 (INCONCLUSIVE, all 3 L3 runs failed, $2.61) |
@@ -334,7 +334,7 @@ STATUS, push `stage/7-deploy-eval`.
    setting by hand. Next (you): `make deploy tag=157a9e265738336d406bde3b941399119d4e8624
    DEPLOY_HOST=<vm> DEPLOY_USER=<user>`, then on the VM `/opt/researchdex/backup.sh` and
    `/opt/researchdex/restore_drill.sh <dir>` (RUNBOOK, "Restore drill").
-2. **Real-paper marks (D-S7-2):** you mark `docs/stages/real-papers-checklist.md` tonight (18 Nov).
+2. **Real-paper marks (D-S7-2):** you mark `docs/history/real-papers-checklist.md` tonight (18 Nov).
    Not blocking.
 3. **CC4's stored report says "added by the owner"** (Study `0c158470`, frozen 14 Nov under
    policy 1.2). Reports are immutable, so it stays; CC4 stays out of the offline demo until a

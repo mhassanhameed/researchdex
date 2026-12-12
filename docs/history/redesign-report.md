@@ -6,7 +6,7 @@ worker or infrastructure change (`git diff origin/main --stat` touches only `fro
 `docs/`). Rollback point: `33db3338d2cac84fcc1f5155f63c01a7079ecb31`.
 
 The step-by-step log, every decision taken without Hassan (F1–F12) and every changed test
-assertion are in `docs/stages/redesign-progress.md`. This report is the summary.
+assertion are in `docs/history/redesign-progress.md`. This report is the summary.
 
 ## What changed
 

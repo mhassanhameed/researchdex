@@ -141,7 +141,7 @@ it (about $0.009 per engine run).
 
 ## Checks for Hassan
 
-See `docs/HUMAN_CHECKS.md`, section Stage 5:
+See `docs/history/HUMAN_CHECKS.md`, section Stage 5:
 - follow CC1 from Revision 1 to Revision 2 in the UI;
 - confirm that the validation targets were not used by inference;
 - re-confirm the local tool permissions.

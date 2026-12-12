@@ -10,7 +10,7 @@ review.**
 
 ## Goal and Definition of Done
 
-This is from `docs/STAGES.md` and blueprint §6 (F17–F25), §9.3, §10.3 and §23.3.
+This is from `docs/history/STAGES.md` and blueprint §6 (F17–F25), §9.3, §10.3 and §23.3.
 
 **Builds:**
 - L2 manifests, and segmented checkpoint/resume on GPU;
@@ -40,7 +40,7 @@ This is from `docs/STAGES.md` and blueprint §6 (F17–F25), §9.3, §10.3 and �
 | (a) CC5-structural engine failure | **4 bugs fixed.** (1) The sampler gave up after 50 fixed batches. (2) One unsampleable SBC held-out point crashed the whole job. (3) Errors did not say which task failed. (4) Every engine crash ended as `not_possible`. Engine crashes now end as **`engine_failed`** ("Engine error"): contracts 0.15.0, migration 0011, UI label. The posterior at the paper's curves was 99.8% inside the box, so the Stage 5 interpretation was wrong (addendum in the Stage 5 report) |
 | (b) CC2 false misspecification | **No bug, so nothing changed.** Digitiser bias is ruled out (error ≤ 0.014 against σ 0.416). Solver tolerance contributes but is not the main suspected cause. The single-network NPE varies a lot across training seeds: β median 0.287, 0.319 or 0.305 depending on the seed, and one seed excludes both true values. A narrow, low posterior then fails the predictive band. The Stage 5 result stays |
 | Evaluation plan | **v1.7** records the bug fixes. No rule, threshold, prior or budget changed |
-| Evidence | `docs/stages/stage-6-slice0-investigation.md` |
+| Evidence | `docs/history/stage-6-slice0-investigation.md` |
 
 What the fixed engine does on the real CC5-structural job (local, $0):
 - it completes;

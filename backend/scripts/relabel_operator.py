@@ -1,5 +1,6 @@
-"""Stage 7 (the user's U-S6-5 decision): Stage 6's "owner additions" were made by an automation agent
-through `modal_dod` on the script account, so they are recorded as the operator's.
+"""Stage 7 (the user's U-S6-5 decision): Stage 6's "owner additions" were made by an
+automation agent through `modal_dod` on the script account, so they are recorded as the
+operator's.
 
 Only rows of Studies owned by the script account change, and only from origin "user" to
 "operator" (an authority downgrade, never an upgrade). Each Study gets an audit row. Verdict rows

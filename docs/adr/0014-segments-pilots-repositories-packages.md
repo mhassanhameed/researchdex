@@ -9,7 +9,7 @@
 Stage 6 adds large runs (GPU, long, preemptible), official code, and exports (blueprint §6
 F17–F25, §9.3, §10.3). This ADR records the decisions that change how runs execute or what a
 result rests on. The plan and its "PROVISIONAL" list are in
-`docs/stages/stage-6-plan.md`.
+`docs/history/stage-6-plan.md`.
 
 ## Decisions
 

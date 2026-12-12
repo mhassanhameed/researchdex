@@ -170,4 +170,4 @@ reported attempt cost $1.43, within your $6 gate. Everything else ran on local D
 
 ## Checks for Hassan
 
-See `docs/HUMAN_CHECKS.md`, section "Stage 6".
+See `docs/history/HUMAN_CHECKS.md`, section "Stage 6".

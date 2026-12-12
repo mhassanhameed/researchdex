@@ -121,7 +121,7 @@ Budget: initial JS ≤ ~568 kB gzip (+35%).
   both themes: 0 axe serious/critical (after fixing run-grid text contrast), no sideways scroll,
   no console errors except Ops in offline mode (not recorded; shows the 404, as before);
   reduced motion 20/20 clean. CI on PR #17 green. Motion captures in `docs/ui/motion/`.
-  Report: `docs/stages/redesign-report.md`.
+  Report: `docs/history/redesign-report.md`.
 
 - **e2e-stack findings, fixed**: the Code tab's check timeline faded in step by step and axe
   caught a step mid-fade (low contrast): the timeline no longer fades (it's the record of what

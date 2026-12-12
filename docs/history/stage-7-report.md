@@ -89,7 +89,7 @@ never pooled with the SynthPapers. **There are 4 papers, not v1's 10 (D-S7-2).**
 | **E2** numeric targets exact | **3/7 [0.16, 0.75]** | 5/7 [0.36, 0.92] (a code-given rounding σ counts as "no ±", your ruling) | |
 
 Files: `real_scores_v1_13.json`, `real_scores_v1_14.json`, `real_extraction*.json`; diagnosis
-in `docs/stages/stage-7-real-diagnosis.md`.
+in `docs/history/stage-7-real-diagnosis.md`.
 
 - **Why v1.13 recall was so low.** The model proposed STATED for every value; code downgraded
   them.

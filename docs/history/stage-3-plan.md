@@ -427,7 +427,7 @@ For each slice:
   - `/verify`, then the reviewer, security-auditor (sandbox, Docker flags, Modal, Coder tools, parser
     move first) and science-auditor (run records, fidelity, cache labels, Slice 0 statistics).
   - Fix serious findings.
-  - Write `docs/stages/stage-3-report.md`.
+  - Write `docs/history/stage-3-report.md`.
   - Push and open the PR, then stop.
 
 ## New dependencies and environment variables

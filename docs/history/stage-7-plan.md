@@ -25,7 +25,7 @@ stand at $2.4993. Modal **$0**.
 then one retry of at most $3 on Modal; E2 bugs fixed under v1.11 with v1.10's numbers kept; the
 walkthrough lock) are recorded in `STATUS.md`, "Your answers of 17 Nov".
 
-## Goal and Definition of Done (docs/STAGES.md, Stage 7)
+## Goal and Definition of Done (docs/history/STAGES.md, Stage 7)
 
 **Blueprint:** §11, §16, §18, §19, §23.
 
@@ -294,7 +294,7 @@ posterior failed SBC".
 8. **People:**
    - run `make invite` on production for yourself, your professor and testers;
    - the **phone rehearsal** and tablet check (DoD);
-   - the human checks in `docs/HUMAN_CHECKS.md`.
+   - the human checks in `docs/history/HUMAN_CHECKS.md`.
 
 ---
 

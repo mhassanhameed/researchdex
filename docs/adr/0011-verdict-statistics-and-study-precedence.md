@@ -54,6 +54,6 @@ test Stage 4 will apply.
 - **CC1 and grounding PDFs still print the population std (ddof = 0).** They were left
   byte-identical to keep their recordings. Their σ_p is about 18% too small (√(2/3)), so Stage 4
   should read these two cases with that in mind, or regenerate them when a re-record is approved.
-- Blueprint §5.1, §5.2, §5.4, §23.1, §23.3 and Stage 4's DoD in `docs/STAGES.md` were updated to
+- Blueprint §5.1, §5.2, §5.4, §23.1, §23.3 and Stage 4's DoD in `docs/history/STAGES.md` were updated to
   match.
 - The CC5 extraction re-record cost $0.0464 (Stage 3 spend).

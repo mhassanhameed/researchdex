@@ -868,18 +868,17 @@ See §23. Canonical cases double as test fixtures and evaluation items.
 
 ## 22. Development workflow and guard rails
 
+The rules every change follows are in `CONTRIBUTING.md` (non-negotiables, commands, conventions,
+definition of done). The stage protocol and checklists are in `docs/history/STAGES.md`.
 Guard rails used during development (local configuration, not part of the repository):
-- `docs/STAGES.md`
+- **Command and file guards:** block dangerous shell commands and secret reads; protect migrations
+  already merged and `.env`; format each edited file; run fast lint checks.
+- **Review checklists:** diff review; security (sandbox and web); science (provenance, verdict and
+  fidelity honesty).
+- **Procedures:** the stage protocol, full verification, database migrations, API contracts.
+- **Browser checks:** Playwright drives a real browser at phone viewports to check the UI.
 
-Strategy:
-- **Project instructions:** mission, non-negotiables, architecture map, commands, conventions, definition of done, stage protocol pointer.
-- **Area rules:** backend, frontend, migrations, sandbox/compute security, scientific honesty.
-- **Hooks** (deterministic guard rails): block dangerous shell commands and secret reads; protect migrations already merged and `.env`; format each edited file; on stop, run fast lint checks; at session start, inject the current stage and git state.
-- **Subagents:** `reviewer` (diff review), `security-auditor` (sandbox and web), `science-auditor` (provenance, verdict and fidelity honesty).
-- **Skills:** `/stage <n>` (the stage protocol), `/verify` (full verification), `/db-migration`, `/api-contract`.
-- **MCP:** Playwright only (Playwright drives a real browser at phone viewports to check the UI).
-
-**Workflow for each stage:** PLAN (plan mode, plan written to `docs/stages/`) → IMPLEMENT in thin vertical slices → TEST → DEBUG → VERIFY (`/verify`, subagents, Playwright) → DOCUMENT → COMMIT, with any number of commits → stage report → PR → merge.
+**Workflow for each stage:** PLAN (plan written to `docs/history/`) → IMPLEMENT in thin vertical slices → TEST → DEBUG → VERIFY (`make check`, review checklists, Playwright) → DOCUMENT → COMMIT, with any number of commits → stage report → PR → merge.
 
 ---
 
@@ -1003,9 +1002,9 @@ Stages are functional milestones. Any number of commits, any number per day.
 1. Everything in the stage's DoD is demonstrated, not just claimed: the commands were run and their output observed.
 2. `make check` is green; the tiers named for the stage are green.
 3. New behaviour has tests, including failure paths; every fixed bug has a regression test.
-4. The manual verification checklist (in `docs/STAGES.md`) is done by a human.
+4. The manual verification checklist (in `docs/history/STAGES.md`) is done by a human.
 5. The `reviewer` subagent's findings are resolved, as are `security-auditor` (compute or web changes) and `science-auditor` (verdict, ledger or inference changes).
-6. Docs and ADRs are updated; `docs/stages/stage-N-report.md` is written (what was built, evidence of verification, known issues).
+6. Docs and ADRs are updated; `docs/history/stage-N-report.md` is written (what was built, evidence of verification, known issues).
 7. Committed on the stage branch; PR merged with CI green.
 
 ---
@@ -1033,7 +1032,7 @@ Stages are functional milestones. Any number of commits, any number per day.
 - [ ] Accounts: Anthropic Console key with a cap (D4); Modal account + spend limit (D3); ask the professor about Modal academic credits.
 - [ ] Each developer: development environment set up; the guard rails block `cat .env`.
 - [ ] Repository: docs and setup committed; `make check` still green.
-- [ ] Tomorrow: `/stage 1`.
+- [ ] Tomorrow: Stage 1.
 
 ---
 

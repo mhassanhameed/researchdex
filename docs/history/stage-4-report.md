@@ -98,4 +98,4 @@ Each round ran the reviewer, the security-auditor (with `RDX_SANDBOX=1`) and the
 
 ## Checks for Hassan
 
-`docs/HUMAN_CHECKS.md`, section Stage 4.
+`docs/history/HUMAN_CHECKS.md`, section Stage 4.

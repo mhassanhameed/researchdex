@@ -38,7 +38,7 @@ ARXIV_CASES: Final = {
     "cc4_resnet": "1512.03385",
     "cc7_gcn": "1609.02907",  # repository mode (EVALUATION_PLAN v1.8)
 }
-# The real papers of EVALUATION_PLAN v1.13 (docs/stages/real-papers-checklist.md). Git-ignored;
+# The real papers of EVALUATION_PLAN v1.13 (docs/history/real-papers-checklist.md). Git-ignored;
 # a file whose sha256 differs from the one the user's marks were read from is refused.
 REAL: Final = CACHE / "real"
 REAL_CASES: Final = {

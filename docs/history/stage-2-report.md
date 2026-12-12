@@ -161,7 +161,7 @@ I did not run the auditors a third time.
   SDK import `transform_schema` would break on an SDK change. The two counting schemas differ
   slightly.
 - **Unit consistency checks are not implemented.** They are now in the Stage 3 backlog in
-  `docs/STAGES.md`.
+  `docs/history/STAGES.md`.
 - **`paper_class` decided:** `classical_ml` means non-neural methods, and any neural network
   training, including a small MLP, is `ml_training`. This is recorded in blueprint §3.2, the answer
   keys and the tests. The model's answer was correct.

@@ -30,7 +30,7 @@ blocking the work. Tick them off and note anything wrong next to the item.
 - [ ] **Open a share link logged out on your phone.** Use a private window. You should see the
   frozen report, no PDF, and nothing that needs a login. Revoke the link, reload, and check that
   it stops working.
-- [ ] **Review the decisions marked PROVISIONAL** in `docs/stages/stage-4-plan.md`
+- [ ] **Review the decisions marked PROVISIONAL** in `docs/history/stage-4-plan.md`
   (U1–U14), especially U4 (ordering direction from the paper's own numbers) and U7 (assumed
   values cap a Study at Approximate).
 - [ ] **CC1's learning rate.** The report should list it as a sensitivity candidate with the
@@ -56,7 +56,7 @@ blocking the work. Tick them off and note anything wrong next to the item.
 
 ## Stage 6: scale and depth
 
-Run in this order. Evidence and context: `docs/stages/stage-6-report.md`.
+Run in this order. Evidence and context: `docs/history/stage-6-report.md`.
 
 1. **CC4 owner additions (U-S6-5).**
    - Open the CC4 Study in the UI.

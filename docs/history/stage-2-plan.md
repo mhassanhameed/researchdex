@@ -112,7 +112,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
   off). Report what the PDFs say on the Adam learning rate and He et al. Table 6, with page and quote.
   (Watch for: Adam may state a *recommended default* 0.001, separate from what its experiments used.)
 - [x] **14. Close.** `/verify`, `reviewer`, `security-auditor`, `science-auditor`, fix serious findings,
-  `docs/stages/stage-2-report.md`, push, `gh pr create` with the same base as PR #4, stop.
+  `docs/history/stage-2-report.md`, push, `gh pr create` with the same base as PR #4, stop.
 
 ## New dependencies and env
 

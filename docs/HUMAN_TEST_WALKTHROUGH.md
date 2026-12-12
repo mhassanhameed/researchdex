@@ -78,4 +78,4 @@ The earlier (16 Nov) record of this walkthrough, with the old screen wording, is
 ## What to tell me
 
 Anything that confused you, anything that looked wrong, and every place where the page made you
-scroll sideways on the phone. Write it under "Stage 7" in `docs/HUMAN_CHECKS.md` or tell me.
+scroll sideways on the phone. Write it under "Stage 7" in `docs/history/HUMAN_CHECKS.md` or tell me.

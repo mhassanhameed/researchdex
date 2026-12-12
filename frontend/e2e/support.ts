@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 
 /**
  * The plain-language guard (UI overhaul Phase 9). Visible text outside [data-technical] must not
- * hold internal codes. Exceptions (documented in docs/stages/ui-overhaul-report.md): the Ops page
+ * hold internal codes. Exceptions (documented in docs/history/ui-overhaul-report.md): the Ops page
  * is an operator page and is not checked; study titles and file names are user data and are
  * removed before the check; "demo" is checked case-sensitively as a whole word; "L0"-"L3" followed
  * by a norm word ("L2 penalty", "L1 regularisation", "L2 norm") is the paper's own vocabulary for

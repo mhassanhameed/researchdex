@@ -125,4 +125,4 @@ Typed per-experiment parameters (Stage 4) remove the need for this rule.
 
 ## Checks for Hassan
 
-See `docs/HUMAN_CHECKS.md`, section Stage 3.
+See `docs/history/HUMAN_CHECKS.md`, section Stage 3.

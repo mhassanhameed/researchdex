@@ -383,8 +383,8 @@ async def test_an_operators_additions_and_confirmation_are_never_the_owners(
     study_id: str, sessions: Sessions, pipeline: Pipeline, store: InMemoryArtifactStore
 ) -> None:
     """U-S6-5 decision: what an automation agent adds or confirms on the owner's account is
-    recorded as the operator's (origin "operator", confirmed_actor), stays STATED only with a code-verified
-    quote, and is never USER_CONFIRMED."""
+    recorded as the operator's (origin "operator", confirmed_actor), stays STATED only with a
+    code-verified quote, and is never USER_CONFIRMED."""
     from app.contracts.understanding import AddParameterRequest, AddTargetRequest
     from app.db.models import Parameter
     from app.studies.understanding import add_parameter, add_target, confirm_targets

@@ -9,7 +9,7 @@ Hassan is the only developer: one branch per stage, Hassan merges after green CI
 
 **State inspected:** `stage/1-foundation` at `6330f62` (= `main`), clean tree.
 
-## Goal and DoD (from `docs/STAGES.md`, blueprint §25)
+## Goal and DoD (from `docs/history/STAGES.md`, blueprint §25)
 - [x] `make check` + `make web-check` green (lint, types, unit, integration, migration round-trip)
 - [x] Playwright on Chromium + WebKit iPhone viewport: log in → upload PDF → fake loop reaches "classified" live
 - [x] Worker killed mid-study and restarted → study completes
@@ -49,7 +49,7 @@ Each: tests first → implement → narrow tests → `make test-unit` (+ integra
   - §25 "Suggested tracks" paragraph → one developer runs stages sequentially, one branch per stage, PRs merged after green CI, no worktrees. The later split: Hassan (platform, frontend, deployment), Yousaf (paper understanding, verdicts, evaluation), Azaan (harness, compute, inference).
   - §27 first risk row → "Stages 1–5 don't fit in 9–11 Nov (single developer)", mitigation: canonical-case-first; thin slices; /clear between slices; the rest of November is available.
 - Remove `app/sandbox`, `app/verify`, `app/worlds` if they contain no real code, and rename `evaluation/` to `eval/` if it holds only placeholders. Otherwise list the contents and ask Hassan. Update references to these paths (README, CODEOWNERS, CONTRIBUTING).
-- Update `docs/STAGES.md` (remove parallel/worktree text), `CONTRIBUTING.md` (no second reviewer, CI is the gate), `.github/CODEOWNERS` (`* @mhassanhameed` only), README ownership table ("Hassan, until the split after the working system"). Set `docs/stages/CURRENT`; add this plan.
+- Update `docs/history/STAGES.md` (remove parallel/worktree text), `CONTRIBUTING.md` (no second reviewer, CI is the gate), `.github/CODEOWNERS` (`* @mhassanhameed` only), README ownership table ("Hassan, until the split after the working system"). Set `docs/stages/CURRENT`; add this plan.
 - **Verify:** `grep -inE 'worktree|Yousaf|Azaan'` on those files; CI hygiene hook passes.
 - **Not touched unless asked:** `docs/TEAM_GUIDE.md` (39 matches), `docs/SETUP.md` (7).
 
@@ -137,4 +137,4 @@ After Slices 2, 4 and 6: update this plan's checklist with status and next steps
 Slices 3 onward run without stopping at checkpoints, on Hassan's instruction of 9 Nov.
 
 ## Verification (end of stage)
-`/verify`; `make check`, `make web-check`, `make e2e`; `docker compose restart worker` mid-study; UI screenshots at both viewports. Then `reviewer`, `security-auditor` (auth, upload, arXiv, compose), `science-auditor` (fake classification, UI copy). Fix BLOCKER/MAJOR/CRITICAL/HIGH. Write `docs/stages/stage-1-report.md` with evidence and list human checks. Hassan opens and merges the PR after green CI.
+`/verify`; `make check`, `make web-check`, `make e2e`; `docker compose restart worker` mid-study; UI screenshots at both viewports. Then `reviewer`, `security-auditor` (auth, upload, arXiv, compose), `science-auditor` (fake classification, UI copy). Fix BLOCKER/MAJOR/CRITICAL/HIGH. Write `docs/history/stage-1-report.md` with evidence and list human checks. Hassan opens and merges the PR after green CI.
