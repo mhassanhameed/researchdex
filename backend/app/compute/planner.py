@@ -575,6 +575,14 @@ def plan_experiments(
             + "; ".join(listed)
             + ". Confirm this reading"
         )
+    unread = sorted(p.path for p in parameters if p.config_field and p.name in policy.unread)
+    if unread:
+        # Science audit, Dec 2026: a skipped parameter is shown, never silent. If the code fixes
+        # it itself (a literal), that value runs without a label: the reviewer has to see it.
+        reasons.append(
+            "parameters the generated code does not read (not supplied, so not labelled; check "
+            "that the code does not fix them itself): " + ", ".join(unread)
+        )
     if choices:
         reasons.append(
             f"{len(choices)} implementation choice(s) not stated in the paper: review "

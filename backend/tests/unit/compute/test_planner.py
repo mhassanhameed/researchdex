@@ -442,6 +442,11 @@ def test_an_unread_required_parameter_neither_blocks_nor_is_supplied() -> None:
     (entry,) = plan.entries.entries
     assert "crop_size" not in entry.params and entry.params["epochs"] == 40
     assert not plan.needed_values
+    # Shown to the reviewer, never silent (science audit, Dec 2026).
+    assert any(
+        r.startswith("parameters the generated code does not read") and "data.imagenet.crop" in r
+        for r in plan.approval_reasons
+    )
 
 
 def test_gpu_full_runs_get_room_over_their_projection() -> None:
