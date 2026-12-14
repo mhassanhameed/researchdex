@@ -32,8 +32,9 @@ measurement shows fits.
 ## Open points (from the 15 Dec reviews; resolve before merging)
 
 - A parameter the generated code neither declares nor reads is skipped by the planner without a
-  label (science audit 1). The Coder must say which parameters it leaves out and why, and the
-  plan and report must list them.
+  label (science audit 1). Partly addressed: the plan now lists them at the approval gate
+  (`1a6769b`). Still open: the Coder must say why it leaves each out, and the report must list
+  them.
 - Who set a USER_CONFIRMED value (the user, or a script with `--override`) is recorded only in
   the audit log. USER_CONFIRMED does not cap the class (science audit 2).
 - A scope of only secondary targets: the policy version and the headline wording (science
