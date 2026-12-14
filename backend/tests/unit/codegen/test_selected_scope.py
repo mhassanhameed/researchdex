@@ -97,3 +97,23 @@ def test_zero_experiments_only_in_strict_mode_and_only_with_reasons(tmp_path: Pa
     assert any("at least one experiment" in p for p in _experiments(tmp_path, empty, strict=False))
     silent: dict[str, Any] = {"experiments": [], "not_run": []}
     assert any("not_run must say why" in p for p in _experiments(tmp_path, silent, strict=True))
+
+
+def test_a_config_read_wholesale_counts_every_field_as_read(tmp_path: Path) -> None:
+    """Review, Dec 2026: `train(**cfg.model_dump())` reads `lr` without naming it. Treating `lr`
+    as unread would let `lr: float = 0.01` run unlabelled instead of the paper's value."""
+    bundle = Bundle(tmp_path / "w")
+    bundle.write(
+        "experiment.py",
+        "from pydantic import BaseModel\n\n\ndef train(lr, epochs):\n    return lr * epochs\n\n\n"
+        "class Experiment:\n    class Config(BaseModel):\n        lr: float = 0.01\n"
+        "        epochs: int\n\n    def run(self, cfg, ctx):\n"
+        "        ctx.log('error', train(**cfg.model_dump()), 0, split='test')\n",
+    )
+    problems = check_sources(bundle, {"lr", "epochs"}, strict=True)
+    assert any("Config.lr is inferable or not stated" in p for p in problems)
+    params = [
+        ResolvedParameter("lr", "p.lr", None, ProvenanceLabel.ASSUMED, "missing", (),
+                          required=True, inferable=True)
+    ]  # fmt: skip
+    assert unread_parameters(bundle, params) == set()

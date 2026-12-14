@@ -37,7 +37,9 @@ def _entry(key: str, fidelity: Fidelity, purpose: RunPurpose, hardware: Hardware
     ).model_dump(mode="json")  # fmt: skip
 
 
-async def _measure(pipeline: Pipeline, sha: str, seconds_per_epoch: float) -> dict[str, Run]:
+async def _measure(
+    pipeline: Pipeline, sha: str, seconds_per_epoch: float, *, with_l2: bool = True
+) -> dict[str, Run]:
     study_id, _owner = await _study(pipeline, "cc1_mlp", sha=sha)
     await pipeline.advance(study_id)
     async with pipeline.sessions() as session:
@@ -65,7 +67,11 @@ async def _measure(pipeline: Pipeline, sha: str, seconds_per_epoch: float) -> di
                 _entry("resnet20:L1:pilot:L4", Fidelity.L1, RunPurpose.PILOT, l4),
                 _entry("resnet20:L1:pilot:cpu", Fidelity.L1, RunPurpose.PILOT, CPU_HARDWARE),
                 _entry("resnet20:L3:reproduce", Fidelity.L3, RunPurpose.REPRODUCE, l4),
-                _entry("resnet20:L2:reproduce", Fidelity.L2, RunPurpose.REPRODUCE, l4),
+                *(
+                    [_entry("resnet20:L2:reproduce", Fidelity.L2, RunPurpose.REPRODUCE, l4)]
+                    if with_l2
+                    else []
+                ),
             ],
             approval_reasons=[
                 {"kind": "reason", "text": MEASURED_L3.format(experiments="resnet20")}
@@ -79,7 +85,7 @@ async def _measure(pipeline: Pipeline, sha: str, seconds_per_epoch: float) -> di
         cpu_pilot = Run(**common, entry_key="resnet20:L1:pilot:cpu", purpose="pilot",
                         fidelity="L1", status="FAILED", started_at=t0)  # fmt: skip
         rows = {"pilot": gpu_pilot, "cpu": cpu_pilot}
-        for fidelity in ("L3", "L2"):
+        for fidelity in ("L3", "L2") if with_l2 else ("L3",):
             for seed in (0, 1, 2):
                 rows[f"{fidelity}:{seed}"] = Run(
                     **common, entry_key=f"resnet20:{fidelity}:reproduce", purpose="reproduce",
@@ -123,3 +129,17 @@ async def test_a_measured_full_run_that_does_not_fit_is_cancelled_with_the_basis
     assert all("does not fit" in (r.failure_detail or "") for r in l3)
     assert all("2 h limit" in (r.failure_detail or "") for r in l3)
     assert all(r.status == "PLANNED" for r in l2)
+
+
+async def test_a_measured_full_run_that_does_not_fit_and_has_no_reduction_is_blocked(
+    pipeline: Pipeline, settings: Settings
+) -> None:
+    """Review, Dec 2026: with no declared L2, the plan says the experiment ran nothing."""
+    rows = await _measure(pipeline, "73" * 32, seconds_per_epoch=40.0, with_l2=False)
+    l3 = [rows[f"L3:{s}"] for s in (0, 1, 2)]
+    assert all(r.status == "CANCELLED" for r in l3)
+    assert all("Blocked (hardware): no reduction declared" in (r.failure_detail or "") for r in l3)
+    plan: ExperimentPlan = rows["plan"]  # type: ignore[assignment]
+    blocked = [n for n in plan.not_run if n["subject"] == "resnet20 at full length (L3)"]
+    assert len(blocked) == 1
+    assert blocked[0]["reason"].startswith("Blocked (hardware): measured L3 does not fit")

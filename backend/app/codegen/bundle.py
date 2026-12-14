@@ -221,10 +221,18 @@ def _is_optional(annotation: ast.expr) -> bool:
     return "None" in text or "Optional" in text
 
 
-def _names_read(bundle: Bundle) -> set[str]:
+WHOLESALE: Final = frozenset(
+    {"model_dump", "model_dump_json", "dict", "__dict__", "asdict", "vars"}
+)
+
+
+def _names_read(bundle: Bundle) -> set[str] | None:
     """Names the bundle's code reads: attribute accesses (`cfg.beta`), string constants
     (`getattr(cfg, "beta")`, `cfg.model_dump()["beta"]`) and keyword arguments. A field
-    declaration in Config is an annotated name, so declaring a field is not reading it."""
+    declaration in Config is an annotated name, so declaring a field is not reading it.
+
+    None when the code may read the config wholesale (`train(**cfg.model_dump())`, `vars(cfg)`,
+    any `**` unpacking): then every field counts as read, so no default can pass unlabelled."""
     found: set[str] = set()
     for item in bundle.files():
         if not item.name.endswith(".py"):
@@ -234,6 +242,12 @@ def _names_read(bundle: Bundle) -> set[str]:
         except SyntaxError:
             continue
         for node in ast.walk(tree):
+            if isinstance(node, ast.keyword) and node.arg is None:
+                return None  # `f(**something)`
+            if isinstance(node, ast.Attribute) and node.attr in WHOLESALE:
+                return None
+            if isinstance(node, ast.Name) and node.id in WHOLESALE:
+                return None
             if isinstance(node, ast.Attribute):
                 found.add(node.attr)
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -247,6 +261,8 @@ def unread_parameters(bundle: Bundle, parameters: Iterable[Any]) -> set[str]:
     """Required Config parameters the experiment code never reads (selected-targets scope): the
     planner neither supplies nor waits for them, since no confirmed target depends on them."""
     read = _names_read(bundle)
+    if read is None:
+        return set()
     return {p.name for p in parameters if p.config_field and p.required and p.name not in read}
 
 

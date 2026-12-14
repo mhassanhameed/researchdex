@@ -2477,14 +2477,42 @@ async def _settle_measured(
             )
         )
     ).all()
+    fallback = fits or bool(
+        await session.scalar(
+            select(Run.id).where(
+                Run.plan_id == plan_id,
+                Run.fidelity == Fidelity.L2.value,
+                Run.entry_key.startswith(f"{experiment}:"),
+            )
+        )
+    )
     for row in rows:
         if (row.entry_key or "").split(":", 1)[0] != experiment:
             continue
         row.status = RunStatus.CANCELLED.value
         row.failure_class = FailureClass.CANCELLED.value
         row.failure_detail = (
-            f"not needed: {why}" if fits else f"not run at L3: {why}; the L2 reduction runs"
+            f"not needed: {why}"
+            if fits
+            else f"not run at L3: {why}; "
+            + ("the L2 reduction runs" if fallback else "Blocked (hardware): no reduction declared")
         )[:1000]
+    if not fallback:
+        # Review, Dec 2026: with no declared reduction the experiment ran nothing, so the plan
+        # says so (as "L3 Blocked (hardware)" did before measuring), with the measured basis.
+        plan = await session.get(ExperimentPlan, plan_id)
+        subject = f"{experiment} at full length (L3)"
+        if plan is not None and all(n.get("subject") != subject for n in plan.not_run):
+            targets = sorted(
+                {t for e in plan.entries if e.get("experiment") == experiment
+                 for t in e.get("target_ids", [])}
+            )  # fmt: skip
+            entry = NotRun(
+                subject=subject,
+                reason=f"Blocked (hardware): {why}; the plan declares no reduction",
+                target_ids=targets,
+            )
+            plan.not_run = [*plan.not_run, entry.model_dump(mode="json")]
 
 
 def _projected_full_s(pilot: Run, wall_s: float) -> tuple[float, str]:

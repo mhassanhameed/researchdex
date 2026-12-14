@@ -43,3 +43,21 @@ async def test_a_create_that_never_ends_still_fails_after_the_wait(
     backend.pending_submits = 10**9
     with pytest.raises(SubmitPending):
         await smoke.run_to_end(backend, _spec(tmp_path), max_log_bytes=10_000, wait_s=0.01)
+
+
+async def test_a_create_given_up_on_is_handed_to_the_reaper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(smoke, "CREATE_POLL_S", 0.0)
+    backend = FakeBackend()
+    backend.pending_submits = 10**9
+    cancelled: list[str] = []
+
+    async def cancel_run(run_id: str) -> None:
+        cancelled.append(run_id)
+        raise SubmitPending("the reaper ends it once Modal hands it back")
+
+    monkeypatch.setattr(backend, "cancel_run", cancel_run)
+    with pytest.raises(SubmitPending):
+        await smoke.run_to_end(backend, _spec(tmp_path), max_log_bytes=10_000, wait_s=0.01)
+    assert cancelled == ["smoke-1"]

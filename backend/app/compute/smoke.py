@@ -7,6 +7,7 @@ experiment runs in EXECUTING are submitted and polled across reconciler ticks in
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import math
 import time
 from dataclasses import dataclass, field
@@ -49,11 +50,17 @@ async def run_to_end(
             break
         except SubmitPending:
             if time.monotonic() - began > wait_s:
+                # Not left behind unbilled (review, Dec 2026): a creation still in flight is
+                # handed to the backend's reaper, which ends and bills it once Modal returns it.
+                with contextlib.suppress(SubmitPending):
+                    await backend.cancel_run(spec.run_id)
                 raise
             await asyncio.sleep(CREATE_POLL_S)
     parser = TelemetryParser(max_log_bytes=max_log_bytes)
     merged = ParsedOutput()
     offset = 0
+    # The wait starts again once the sandbox exists: its own time limit counts from creation, so
+    # a late hand-back must not cut a smoke short that would finish within that limit.
     deadline = time.monotonic() + wait_s
     try:
         while True:
