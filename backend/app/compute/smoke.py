@@ -12,11 +12,12 @@ import time
 from dataclasses import dataclass, field
 from typing import Final
 
-from app.compute.backend import ComputeBackend, ExitInfo, RunSpec, SandboxState
+from app.compute.backend import ComputeBackend, ExitInfo, RunSpec, SandboxState, SubmitPending
 from app.compute.telemetry import ParsedOutput, TelemetryParser
 from app.contracts.execution import MetricRecord
 
 POLL_S: Final = 0.5
+CREATE_POLL_S: Final = 5.0  # a sandbox still being created is asked for again this often
 LOSS_NAMES: Final = ("loss", "train_loss", "training_loss")
 
 
@@ -38,7 +39,18 @@ class RunOutcome:
 async def run_to_end(
     backend: ComputeBackend, spec: RunSpec, *, max_log_bytes: int, wait_s: float, key: str = ""
 ) -> RunOutcome:
-    submitted = await backend.submit(spec)
+    # Dec 2026: Modal may take minutes to hand a sandbox back. Submission is idempotent by run
+    # key, so ask again until it is handed back (the backend gives up at its create deadline),
+    # within this smoke's own wait. Before, a slow create crashed GENERATING after L0 passed.
+    began = time.monotonic()
+    while True:
+        try:
+            submitted = await backend.submit(spec)
+            break
+        except SubmitPending:
+            if time.monotonic() - began > wait_s:
+                raise
+            await asyncio.sleep(CREATE_POLL_S)
     parser = TelemetryParser(max_log_bytes=max_log_bytes)
     merged = ParsedOutput()
     offset = 0
