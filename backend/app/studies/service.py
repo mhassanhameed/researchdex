@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import PurePosixPath
 from typing import BinaryIO, Final, cast
 from uuid import UUID
@@ -54,6 +55,7 @@ async def create_study(
     title: str | None,
     max_bytes: int,
     fake_pipeline: bool = False,
+    budget_usd: Decimal | None = None,
 ) -> Study:
     sha256 = await asyncio.to_thread(_inspect, file, max_bytes=max_bytes)
     # The object goes first, so a Paper row never points at a missing object. Keys are
@@ -74,6 +76,10 @@ async def create_study(
         paper_id=paper_id,
         title=clean_text(title or "", limit=MAX_TITLE_LENGTH) or fallback or "Untitled study",
     )
+    if budget_usd is not None:
+        # Dec 2026: COMPUTE_STUDY_BUDGET_USD is a new Study's budget (it was only the planner's
+        # warning; every Study got the column's default of $2).
+        study.budget_usd = budget_usd
     if fake_pipeline:
         study.is_fake = True
         study.max_revisions = FAKE_MAX_REVISIONS
@@ -102,6 +108,7 @@ async def create_study_from_arxiv(
     title: str | None,
     max_bytes: int,
     fake_pipeline: bool = False,
+    budget_usd: Decimal | None = None,
 ) -> Study:
     with await arxiv.fetch(arxiv_id, max_bytes=max_bytes) as pdf:
         return await create_study(
@@ -115,6 +122,7 @@ async def create_study_from_arxiv(
             title=title or f"arXiv:{arxiv_id}",
             max_bytes=max_bytes,
             fake_pipeline=fake_pipeline,
+            budget_usd=budget_usd,
         )
 
 

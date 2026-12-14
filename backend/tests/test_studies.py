@@ -320,3 +320,21 @@ async def test_upload_starts_the_simulated_pipeline_only_when_enabled(
     assert study is not None
     assert study.max_revisions == 2
     assert study.next_step_at is not None
+
+
+async def test_a_new_study_takes_its_budget_from_the_setting(
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    sessions: async_sessionmaker[AsyncSession],
+    integration_settings: Settings,
+) -> None:
+    """Dec 2026: COMPUTE_STUDY_BUDGET_USD was only the planner's warning; every Study got the
+    column default ($2), so raising the setting changed nothing a rule checks."""
+    from decimal import Decimal
+
+    integration_settings.compute_study_budget_usd = Decimal("5.00")
+    response = await _upload(integration_client, csrf)
+    assert response.status_code == 201
+    async with sessions() as session:
+        study = await session.get(Study, UUID(response.json()["id"]))
+    assert study is not None and study.budget_usd == Decimal("5.00")
