@@ -62,6 +62,7 @@ class Coder:
         max_repairs: int = MAX_REPAIRS,
         max_turns: int = MAX_TURNS,
         on_round: Callable[[int, str], Awaitable[None]] | None = None,
+        strict: bool = False,
     ) -> None:
         self._conversation = conversation
         self._bundle = bundle
@@ -73,6 +74,9 @@ class Coder:
         self._max_repairs = max_repairs
         self._max_turns = max_turns
         self._on_round = on_round
+        # Selected-targets scope: required fields only when read, no experiment without a
+        # confirmed target, and zero experiments allowed when nothing can run.
+        self._strict = strict
         self._failed_smokes = 0
         self._last: dict[str, RunOutcome] = {}
         self._result_round = 0
@@ -124,12 +128,13 @@ class Coder:
         return self._result(True, "L0 passed", turns, verdicts, experiments)
 
     def _static_problems(self) -> tuple[list[str], ExperimentsFile | None]:
-        problems = check_sources(self._bundle, self._required)
+        problems = check_sources(self._bundle, self._required, strict=self._strict)
         experiments, more = load_experiments(
             self._bundle,
             target_refs=self._target_refs,
             datasets=self._datasets,
             ledger=self._ledger,
+            strict=self._strict,
         )
         return problems + more, experiments
 

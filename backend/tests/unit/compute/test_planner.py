@@ -372,3 +372,86 @@ def test_a_c2_plan_pilots_each_candidate_gpu() -> None:
     assert all(p.timeout_s >= 600 for p in pilots)  # GPU start-up room
     full = next(e for e in plan.entries.entries if e.fidelity is Fidelity.L3)
     assert full.hardware.gpu == "L4" and len(full.seeds) == 3
+
+
+# ------------------------------------------------- Dec 2026: measure, don't block (C4 -> L3)
+def test_a_measuring_c4_plan_pilots_the_full_run_and_keeps_l2_as_fallback() -> None:
+    from app.compute.planner import MEASURED_L3_HEAD
+
+    plan = _plan(
+        _experiments({"key": "resnet20", "params": {}}),
+        [EPOCHS_90, BATCH],
+        compute_class=ComputeClass.C4,
+        gpus=("L4", "T4"),
+        measure_full=True,
+    )
+    by = {(e.fidelity, e.purpose): e for e in plan.entries.entries}
+    l3 = by[(Fidelity.L3, RunPurpose.REPRODUCE)]
+    l2 = by[(Fidelity.L2, RunPurpose.REPRODUCE)]
+    assert l3.params["epochs"] == 90 and l3.manifest is None  # the paper's full length
+    assert l2.manifest is not None and l2.params["epochs"] == 2  # declared fallback
+    assert not any("L3 Blocked" in n.reason for n in plan.entries.not_run)
+    pilots = [e for e in plan.entries.entries if e.purpose is RunPurpose.PILOT]
+    # The full configuration is piloted on each GPU and on CPU, about 3 minutes each.
+    assert sorted(p.key for p in pilots) == [
+        "resnet20:L1:pilot:L4",
+        "resnet20:L1:pilot:T4",
+        "resnet20:L1:pilot:cpu",
+    ]
+    assert all(p.params["epochs"] == 90 for p in pilots)
+    assert all(p.est_seconds_per_run == pytest.approx(180.0) for p in pilots)
+    cpu = next(p for p in pilots if p.key.endswith(":cpu"))
+    assert cpu.hardware.gpu is None
+    reason = next(r for r in plan.approval_reasons if r.startswith(MEASURED_L3_HEAD))
+    assert "resnet20" in reason and "2 h" in reason
+
+
+def test_without_measuring_a_c4_plan_is_unchanged() -> None:
+    plan = _plan(
+        _experiments({"key": "resnet20", "params": {}}),
+        [EPOCHS_90],
+        compute_class=ComputeClass.C4,
+        gpus=("L4",),
+    )
+    assert not any(e.fidelity is Fidelity.L3 for e in plan.entries.entries)
+    assert any("L3 Blocked (hardware)" in n.reason for n in plan.entries.not_run)
+
+
+def test_a_measuring_c4_experiment_without_a_length_still_runs_l3_after_its_pilot() -> None:
+    plan = _plan(
+        _experiments({"key": "big", "params": {}}),
+        [BATCH],
+        compute_class=ComputeClass.C4,
+        measure_full=True,
+    )
+    kinds = sorted((e.fidelity.value, e.purpose.value) for e in plan.entries.entries)
+    assert kinds == [("L1", "pilot"), ("L3", "reproduce")]
+
+
+def test_an_unread_required_parameter_neither_blocks_nor_is_supplied() -> None:
+    imagenet_crop = ResolvedParameter(
+        "crop_size", "data.imagenet.crop", None, A, "missing", (), required=True, inferable=True
+    )
+    blocked = _plan(_experiments({"key": "a", "params": {}}), [EPOCHS, imagenet_crop])
+    assert blocked.entries.entries == []
+    plan = _plan(
+        _experiments({"key": "a", "params": {}}),
+        [EPOCHS, imagenet_crop],
+        unread=frozenset({"crop_size"}),
+    )
+    (entry,) = plan.entries.entries
+    assert "crop_size" not in entry.params and entry.params["epochs"] == 40
+    assert not plan.needed_values
+
+
+def test_gpu_full_runs_get_room_over_their_projection() -> None:
+    """Stage 7's ResNet-20 runs took 1017-1525 s and were given 1977 s; now at least 1 hour."""
+    from app.compute.planner import GPU_MEMORY_MB, gpu_hardware
+    from app.studies.execution import full_run_timeout
+
+    assert full_run_timeout(1318.0, gpu_hardware("L4")) == 3600
+    assert full_run_timeout(1318.0, gpu_hardware("L4")) > 1525 * 2
+    assert full_run_timeout(2000.0, gpu_hardware("L4")) == 5000
+    assert full_run_timeout(10_000.0, gpu_hardware("L4")) == 7200  # one sandbox's limit
+    assert full_run_timeout(400.0, Hardware(cpu=2, memory_mb=4096)) == 600  # CPU unchanged
+    assert GPU_MEMORY_MB == 24576 and gpu_hardware("L4").memory_mb == 24576

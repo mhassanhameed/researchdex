@@ -13,6 +13,7 @@ every run has ended the Study moves on to COMPARING (`app/studies/comparison.py`
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import hashlib
 import io
 import json
@@ -33,12 +34,14 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.codegen.bundle import Bundle, ExperimentsFile
+from app.codegen.bundle import Bundle, ExperimentsFile, unread_parameters
 from app.codegen.coder import Coder, CoderResult
 from app.codegen.params import ResolvedParameter
 from app.codegen.prompts import SYSTEM, TOOLS, opening
 from app.codegen.scopes import (
+    NOT_SELECTED,
     excluded_by_scope,
+    is_generated,
     scope_repository,
     scope_rule_name,
     scoped_compute,
@@ -63,8 +66,11 @@ from app.compute.backend import (
 )
 from app.compute.factory import ComputeSpendCapError
 from app.compute.planner import (
-    GPU_MIN_TIMEOUT_S,
+    GPU_FULL_MIN_TIMEOUT_S,
+    GPU_FULL_TIMEOUT_FACTOR,
     MAX_TIMEOUT_S,
+    MEASURED_FIT_FACTOR,
+    MEASURED_L3_HEAD,
     MIN_TIMEOUT_S,
     PILOT_FRACTION,
     TIMEOUT_FACTOR,
@@ -87,6 +93,7 @@ from app.contracts.execution import (
     Hardware,
     ImplementationPayload,
     MetricPoint,
+    NotRun,
     PlanCreatedPayload,
     PlanEntry,
     RunFinishedPayload,
@@ -345,7 +352,24 @@ class Execution:
             log.warning("scope_matches_no_rule", study_id=str(study_id))
         repository = await _repository_for(scope)
         repository_record = _repository_record(scope, repository)
-        item, parameters, refs = coder_input(checked, title="", scope=scope, repository=repository)
+        selected_only = is_generated(scope)
+        unselected: list[str] = []
+        if selected_only:
+            # The confirmed targets define the run scope: the Coder sees only these.
+            confirmed = {(t.kind, t.description) for t in db_targets if t.confirmed_at}
+            unselected = sorted(
+                str(t.id) for t in db_targets if t.testable and t.confirmed_at is None
+            )
+            checked = checked.model_copy(
+                update={
+                    "targets": tuple(
+                        t for t in checked.targets if (t.kind.value, t.description) in confirmed
+                    )
+                }
+            )
+        item, parameters, refs = coder_input(
+            checked, title="", scope=scope, repository=repository, selected_only=selected_only
+        )
         compute_class, gpu = scoped_compute(scope, checked.profile.compute_class)
         target_ids = {
             ref: next(
@@ -360,10 +384,13 @@ class Execution:
         }
         with tempfile.TemporaryDirectory(prefix="rdx-bundle-") as directory:
             bundle = Bundle(Path(directory) / "bundle")
-            result = await self._run_coder(study_id, item, parameters, refs, bundle)
+            result = await self._run_coder(
+                study_id, item, parameters, refs, bundle, strict=selected_only
+            )
             if not result.ok or result.experiments is None:
                 await self._end_generation(study_id, token, result)
                 return
+            unread = sorted(unread_parameters(bundle, parameters)) if selected_only else []
             payload = tar_directory(bundle.directory)
             content_hash = bundle.content_hash()
             files = [f.__dict__ for f in bundle.files()]
@@ -378,6 +405,10 @@ class Execution:
             "gpu": gpu,
             "target_ids": {ref: str(tid) for ref, tid in target_ids.items() if tid},
             "simulate_probe": probe,
+            # Measure, don't block (C4 and unregistered GPU scopes): an L1 pilot measures the
+            # full run, which then runs at L3 when it fits the per-run limits and the budget.
+            "measure_full": scope is None or selected_only,
+            **({"unselected": unselected, "unread": unread} if selected_only else {}),
         }
         plan = self._plan(planning, overrides={})
         async with self.sessions.begin() as session:
@@ -461,6 +492,8 @@ class Execution:
         parameters: list[ResolvedParameter],
         refs: dict[str, Any],
         bundle: Bundle,
+        *,
+        strict: bool = False,
     ) -> CoderResult:
         settings = self.settings
         live = settings.llm_mode is LlmModeName.LIVE and settings.anthropic_api_key is not None
@@ -576,6 +609,7 @@ class Execution:
             required={p.name for p in parameters if p.required and p.config_field},
             ledger={p.name: p.choices for p in parameters if p.config_field},
             on_round=on_round,
+            strict=strict,
         )
         return await coder.run()
 
@@ -1879,14 +1913,32 @@ def replan(planning: dict[str, Any], overrides: dict[str, Any], settings: Settin
         simulate_probe=dict(planning.get("simulate_probe") or {}),
         overrides=overrides,
         gpus=tuple(settings.compute_gpus) if bills(settings) and planning.get("gpu") else (),
+        measure_full=bool(planning.get("measure_full")),
+        unread=frozenset(planning.get("unread") or ()),
     )
-    return plan_experiments(
+    plan = plan_experiments(
         experiments=ExperimentsFile.model_validate(planning["experiments"]),
         parameters=[_parameter_from(p) for p in planning["parameters"]],
         compute_class=ComputeClass(planning["compute_class"]),
         target_ids={ref: UUID(tid) for ref, tid in planning["target_ids"].items()},
         policy=policy,
     )
+    unselected = [UUID(t) for t in planning.get("unselected") or ()]
+    if unselected:  # confirmed targets define the scope: the others are listed, never run
+        entries = plan.entries.model_copy(
+            update={
+                "not_run": [
+                    *plan.entries.not_run,
+                    NotRun(
+                        subject="targets the user did not select",
+                        reason=NOT_SELECTED,
+                        target_ids=unselected,
+                    ),
+                ]
+            }
+        )
+        plan = dataclasses.replace(plan, entries=entries)
+    return plan
 
 
 async def decide_plan(
@@ -2306,16 +2358,57 @@ async def _correct_estimates(
             measured.append((cost, float(projected), hardware, f"{hardware.gpu or 'cpu'}: {how}"))
     if not measured:
         return
-    cost, full, hardware, _ = min(measured, key=lambda m: m[0])
+    full_entries = [
+        PlanEntry.model_validate(raw)
+        for raw in entries
+        if raw.get("experiment") == experiment
+        and raw.get("purpose") == RunPurpose.REPRODUCE.value
+        and raw.get("fidelity") in FULL_FIDELITIES
+    ]
+    # Measure, don't block: a C4 plan holds both an L3 entry and its L2 fallback (or only L3).
+    measuring = any(e.fidelity is Fidelity.L3 for e in full_entries) and measured_experiment(
+        plan, experiment
+    )
+    fitting = [m for m in measured if _fits_one_sandbox(m[1])]
+    cost, full, hardware, _ = min(fitting or measured, key=lambda m: m[0])
     note = "; ".join(
         f"{label}, about {seconds / 60:.0f} min, ${c:.2f} per run"
         for c, seconds, _h, label in sorted(measured, key=lambda m: m[0])
     )
-    floor = GPU_MIN_TIMEOUT_S if hardware.gpu else MIN_TIMEOUT_S
-    timeout = int(min(MAX_TIMEOUT_S, max(floor, full * PILOT_TIMEOUT_FACTOR)))
+    timeout = full_run_timeout(full, hardware)
+    decision = ""
+    if measuring:
+        seeds = max((len(e.seeds) for e in full_entries if e.fidelity is Fidelity.L3), default=1)
+        worst = run_cost(timeout, hardware, bills=True) * seeds
+        study = await session.get(Study, pilot.study_id)
+        left = Decimal(0)
+        if study is not None:
+            left = Decimal(study.budget_usd) - Decimal(study.spent_usd)
+        reasons = []
+        if not _fits_one_sandbox(full):
+            reasons.append(
+                f"the projected run ({full / 60:.0f} min) times {MEASURED_FIT_FACTOR:g} exceeds "
+                f"one sandbox's {MAX_TIMEOUT_S // 3600} h limit"
+            )
+        if bills and worst > left:
+            reasons.append(
+                f"the {seeds} seeds' worst case ${worst:.2f} exceeds the study budget left "
+                f"${left:.2f}"
+            )
+        fits = not reasons
+        decision = (
+            f"; measured L3 fits: {full / 60:.0f} min projected on {hardware.gpu or 'CPU'}, "
+            f"limit {timeout} s per run, worst case ${worst:.2f} for {seeds} seeds"
+            if fits
+            else "; measured L3 does not fit: " + "; ".join(reasons)
+        )
+        await _settle_measured(session, plan.id, experiment, fits=fits, why=decision[2:])
     updated = []
     for raw in entries:
         entry = PlanEntry.model_validate(raw)
+        if measuring and entry.fidelity is Fidelity.L2:
+            updated.append(entry.model_dump(mode="json"))  # the fallback keeps its formula
+            continue
         if entry.experiment == experiment and entry.fidelity.value in FULL_FIDELITIES:
             entry = entry.model_copy(
                 update={
@@ -2323,7 +2416,7 @@ async def _correct_estimates(
                     "est_seconds_per_run": full,
                     "est_cost_usd": cost,
                     "timeout_s": timeout,
-                    "pilot_note": f"chosen from L1 pilots: {note}"[:1000],
+                    "pilot_note": f"chosen from L1 pilots: {note}{decision}"[:1000],
                 }
             )
         updated.append(entry.model_dump(mode="json"))
@@ -2334,6 +2427,8 @@ async def _correct_estimates(
         )
     ).all()
     for row in rows:
+        if measuring and row.fidelity == Fidelity.L2.value:
+            continue
         if (row.entry_key or "").split(":", 1)[0] == experiment and row.fidelity in FULL_FIDELITIES:
             row.est_cost_usd = cost
             row.config = {
@@ -2341,6 +2436,55 @@ async def _correct_estimates(
                 "device": "cuda" if hardware.gpu else "cpu",
                 "time_budget_s": time_budget(timeout),
             }
+
+
+def full_run_timeout(full_s: float, hardware: Any) -> int:
+    """One full run's sandbox limit from its pilot projection (GPU: wider, see the planner)."""
+    if hardware.gpu:
+        return int(
+            min(MAX_TIMEOUT_S, max(GPU_FULL_MIN_TIMEOUT_S, full_s * GPU_FULL_TIMEOUT_FACTOR))
+        )
+    return int(min(MAX_TIMEOUT_S, max(MIN_TIMEOUT_S, full_s * PILOT_TIMEOUT_FACTOR)))
+
+
+def _fits_one_sandbox(full_s: float) -> bool:
+    return full_s * MEASURED_FIT_FACTOR <= MAX_TIMEOUT_S
+
+
+def measured_experiment(plan: ExperimentPlan, experiment: str) -> bool:
+    """Whether the plan measures this experiment's full run before running it (MEASURED_L3)."""
+    for reason in plan.approval_reasons or []:
+        text = str(reason.get("text", "")) if isinstance(reason, dict) else ""
+        if text.startswith(MEASURED_L3_HEAD):
+            listed = text[len(MEASURED_L3_HEAD) :].split(")", 1)[0]
+            return experiment in [k.strip() for k in listed.split(",")]
+    return False
+
+
+async def _settle_measured(
+    session: AsyncSession, plan_id: UUID, experiment: str, *, fits: bool, why: str
+) -> None:
+    """Cancel the side of a measured C4 experiment that will not run: its L2 fallback when the
+    measured L3 run fits, or its L3 runs when it does not (the reason is the measured basis)."""
+    drop = Fidelity.L2.value if fits else Fidelity.L3.value
+    rows = (
+        await session.scalars(
+            select(Run).where(
+                Run.plan_id == plan_id,
+                Run.status == RunStatus.PLANNED.value,
+                Run.purpose == RunPurpose.REPRODUCE.value,
+                Run.fidelity == drop,
+            )
+        )
+    ).all()
+    for row in rows:
+        if (row.entry_key or "").split(":", 1)[0] != experiment:
+            continue
+        row.status = RunStatus.CANCELLED.value
+        row.failure_class = FailureClass.CANCELLED.value
+        row.failure_detail = (
+            f"not needed: {why}" if fits else f"not run at L3: {why}; the L2 reduction runs"
+        )[:1000]
 
 
 def _projected_full_s(pilot: Run, wall_s: float) -> tuple[float, str]:

@@ -83,6 +83,7 @@ def coder_input(
     title: str,
     scope: str | None = None,
     repository: tuple[str, str] | None = None,
+    selected_only: bool = False,
 ) -> tuple[CoderInput, list[ResolvedParameter], dict[str, ExtractedTarget]]:
     parameters = resolve_parameters(
         [entry for entry in checked.ledger if not excluded_by_scope(scope, entry.path)]
@@ -99,11 +100,13 @@ def coder_input(
             CoderTarget(ref, t.kind.value, t.description, t.metric, t.primary, dict(t.observed))
             for ref, t in refs.items()
         ],
-        datasets=dataset_choices(spec, scope),
+        # A generated scope lists target descriptions, not datasets: the spec decides.
+        datasets=dataset_choices(spec, None if selected_only else scope),
         scope=scope,
         allowed_extras=sorted(allowlisted()),
         compute=GPU_COMPUTE if gpu else CPU_COMPUTE,
         repository=repository,
+        selected_only=selected_only,
     )
     return item, parameters, refs
 

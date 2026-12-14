@@ -435,3 +435,31 @@ async def test_an_operators_additions_and_confirmation_are_never_the_owners(
     checked = await pipeline._checked(UUID(study_id))
     assert any(t.description == "32-unit network final test accuracy" for t in checked.targets)
     assert next(e for e in checked.ledger if e.path == "optimization.epochs").value == 40.0
+
+
+async def test_confirming_some_targets_stores_a_generated_run_scope(
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    study_id: str,
+    sessions: Sessions,
+) -> None:
+    """Dec 2026: confirmed targets define the run scope; confirming all of them sets none."""
+    from app.codegen.scopes import NOT_SELECTED, is_generated
+
+    body = await _understanding(integration_client, study_id)
+    testable = [t for t in body["targets"] if t["testable"]]
+    assert len(testable) >= 2
+    chosen = testable[0]
+    response = await _confirm(integration_client, study_id, csrf, [chosen["id"]])
+    assert response.status_code == 200
+    async with sessions() as session:
+        study = await session.get(Study, UUID(study_id))
+        audit = await session.scalar(
+            select(AuditLog).where(AuditLog.action == "study.targets_confirmed")
+        )
+    assert study is not None and is_generated(study.run_scope)
+    assert study.run_scope is not None
+    assert chosen["description"].rstrip(".") in study.run_scope
+    assert all(t["description"].rstrip(".") not in study.run_scope for t in testable[1:])
+    assert NOT_SELECTED in study.run_scope
+    assert audit is not None and audit.data["run_scope"] == study.run_scope
