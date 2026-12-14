@@ -95,18 +95,19 @@ structurally wrong papers) check that the system does not call a wrong result re
 ## 4. Installation (from a fresh clone)
 
 Requirements: Linux or macOS (Windows: WSL2), Docker with Compose v2.24+,
-[uv](https://docs.astral.sh/uv/), GNU Make, Git and Git LFS; pnpm for the frontend. About 10 GB
+[uv](https://docs.astral.sh/uv/), GNU Make and Git; pnpm for the frontend. About 10 GB
 of disk. Detailed per-OS steps: [docs/SETUP.md](docs/SETUP.md).
 
 ```bash
 git clone https://github.com/mhassanhameed/researchdex.git
 cd researchdex
-git lfs pull           # PDFs and figures stored with Git LFS
 make setup             # .env from .env.example, backend dependencies (uv), git hooks
 make test-unit         # the fast test tier: no database, no network, no spend
 ```
 
-`make setup` installs the backend with uv from `backend/uv.lock`. Pinned plain requirement files
+`make setup` installs the backend with uv from `backend/uv.lock` (Python 3.12 is fetched by uv
+if needed). The fast tier needs no Docker; `make up-deps` (below) is only for the integration
+tests and the running app. Pinned plain requirement files
 are also provided for pip users: `backend/requirements.txt`, `infer/requirements.txt` and
 `harness/requirements.txt` (generated with `uv export --no-hashes --no-dev`).
 
