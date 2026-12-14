@@ -188,7 +188,76 @@ out-of-memory), which the run limits changed in Dec 2026 address.
 
 ## 7. Results of the Dec 2026 runs (ResNet and Adam)
 
-<!-- RESULTS-TONIGHT -->
+Two kinds of run, kept apart: a **replay** run uses the model calls recorded earlier
+(extraction and Coder) with fresh compute; a **live** run goes through the same HTTP API the UI
+uses, with real model calls. Every Study, failed ones included, is kept in the database.
+
+**ResNet (arXiv 1512.03385), ResNet-20 on CIFAR-10, paper 8.75 % test error (Table 6, p. 7).**
+
+*Replay run* (Study `78439441`; real Modal compute, recorded model calls). The pilots projected a
+full run at 1278 s on L4 and 1790 s on T4. Three full-length (L3, 64k iterations) seeds on L4 with
+the new 3600 s limit took 781–1269 s and gave **7.97 %, 8.26 %, 8.53 %** (mean 8.25 %; d = −0.50,
+90 % CI [−0.97, −0.02]). Verdict `equivalent_approximate`, capped at APPROXIMATE because the
+filter widths 16/32/64 are ASSUMED. Class: **APPROXIMATE within the approved scope**; whole paper
+**INCONCLUSIVE** (the ImageNet and ResNet-110 targets were not selected). Run cost $1.31.
+
+*Live run* (5 Studies). The path worked up to the full-length runs:
+- upload;
+- confirm only the ResNet-20 result, which generates the scope (the paper's other results become
+  "not selected by the user");
+- live Coder (L0 passed after 4 repair rounds);
+- pilots on L4, T4 and CPU: 6.1 s per unit on L4, so about 17 min per full run;
+- the plan's measured decision: "measured L3 fits: 17 min projected on L4, limit 3600 s per run";
+- the L2 fallback cancelled.
+
+The full-length runs were then refused by the session's own $7 Modal cap, which reserves each
+open sandbox at its 1 h worst case. On the way, the live runs found three bugs, now fixed:
+- a sandbox Modal handed back late crashed code generation;
+- a new Study ignored the configured budget;
+- a flaky read of a dataset volume failed finished runs.
+
+Extraction lists ResNet-110 CIFAR-10 (6.43 %), not ResNet-20, so the ResNet-20 result was added
+through the API (badged "Added by you"); the UI has no form for that yet.
+
+**Adam (arXiv 1412.6980), Figure 1: L2-regularised logistic regression on MNIST and on IMDB
+bag-of-words (10,000 words); Adam vs SGD with Nesterov momentum vs AdaGrad.** Live run only
+(Study `824099b6`).
+
+Setup:
+- The two Figure 1 results were confirmed; the MLP and CNN results became "not selected by
+  the user".
+- The paper does not state the weight decay. It was set to 1e-4 on the plan's "Values the paper
+  doesn't give" field, so it is labelled USER_CONFIRMED in the plan, ledger and report. The
+  operator set it on a local test account.
+- The live Coder's first draft declared a field it never read. The new rule refused it, and the
+  second round passed.
+- The pilots chose CPU for five of the six experiments. One IMDB experiment ran on L4, at
+  $0.03 per run.
+
+All 18 full-length runs (3 seeds × 3 optimisers × 2 datasets, 45 epochs) finished. They cost
+$0.83 including pilots (ledger). Final training cost, mean of 3 seeds (first epoch → last):
+
+| | Adam | SGD Nesterov | AdaGrad |
+|---|---|---|---|
+| MNIST | 1.498 → **0.407** | 2.073 → 1.025 | 2.084 → 1.917 |
+| IMDB BoW | 0.622 → **0.390** | 0.680 → 0.578 | 0.671 → 0.648 |
+
+The paper's claims are:
+- MNIST: Adam ≈ SGD Nesterov, both faster than AdaGrad;
+- IMDB: Adam ≈ AdaGrad, both far better than SGD Nesterov.
+
+Our runs put Adam first on both, and AdaGrad last on IMDB. All three optimisers used the same
+ASSUMED learning rate (1e-3). The paper tuned each optimiser's rate, which is the likeliest cause.
+
+Class: **INCONCLUSIVE** within the approved scope and for the whole paper. The verdict rules
+could not tell which experiments each result is about: the MNIST result's text names "Adam" and
+"AdaGrad", which also match the IMDB experiments. The rules did not guess.
+
+No class was capped by the USER_CONFIRMED weight decay. Today's rules cap ASSUMED, DEFAULTED and
+INFERRED values, not USER_CONFIRMED ones; whether they should is an open decision.
+
+**Spend for all of the above:** $3.04 on Modal by the ledger ($3.74 by the stage log, which
+counts whole sandbox lifetimes; cap $7) and $0.37 on the model API (cap $5).
 
 ## 8. Analysis
 
