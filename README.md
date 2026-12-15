@@ -194,12 +194,16 @@ uses, with real model calls. Every Study, failed ones included, is kept in the d
 
 **ResNet (arXiv 1512.03385), ResNet-20 on CIFAR-10, paper 8.75 % test error (Table 6, p. 7).**
 
-*Replay run* (Study `78439441`; real Modal compute, recorded model calls). The pilots projected a
-full run at 1278 s on L4 and 1790 s on T4. Three full-length (L3, 64k iterations) seeds on L4 with
-the new 3600 s limit took 781–1269 s and gave **7.97 %, 8.26 %, 8.53 %** (mean 8.25 %; d = −0.50,
+*Replay run* (Study `78439441`). The code was not written tonight: it came from the recorded
+Stage 7 Coder conversation, replayed at no model cost, as was the extraction. The
+runs were new. The T4 pilot and the three full-length seeds ran on 14–15 Dec. The L4 pilot was
+reused from Stage 7 and is labelled reused. The pilots projected a full run at 1278 s on L4 and
+1790 s on T4. Three full-length (L3, 64k iterations) seeds on L4 with the new 3600 s limit took
+781–1269 s and gave **7.97 %, 8.26 %, 8.53 %** (mean 8.25 %; d = −0.50,
 90 % CI [−0.97, −0.02]). Verdict `equivalent_approximate`, capped at APPROXIMATE because the
 filter widths 16/32/64 are ASSUMED. Class: **APPROXIMATE within the approved scope**; whole paper
-**INCONCLUSIVE** (the ImageNet and ResNet-110 targets were not selected). Run cost $1.31.
+**INCONCLUSIVE**: the run used Stage 7's registered approved scope (ResNet-20 on CIFAR-10 only;
+policy 1.3), so the paper's other targets were not run. Run cost $1.31.
 
 *Live run* (5 Studies). The path worked up to the full-length runs:
 - upload;
@@ -211,7 +215,8 @@ filter widths 16/32/64 are ASSUMED. Class: **APPROXIMATE within the approved sco
 - the L2 fallback cancelled.
 
 The full-length runs were then refused by the session's own $7 Modal cap, which reserves each
-open sandbox at its 1 h worst case. On the way, the live runs found three bugs, now fixed:
+open sandbox at its 1 h worst case. On the way, the live runs found three bugs, fixed in main
+(the live site gets them at its next deployment):
 - a sandbox Modal handed back late crashed code generation;
 - a new Study ignored the configured budget;
 - a flaky read of a dataset volume failed finished runs.
@@ -227,8 +232,9 @@ Setup:
 - The two Figure 1 results were confirmed; the MLP and CNN results became "not selected by
   the user".
 - The paper does not state the weight decay. It was set to 1e-4 on the plan's "Values the paper
-  doesn't give" field, so it is labelled USER_CONFIRMED in the plan, ledger and report. The
-  operator set it on a local test account.
+  doesn't give" field, so it is labelled USER_CONFIRMED in the approved plan and in every run's
+  settings. The Parameter Ledger row still reads ASSUMED with no value, and the report does not
+  list it (see the limitations in section 8). The operator set it on a local test account.
 - The live Coder's first draft declared a field it never read. The new rule refused it, and the
   second round passed.
 - The pilots chose CPU for five of the six experiments. One IMDB experiment ran on L4, at
@@ -290,8 +296,24 @@ ASSUMED values.
   declared, never-comparable L2 reduction.
 - One GPU per run; no multi-GPU training (ResNet's batch normalisation over 2 GPUs is recorded as
   an ASSUMED deviation).
-- A value a person sets at the approval gate is labelled USER_CONFIRMED everywhere; the current
-  rules do not cap the class for it (only ASSUMED, DEFAULTED and INFERRED values cap).
+
+Open points accepted on 15 Dec 2026 ([ADR 0018](docs/adr/0018-measure-dont-block.md)):
+
+- **Unread parameters are not labelled in the report.** When the generated code does not read a
+  parameter, the planner neither supplies nor labels it. The plan lists such parameters at the
+  approval gate; the report does not.
+- **USER_CONFIRMED does not cap the class.** The rules cap only ASSUMED, DEFAULTED and INFERRED
+  values. A value set at the approval gate is labelled USER_CONFIRMED in the plan and in each
+  run's settings, but the Parameter Ledger row keeps its earlier label and the report does not
+  list it.
+- **ResNet-20 is not extracted, and the UI cannot add a target.** Extraction of arXiv 1512.03385
+  lists the ResNet-110 CIFAR-10 result and the ImageNet results; a target can be added only
+  through the API (`POST /api/v1/studies/{id}/targets`).
+- **The Modal cap reserves each run at its worst case** (its time limit at the hardware's rate).
+  A cap can therefore refuse runs whose actual cost would fit, and a refused run blocks the Study.
+- **Adam's targets map ambiguously to experiments.** A target whose text names the optimisers
+  also matches the other dataset's experiments, so its verdict is undetermined and the class is
+  INCONCLUSIVE.
 
 **Improvements.** Broaden extraction coverage on real papers (symbol-aware parameter ties, table
 rows); add priors for common ML and physics parameters so inference can start; more datasets in
