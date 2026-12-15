@@ -222,7 +222,7 @@ open sandbox at its 1 h worst case. On the way, the live runs found three bugs, 
 - a flaky read of a dataset volume failed finished runs.
 
 Extraction lists ResNet-110 CIFAR-10 (6.43 %), not ResNet-20, so the ResNet-20 result was added
-through the API (badged "Added by you"); the UI has no form for that yet.
+through the API (badged "Added by you"); the UI form for it was added afterwards.
 
 **Adam (arXiv 1412.6980), Figure 1: L2-regularised logistic regression on MNIST and on IMDB
 bag-of-words (10,000 words); Adam vs SGD with Nesterov momentum vs AdaGrad.** Live run only
@@ -306,14 +306,18 @@ Open points accepted on 15 Dec 2026 ([ADR 0018](docs/adr/0018-measure-dont-block
   values. A value set at the approval gate is labelled USER_CONFIRMED in the plan and in each
   run's settings, but the Parameter Ledger row keeps its earlier label and the report does not
   list it.
-- **ResNet-20 is not extracted, and the UI cannot add a target.** Extraction of arXiv 1512.03385
-  lists the ResNet-110 CIFAR-10 result and the ImageNet results; a target can be added only
-  through the API (`POST /api/v1/studies/{id}/targets`).
+- **ResNet-20 is not extracted.** Extraction of arXiv 1512.03385 lists the ResNet-110 CIFAR-10
+  result and the ImageNet results. The person adds ResNet-20 with "Add a result" on The paper
+  tab (code checks the quote, the page and the value). Missing *settings* can be added only
+  through the API (`POST /api/v1/studies/{id}/parameters`).
 - **The Modal cap reserves each run at its worst case** (its time limit at the hardware's rate).
   A cap can therefore refuse runs whose actual cost would fit, and a refused run blocks the Study.
-- **Adam's targets map ambiguously to experiments.** A target whose text names the optimisers
-  also matches the other dataset's experiments, so its verdict is undetermined and the class is
-  INCONCLUSIVE.
+- **Adam's claims compare three optimisers at once.** Since verdict policy 1.4 a target is mapped
+  only to the experiments the Coder links to it (by its text alone only if the Coder linked it
+  nowhere); the text is checked against those links, and a disagreement or a missing run leaves the target undetermined. The links are the model's
+  proposals. An ordering test compares exactly two experiments, so when the Coder links more than
+  two, as for "Adam as fast as AdaGrad, both better than SGD Nesterov", the claim is not reduced
+  to a pair: its verdict stays undetermined, and a Study with only such claims is INCONCLUSIVE.
 
 **Improvements.** Broaden extraction coverage on real papers (symbol-aware parameter ties, table
 rows); add priors for common ML and physics parameters so inference can start; more datasets in

@@ -111,7 +111,7 @@ Each: tests first → narrow tests → `make test-unit` (integration when DB tou
 - [x] **13. E2E + facts.** Playwright real-Study journey on recordings (second API + worker with the fake
   off). Report what the PDFs say on the Adam learning rate and He et al. Table 6, with page and quote.
   (Watch for: Adam may state a *recommended default* 0.001, separate from what its experiments used.)
-- [x] **14. Close.** `/verify`, `reviewer`, `security-auditor`, `science-auditor`, fix serious findings,
+- [x] **14. Close.** the full verification pass, code review, security review, science review, fix serious findings,
   `docs/history/stage-2-report.md`, push, `gh pr create` with the same base as PR #4, stop.
 
 ## New dependencies and env

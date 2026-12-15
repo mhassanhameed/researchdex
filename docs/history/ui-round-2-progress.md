@@ -45,8 +45,8 @@ D seven bugs from the live site, E evaluation page readability, F product feel, 
 
 - **Gates (first pass)**: backend `make test` 1527 passed, 37 skipped; lint, types, contracts,
   migrations drift; frontend typecheck, lint, 123 unit tests, build.
-- **Reviews**: `science-auditor` (FAIL, 12 findings), `security-auditor` (PASS, 2 medium),
-  `reviewer` (changes required, 4 important). Fixed: see R14–R20. Migration **0022**
+- **Reviews**: science review (FAIL, 12 findings), security review (PASS, 2 medium),
+  code review (changes required, 4 important). Fixed: see R14–R20. Migration **0022**
   (`runs.reuse_origin`).
 
 - **Verify (after the review fixes)**: `make check` 1533 passed, 37 skipped; `make web-check`

@@ -777,3 +777,12 @@ Optuna TPE with the same simulation budget; ABC rejection.
   (about $0.70) and a new baseline for every replayed MLP Study. Investigated and not changed:
   percent ↔ fraction and `0.0001` ↔ `1e-4` ↔ `10^-4` already match; "20 percent … for testing" fails
   the tie window by design; number words ("one hidden layer") are not parsed.
+- **Verdict policy 1.4 (2026-12-15): target-to-experiment mapping, decided after seeing a result.**
+  Adam (arXiv 1412.6980, 14 Dec) was INCONCLUSIVE because its targets' text also matched the other
+  dataset's experiments. The mapping now takes only the experiments the Coder links to a target as
+  candidates, checks every parameter value the text names against them, decides over all written
+  experiments (a failed one is never replaced by a sibling), and leaves anything else
+  undetermined. A claim linked to more than two experiments is not reduced to a pair, so Adam's
+  two claims stay undetermined. No margin, threshold or statistical test changed. Re-judging the
+  56 stored revisions of the development database with both rules: 0 of 289 verdicts and no class
+  differ. Stored verdicts keep the policy version they were made under.

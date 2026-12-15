@@ -46,6 +46,7 @@ import { cn } from "@/lib/cn";
 import { provenance, term } from "@/copy/terms";
 import { EvidenceThread } from "@/motion/EvidenceThread";
 import { useWide } from "@/motion/useWide";
+import { AddResult } from "./AddResult";
 import { EvidenceLinks, PaperQuote, useEvidenceMap } from "./shared";
 import type { StudyTabProps } from "./StudyScreen";
 
@@ -216,6 +217,14 @@ function Targets({
           );
         })}
       </div>
+      {choosing ? (
+        <AddResult
+          studyId={studyId}
+          onAdded={(target) => {
+            setChosen((current) => new Set(current).add(target.id));
+          }}
+        />
+      ) : null}
       {choosing ? (
         <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface/95 p-3 shadow-md backdrop-blur">
           <p className="text-sm text-muted">

@@ -27,7 +27,7 @@ from app.compare.mapping import (
     TargetData,
     choose_experiments,
     choose_metric,
-    named_experiments,
+    experiment_for_label,
 )
 from app.compare.policy import Policy
 
@@ -191,15 +191,13 @@ def _pairs(
         picked = choose_experiments(target, experiments)
         if picked.keys:
             return [(lines[0], picked.keys[0])]
-        if len(experiments) == 1:
-            return [(lines[0], experiments[0].key)]
         return []
     pairs = []
     for line in lines:
-        named = named_experiments(line.label or "", experiments)
-        if len(named) == 1:
-            pairs.append((line, named[0]))
-        elif len(experiments) == 1:
+        key = experiment_for_label(target, line.label, experiments)
+        if key is not None:
+            pairs.append((line, key))
+        elif len(experiments) == 1 and len(target.written or experiments) == 1:
             pairs.append((line, experiments[0].key))  # one experiment logs several series
     return pairs
 

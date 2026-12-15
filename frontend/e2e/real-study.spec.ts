@@ -42,13 +42,7 @@ async function capture(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: pixels < 32_000 });
 }
 
-test("a real paper is understood, planned, executed, classified and shared", async ({
-  page,
-  browser,
-}, info) => {
-  test.setTimeout(240_000);
-  const project = info.project.name;
-
+async function uploadCc1(page: Page, project: string) {
   await page.goto("/register");
   await page.getByLabel("Invite code").fill(newInvite());
   await page.getByLabel("Email").fill(`real-${project}-${Date.now()}@example.org`);
@@ -62,6 +56,16 @@ test("a real paper is understood, planned, executed, classified and shared", asy
   await page.getByRole("button", { name: "Upload PDF" }).click();
 
   await expect(page.getByRole("heading", { name: "CC1 real study" })).toBeVisible();
+}
+
+test("a real paper is understood, planned, executed, classified and shared", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(240_000);
+  const project = info.project.name;
+
+  await uploadCc1(page, project);
   await status(page, "AWAITING_INPUT", 60_000);
   await expect(page.getByText("Simulated pipeline", { exact: true })).toHaveCount(0);
   await tab(page, "The paper");
@@ -186,4 +190,30 @@ test("a real paper is understood, planned, executed, classified and shared", asy
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await capture(page, `${project}-run-desktop`);
+});
+
+test("a person adds a result the reading missed", async ({ page }, info) => {
+  await uploadCc1(page, `add-${info.project.name}`);
+  await status(page, "AWAITING_INPUT", 60_000);
+  await tab(page, "The paper");
+  await page.getByText("Add a result", { exact: true }).click();
+  const form = page.getByTestId("add-result");
+  await form.getByLabel("Description").fill("Accuracy of the 64-unit network, as the text says");
+  await form.getByLabel("Metric").fill("accuracy (percent)");
+  await form.getByLabel("Value").fill("84.91");
+  await form.getByLabel("Page").fill("1");
+  await form
+    .getByLabel("Quote from the paper")
+    .fill("The network with 64 units reaches a test accuracy of 84.91 percent");
+  await form.getByRole("button", { name: "Add this result" }).click();
+  await expect(form.getByRole("alert")).toContainText("the target was not added");
+
+  await form.getByLabel("Page").fill("2");
+  await form.getByRole("button", { name: "Add this result" }).click();
+  const added = page
+    .getByTestId("target-card")
+    .filter({ hasText: "Accuracy of the 64-unit network, as the text says" });
+  await expect(added.getByRole("checkbox")).toBeChecked();
+  await expect(added.getByText("Added by you")).toBeVisible();
+  await capture(page, `${info.project.name}-added-result`);
 });

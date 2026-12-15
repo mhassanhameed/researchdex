@@ -74,11 +74,11 @@ screenshots, 20 pages × 2 widths, in `docs/ui/screenshots/`.
 
 ## Reviews
 
-- **security-auditor:** PASS, two medium findings, both fixed (Google link takeover of a
+- **security review:** PASS, two medium findings, both fixed (Google link takeover of a
   password account; invite code in the start URL log). The gap it found in Caddy's error log
   (raw URIs when the API is unreachable) is closed: Hassan chose to redact it (6 Dec), one filter
   now serves both logs, and the CI step that checks it can fail (its old `! grep` could not).
-- **science-auditor:** FAIL on two wording items (scoped class shown as the whole-paper class;
+- **science review:** FAIL on two wording items (scoped class shown as the whole-paper class;
   "our runs vary too much" when the paper's spread dominates), both fixed, with the medium items.
 - **reviewer:** CHANGES REQUIRED (overview race, activity tone, deleted tests, Google link), all
   fixed; the deleted panel tests were ported to the new tabs.

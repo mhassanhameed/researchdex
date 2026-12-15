@@ -54,11 +54,11 @@ Run before the audit fixes, and not repeated after them:
 | Full Compose stack, `docker compose restart worker` mid-Study | restarted at `EXTRACTING`, reached `CLASSIFIED`; 16 events, gap-free, 13 transitions, 1 `INCONCLUSIVE`; no errors in worker log |
 
 Screens were reviewed from Playwright screenshots at phone size and at 1440×900, with no
-horizontal scroll. The Playwright MCP was not used.
+horizontal scroll. Interactive Playwright was not used.
 
 ## Audits
 
-`reviewer`, `security-auditor` and `science-auditor` were run on the stage. No BLOCKER or CRITICAL
+code review, security review and science review were run on the stage. No BLOCKER or CRITICAL
 findings. All MAJOR findings were fixed, and HIGH findings were fixed or reduced as below.
 
 **HIGH finding only partly fixed:** login and register have **no rate limits yet**. The plan

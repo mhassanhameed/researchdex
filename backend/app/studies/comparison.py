@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections import Counter
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -440,6 +440,20 @@ def scoped_class(
 
 
 # ---------------------------------------------------------------------- loading records
+def _written_experiments(planning: Mapping[str, Any]) -> tuple[ExperimentData, ...]:
+    """Every experiment in the Coder's experiments.json with the targets it lists, without runs."""
+    ids = planning.get("target_ids") or {}
+    return tuple(
+        ExperimentData(
+            str(e["key"]),
+            e.get("params") or {},
+            frozenset(str(ids[ref]) for ref in e.get("targets") or [] if ref in ids),
+            (),
+        )
+        for e in (planning.get("experiments") or {}).get("experiments") or []
+    )
+
+
 async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any:
     plan = await session.scalar(
         select(ExperimentPlan)
@@ -464,6 +478,12 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
             ).all()
         )
     by_path = {p.path: p for p in parameters}
+    implementation = (
+        await session.get(Implementation, revision.implementation_id)
+        if revision is not None and revision.implementation_id is not None
+        else None
+    )
+    written = _written_experiments(implementation.experiments if implementation else {})
     rows = (await session.scalars(select(Target).where(Target.study_id == study_id))).all()
     targets: list[TargetData] = []
     evidence_at: dict[str, tuple[int, str | None]] = {}
@@ -531,6 +551,7 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
                 lines=lines,
                 percent_quote=bool(percent_quote),
                 unconfirmed_raster=raster,
+                written=written,
             )
         )
 

@@ -84,7 +84,7 @@ Budget: initial JS ≤ ~568 kB gzip (+35%).
 - **Activity in offline mode**: milestone times use the recording's last event as "now".
 - **Bundle (no demo bundle)**: main JS 445.27 kB gzip vs 420.92 baseline (+5.8%, budget +35%);
   CSS 17.67 kB gzip; PDF viewer, charts and canvas stay in lazy chunks.
-- **Reviews** (reviewer, science-auditor, security-auditor on the full diff). Security: PASS
+- **Reviews** (reviewer, science review, security review on the full diff). Security: PASS
   (low: relative og:image, `/welcome` public by design, no CSP (pre-existing)). Fixed:
   - Repairs: counted from `implementation.generated.round`, not from repair_round events (those
     fire on every quick check). "Passed after N repair rounds", "Still failing after N repair

@@ -970,7 +970,7 @@ Stages are functional milestones. Any number of commits, any number per day.
   - Verdict calibration-by-simulation test passes (false Strong ≤ 5%).
   - CC1 (defaults) → Not equivalent; CC5 fabricated → inflated scalars Not equivalent, Study Partial with them named (ADR 0011).
   - Report readable on a phone.
-  - The science-auditor subagent finds no fidelity or provenance violations.
+  - The scientific-honesty review finds no fidelity or provenance violations.
 
 ### Stage 5: Inference and the closed loop *(completes the main working implementation)*
 - **Builds:** prior library; calibration/validation role assignment; identifiability screen; simulation banks on Modal; sequential NPE; diagnostics (SBC/TARP, contraction, predictive check, misspecification); validation runs; accept/reject; Reviser → Revision n+1; posterior and revision-diff UI; "revise and re-run".
@@ -1005,7 +1005,7 @@ Stages are functional milestones. Any number of commits, any number per day.
 2. `make check` is green; the tiers named for the stage are green.
 3. New behaviour has tests, including failure paths; every fixed bug has a regression test.
 4. The manual verification checklist (in `docs/history/STAGES.md`) is done by a human.
-5. The `reviewer` subagent's findings are resolved, as are `security-auditor` (compute or web changes) and `science-auditor` (verdict, ledger or inference changes).
+5. The code review's findings are resolved, as are those of the security review (compute or web changes) and the science review (verdict, ledger or inference changes).
 6. Docs and ADRs are updated; `docs/history/stage-N-report.md` is written (what was built, evidence of verification, known issues).
 7. Committed on the stage branch; PR merged with CI green.
 

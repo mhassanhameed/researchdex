@@ -45,7 +45,7 @@ Pre-registered criteria are in `docs/EVALUATION_PLAN.md` v1.2 item 11. Scoring i
 | CC2: β and γ recovered | **Met on the recovery criterion; the decision was "misspecified"** | β median 0.290 (90% [0.270, 0.314], truth 0.31, log error −0.067); γ 0.122 ([0.109, 0.130], truth 0.12, +0.018). But the predictive check flagged the *correct* model as misspecified (71% of points inside the band, needs 80%), and SBC failed for β (KS p < 0.001). See negative results |
 | CC5: flagged misspecified, never "reproduced" | **Partly met** | CC5-fabricated: misspecified (49%), Revision 1 stays PARTIAL with both inflated scalars Not equivalent, never Strong/Approximate. CC5-structural: **not met**: the engine failed ("the posterior puts almost no mass inside the prior box"), so the run ended "not possible", not "misspecified" |
 | CC3: the loop runs end to end with an honest result | **Met** | "Not possible: no calibration evidence (no digitised training or trajectory curve)". The weight decay stays ASSUMED and nothing was spent |
-| science-auditor PASS | see Audits | |
+| science review PASS | see Audits | |
 
 ## Negative results and what they mean
 
@@ -104,7 +104,7 @@ shows **no prior, threshold, budget or acceptance rule changed** after any resul
 - `make check` (8a55b20): **1128 passed, 34 skipped**. The skipped tests are the opt-in sandbox and slow tiers. ruff and mypy are clean, contracts are at 0.14.0, there is no migration drift, the harness has 16 tests, and `make infer-check` passes its 6 toy tests.
 - `make web-check`: **50 passed**. `make e2e`: **6 passed** on Chromium and WebKit phone viewports. The real-study journey now previews the inference, confirms the roles and starts it; it checks there is no horizontal scroll at 375 px and that "reproduced" appears nowhere.
 - Sandbox tier (`RDX_SANDBOX=1 -m sandbox`): **33 passed** (31 existing and 2 new engine tests).
-- **Not done here:** a 1440×900 desktop screenshot. No Playwright MCP was available in this session, so the desktop visual check is yours.
+- **Not done here:** a 1440×900 desktop screenshot. No browser automation was available, so the desktop visual check is yours.
 - Diff scan: no TODO, FIXME or debug prints; no secrets.
 
 ## Audits

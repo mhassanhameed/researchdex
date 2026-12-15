@@ -74,7 +74,7 @@ trusted wall time. The SDK returns no bill, so compare the dashboard (HUMAN_CHEC
 
 ## Audits
 
-Each round ran the reviewer, the security-auditor (with `RDX_SANDBOX=1`) and the science-auditor.
+Each round ran the reviewer, the security review (with `RDX_SANDBOX=1`) and the science review.
 
 | Round | Result | Fixed in |
 |---|---|---|

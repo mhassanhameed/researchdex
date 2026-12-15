@@ -1,6 +1,6 @@
 # Stage 4 plan: comparison, classification, diagnosis v1, report
 
-> Written and started (12 Nov 2026), per your instruction: no plan mode, no wait for
+> Written and started (12 Nov 2026), per your instruction: no wait for
 > approval. Every choice I made without you is marked **PROVISIONAL, review**, with the
 > alternatives I set aside.
 
@@ -21,7 +21,7 @@ target fails). Along the way:
 - CC5 fabricated → the inflated scalars are Not equivalent, and the Study is Partial with them
   named (answer key `expected`).
 - The report is readable on a phone.
-- The science-auditor passes.
+- The science review passes.
 
 ## What exists and is reused
 

@@ -1,9 +1,10 @@
 """Target ↔ experiment ↔ run-metric mapping, decided by code (Stage 4 decision U1).
 
-The Coder links targets to experiments (`targets: ["T1", ...]`), but that link is a proposal:
-code checks it against the parameter values a target names ("8 hidden units" → the
-experiment whose distinguishing `hidden_units` is 8). Metric names are matched after
-normalisation; anything ambiguous or missing is left unmapped with a reason, never guessed.
+The Coder links targets to experiments (`targets: ["T1", ...]`). Those links give the candidates;
+code checks them against the parameter values a target names ("8 hidden units" → the
+experiment whose distinguishing `hidden_units` is 8) and leaves a disagreement undecided. Metric
+names are matched after normalisation; anything ambiguous or missing is left unmapped with a
+reason, never guessed.
 """
 
 from __future__ import annotations
@@ -84,6 +85,9 @@ class TargetData:
     percent_quote: bool = False
     # A curve digitised from a raster figure that no person has confirmed (§5.4: never Strong).
     unconfirmed_raster: bool = False
+    # Every experiment in the Coder's experiments.json with its links, whether it ran or not: the
+    # mapping is decided over these, so a failed experiment's sibling is never judged instead.
+    written: tuple[ExperimentData, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -201,27 +205,105 @@ class ExperimentChoice:
 def choose_experiments(
     target: TargetData, experiments: Sequence[ExperimentData], *, want: int = 1
 ) -> ExperimentChoice:
-    """The experiment(s) a target is about. `want=2` for an ordering.
+    """The experiment(s) a target is about, out of `experiments` (those with runs). `want=2` for
+    an ordering.
 
-    1. The experiments the target's text names by their distinguishing values.
-    2. Otherwise the Coder's links, used only when they give exactly the number wanted.
+    1. The experiments the Coder listed for the target are the only candidates. The text decides
+       alone only for a target the Coder listed nowhere.
+    2. The link is still a proposal. A value the text names ("Adam", "8 hidden units") must hold
+       for the chosen experiment; for an ordering every named value must be in the pair.
+    3. An ordering test compares exactly two experiments. A claim linked to more is never cut
+       down to a pair ("Adam as fast as Adagrad, both better than SGD Nesterov" is not "Adam
+       beats Adagrad").
+    4. The choice is made over every experiment the Coder wrote. If the chosen one has no usable
+       run the target is undecided; another experiment never stands in for it.
     """
-    if want == 1 and len(experiments) == 1:
-        return ExperimentChoice((experiments[0].key,), "the only experiment with comparable runs")
-    named = named_experiments(target.description, experiments)
-    linked = [e.key for e in experiments if target.id in e.linked]
-    if len(named) == want:
-        why = "named in the target's text by their parameter values"
-        if linked and set(linked) != set(named):
-            why += f" (the Coder linked {', '.join(sorted(linked))}; code used the text)"
-        return ExperimentChoice(tuple(named), why)
-    if len(linked) == want and (not named or set(named) <= set(linked)):
-        return ExperimentChoice(tuple(linked), "linked by the Coder; the text does not decide")
+    written = target.written or tuple(experiments)
+    choice = _choose(target, written, want)
+    missing = sorted(set(choice.keys) - {e.key for e in experiments})
+    if missing:
+        return ExperimentChoice((), f"no comparable run of {', '.join(missing)}, its experiment")
+    return choice
+
+
+def _spoken(text: str, values: Mapping[str, Mapping[str, Any]]) -> dict[str, set[str]]:
+    """Per distinguishing parameter, the values `text` names. A value of several words is also
+    named when the text holds all of them ("SGD with Nesterov momentum" for sgd_nesterov)."""
+    spoken: dict[str, set[str]] = {}
+    heard = set(re.findall(r"[a-z0-9]+", text.lower()))
+    for params in values.values():
+        for name, value in params.items():
+            words = re.findall(r"[a-z0-9]+", value.lower()) if isinstance(value, str) else []
+            if mentions(text, value) is not None or (len(words) > 1 and set(words) <= heard):
+                spoken.setdefault(name, set()).add(repr(value))
+    return spoken
+
+
+def _agrees(params: Mapping[str, Any], spoken: Mapping[str, set[str]]) -> bool:
+    return all(repr(params.get(name)) in said for name, said in spoken.items())
+
+
+def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) -> ExperimentChoice:
+    if want == 1 and len(written) == 1:
+        return ExperimentChoice((written[0].key,), "the only experiment")
+    linked = [e.key for e in written if target.id in e.linked]
+    listed = f"the Coder linked {', '.join(linked) or 'none'}"
+    if want > 1 and len(linked) > want:
+        return ExperimentChoice(
+            (),
+            f"the claim compares {len(linked)} experiments ({listed}); an ordering test compares "
+            f"exactly {want}, so it is not reduced to a pair",
+        )
+    values = distinguishing(written)
+    named = named_experiments(target.description, written)
+    spoken = _spoken(target.description, values)
+    agreeing = [key for key in linked or named if _agrees(values[key], spoken)]
+    covered = want == 1 or all(
+        said <= {repr(values[key].get(n)) for key in agreeing} for n, said in spoken.items()
+    )
+    if want > 1 and not linked and len(agreeing) == want:
+        # Linked nowhere: a third experiment that shares what the pair shares may be part of the
+        # claim under a name code does not recognise ("SGD Nesterov"), so the pair is not assumed.
+        first = values[agreeing[0]]
+        shared = [n for n in spoken if all(values[k].get(n) == first.get(n) for k in agreeing)]
+        siblings = [k for k in values if all(values[k].get(n) == first.get(n) for n in shared)]
+        covered = covered and len(siblings) == want
+    if len(agreeing) == want and covered:
+        # An ordering keeps the text's order, read from the values that tell the chosen ones apart.
+        chosen = [e for e in written if e.key in agreeing]
+        order = named_experiments(target.description, chosen)
+        keys = tuple(sorted(agreeing, key=lambda k: order.index(k) if k in order else len(order)))
+        how = "the Coder's links, which the text does not contradict" if linked else "the text"
+        return ExperimentChoice(
+            keys, f"decided by {how} (text names {', '.join(named) or 'none'}; {listed})"
+        )
     return ExperimentChoice(
         (),
         f"cannot tell which experiment{'s' if want > 1 else ''} this target is about "
-        f"(text names {named or 'none'}, the Coder linked {linked or 'none'})",
+        f"(text names {named or 'none'}, {listed})",
     )
+
+
+def experiment_for_label(
+    target: TargetData, label: str | None, experiments: Sequence[ExperimentData]
+) -> str | None:
+    """The one experiment a figure's series label names. The label alone must single out one of
+    all written experiments: it may hold a name code does not know, so neither the target's
+    description nor a link fills in what it leaves open. Both can only disagree."""
+    written = target.written or tuple(experiments)
+    values = distinguishing(written)
+    by_label = _spoken(label or "", values)
+    agreeing = [key for key in values if _agrees(values[key], by_label)] if by_label else []
+    if len(agreeing) != 1 or agreeing[0] not in {e.key for e in experiments}:
+        return None
+    key = agreeing[0]
+    linked = {e.key for e in written if target.id in e.linked}
+    described = {
+        name: said
+        for name, said in _spoken(target.description, values).items()
+        if name not in by_label
+    }
+    return key if (not linked or key in linked) and _agrees(values[key], described) else None
 
 
 def to_paper_scale(

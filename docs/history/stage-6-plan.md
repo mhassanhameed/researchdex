@@ -62,7 +62,7 @@ Slice 0 verification:
 - sandbox tier, engine on Docker: 2 passed;
 - `make e2e`: 6 passed;
 - not checked: the running Docker stack still runs the old image, and there were no Playwright
-  MCP screenshots. The new label is covered by the unit test only.
+  Playwright screenshots. The new label is covered by the unit test only.
 
 ## Slices
 
@@ -248,8 +248,8 @@ an approval gate. **Nothing is run.** Anthropic: extraction only, about $0.10.
 - All three are checked at 375 px and 1440 px.
 
 ### Slice 11: verify, audits, report, PR
-- `/verify`, then three reviews: reviewer, security-auditor (compute, repo mode, packages) and
-  science-auditor (L2, v2, seeding, sweep, CC4 verdict).
+- full verification pass, then three reviews: reviewer, security review (compute, repo mode, packages) and
+  science review (L2, v2, seeding, sweep, CC4 verdict).
 - Then the report, `STATUS.md` and the human checks.
 - PR to `main`. I do not merge it myself unless you tell me to.
 
@@ -296,7 +296,7 @@ Your decisions:
 Run mode: Slice 1 onward without review stops, with these rules:
 - the CC4 stop gate;
 - at most 2 local containers at a time;
-- then `/verify`, the three audits, fixes for every CRITICAL, HIGH and MEDIUM finding, the
+- then full verification pass, the three audits, fixes for every CRITICAL, HIGH and MEDIUM finding, the
   report, the PR, and a merge once CI is green;
 - then STOP. Stage 7 does not start.
 
@@ -364,5 +364,5 @@ Each entry gives its reason; ADR 0014 records the ones with lasting effect.
 |---|---|
 | GPU nondeterminism breaks "identical metrics" | Deterministic cuDNN, the same GPU type, and the test proven locally on CPU first. If it still differs, I report it and stop; the bar is never loosened. |
 | CC4 lands outside the margins (8.75% against the single-GPU BN deviation) | The verdict comes from the rules. Diagnosis names the ASSUMED deviation. No tuning. |
-| Repository-mode supply chain | Pinned commit, wheels only, approval for build scripts, no network at execute time; security-auditor review. |
+| Repository-mode supply chain | Pinned commit, wheels only, approval for build scripts, no network at execute time; security review. |
 | The Modal memory charge is missing from the planner | +10% in the estimates, and checked against the dashboard after the pilots. If it matters, I add it to the planner, as a bug fix. |

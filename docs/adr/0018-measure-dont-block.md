@@ -39,12 +39,15 @@ Disclosed in the README's limitations (section 8):
   gate (`1a6769b`), but the report does not, and the Coder does not say why it left each out.
 - **USER_CONFIRMED does not cap the class.** The verdict rules cap ASSUMED, DEFAULTED and
   INFERRED values only; who set a USER_CONFIRMED value is recorded in the audit log only.
-- **ResNet-20 is not extracted, and the UI cannot add a target.** Extraction of arXiv 1512.03385
-  lists ResNet-110 (CIFAR-10) and the ImageNet results; adding a target is API-only.
+- **ResNet-20 is not extracted.** Extraction of arXiv 1512.03385 lists ResNet-110 (CIFAR-10) and
+  the ImageNet results. *Closed later on 15 Dec:* the UI has an "Add a result" form.
 - **The Modal cap reserves each run at its worst case** (its time limit at the hardware rate), so
   a cap can refuse runs whose actual cost would fit; a refused run blocks the Study.
 - **Adam's targets map ambiguously to experiments.** A target text that names optimisers also
   matches the other dataset's experiments, so the verdict is undetermined (INCONCLUSIVE).
+  *Changed later on 15 Dec (verdict policy 1.4):* only the experiments the Coder links to a target
+  are candidates, and the text is checked against them. Adam's claims compare three experiments,
+  which an ordering test of two cannot decide, so they stay undetermined.
 
 Further review points (not in the README):
 
