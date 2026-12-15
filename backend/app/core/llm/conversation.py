@@ -26,7 +26,8 @@ import anthropic
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import LlmModeName as LlmMode
-from app.core.errors import AppError, UpstreamError
+from app.core.errors import AppError
+from app.core.llm.client import provider_failure
 from app.core.llm.gateway import LlmRefusedError, LlmReplayMissError, SpendCapExceededError
 from app.core.llm.ledger import record_call
 from app.core.llm.pricing import ALLOWED_MODELS, Usage, worst_case_cost
@@ -111,7 +112,7 @@ class AnthropicToolClient:
         try:
             counted = await self._client.messages.count_tokens(**arguments)
         except anthropic.APIError as exc:
-            raise UpstreamError(f"the model provider failed: {type(exc).__name__}") from exc
+            raise provider_failure("the model provider failed", exc) from exc
         return counted.input_tokens
 
     async def create(
@@ -135,7 +136,7 @@ class AnthropicToolClient:
         try:
             response: anthropic.types.Message = await self._client.messages.create(**arguments)
         except anthropic.APIError as exc:
-            raise UpstreamError(f"the model provider failed: {type(exc).__name__}") from exc
+            raise provider_failure("the model provider failed", exc) from exc
         usage = response.usage
         return AssistantTurn(
             content=[

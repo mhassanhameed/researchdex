@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
@@ -13,8 +14,32 @@ from pydantic import BaseModel, JsonValue
 
 from app.core.errors import UpstreamError
 from app.core.llm.pricing import Usage
+from app.core.logging import get_logger
 
 _EFFORT: Final = "medium"
+_MAX_LOGGED: Final = 300
+_KEY: Final = re.compile(r"sk-ant-[\w-]+")
+log = get_logger(__name__)
+
+
+def provider_failure(what: str, exc: anthropic.APIError) -> UpstreamError:
+    """Log why the provider refused (its status, error type and message), and the error to raise.
+
+    Without the message, a workspace usage limit and a malformed request look the same: both are
+    a 400 BadRequestError. Never logged: the request, its headers or the rest of the body. The
+    user-facing error names only the exception's class, as before."""
+    body = exc.body if isinstance(exc.body, dict) else {}
+    error = body.get("error")
+    detail = error if isinstance(error, dict) else {}
+    log.warning(
+        "provider_error",
+        status=getattr(exc, "status_code", None),
+        error_type=detail.get("type"),
+        # A body without a message (an HTML page from a proxy) is not worth repeating.
+        message=_KEY.sub("[key]", str(detail.get("message") or ""))[:_MAX_LOGGED] or None,
+        exception=type(exc).__name__,
+    )
+    return UpstreamError(f"{what}: {type(exc).__name__}")
 
 
 @dataclass(frozen=True)
@@ -71,7 +96,7 @@ class AnthropicClient:
                 output_format=schema,
             )
         except anthropic.APIError as exc:
-            raise UpstreamError(f"the model provider failed: {type(exc).__name__}") from exc
+            raise provider_failure("the model provider failed", exc) from exc
         return counted.input_tokens
 
     async def parse(
@@ -90,7 +115,7 @@ class AnthropicClient:
                 **arguments(model, system, messages, schema, max_tokens)
             )
         except anthropic.APIError as exc:
-            raise UpstreamError(f"the model provider failed: {type(exc).__name__}") from exc
+            raise provider_failure("the model provider failed", exc) from exc
         return response_of(response)
 
     # ------------------------------------------------------------ Message Batches (Stage 7)
@@ -103,14 +128,14 @@ class AnthropicClient:
                 ]
             )
         except anthropic.APIError as exc:
-            raise UpstreamError(f"the batch could not be created: {type(exc).__name__}") from exc
+            raise provider_failure("the batch could not be created", exc) from exc
         return batch.id
 
     async def batch_status(self, batch_id: str) -> str:
         try:
             batch = await self._client.messages.batches.retrieve(batch_id)
         except anthropic.APIError as exc:
-            raise UpstreamError(f"the batch could not be read: {type(exc).__name__}") from exc
+            raise provider_failure("the batch could not be read", exc) from exc
         return str(batch.processing_status)
 
     async def batch_results(self, batch_id: str) -> dict[str, ProviderResponse | str]:
@@ -124,9 +149,7 @@ class AnthropicClient:
                 else:
                     out[item.custom_id] = str(result.type)
         except anthropic.APIError as exc:
-            raise UpstreamError(
-                f"the batch results could not be read: {type(exc).__name__}"
-            ) from exc
+            raise provider_failure("the batch results could not be read", exc) from exc
         return out
 
 
