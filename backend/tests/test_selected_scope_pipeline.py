@@ -168,6 +168,7 @@ async def test_confirmed_targets_define_the_scope_from_coder_to_classification(
     assert list(refs) == ["T1"] and chosen.description in text
     assert all(o.description not in text for o in others)
     assert all(rule in text for rule in SELECTED_RULES)
+    assert "- mnist: the four gzip files, not unpacked" in text  # wired from the registry
     key = conversation_hash(EXTRACTION_MODEL, SYSTEM, text, TOOLS)
     code, experiments = _bundle(parameters)
     settings.llm_coder_recordings_dir.mkdir(parents=True)

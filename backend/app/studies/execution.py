@@ -603,6 +603,7 @@ class Execution:
                 parameters,
                 on_run=on_run,
                 before_round=before_round,
+                strict=strict,
             ),
             target_refs=set(refs),
             datasets=set(dataset_choices()),

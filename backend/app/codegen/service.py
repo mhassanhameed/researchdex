@@ -10,11 +10,11 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, Final
 
-from app.codegen.bundle import Bundle, ExperimentsFile
+from app.codegen.bundle import Bundle, ExperimentsFile, unread_parameters
 from app.codegen.params import ResolvedParameter, resolve_parameters
 from app.codegen.prompts import CPU_COMPUTE, GPU_COMPUTE, CoderInput, CoderTarget
 from app.codegen.scopes import excluded_by_scope, scoped_compute
@@ -51,6 +51,18 @@ def dataset_choices(spec: object | None = None, scope: str | None = None) -> dic
         if text is None or not named or any(word in text for word in named):
             offered[name] = dataset.source
     return offered
+
+
+def dataset_layouts(names: Iterable[str]) -> dict[str, str]:
+    """What each offered dataset holds; two names of one dataset share one line."""
+    by_dataset: dict[str, list[str]] = {}
+    for name in sorted(names):
+        by_dataset.setdefault(ALIASES[name], []).append(name)
+    return {
+        " or ".join(aliases): REGISTRY[dataset].layout
+        for dataset, aliases in by_dataset.items()
+        if REGISTRY[dataset].layout
+    }
 
 
 REPO_TEXT_SUFFIXES: Final = (".py", ".md", ".txt", ".cfg", ".toml", ".ini", ".yaml", ".yml")
@@ -91,6 +103,8 @@ def coder_input(
     refs = target_refs(list(checked.targets))
     _, gpu = scoped_compute(scope, checked.profile.compute_class)
     spec = checked.method_spec.model_dump(mode="json", exclude={"__all__": {"evidence_ids"}})
+    # A generated scope lists target descriptions, not datasets: the spec decides.
+    datasets = dataset_choices(spec, None if selected_only else scope)
     item = CoderInput(
         title=title,
         paper_class=checked.profile.paper_class.value,
@@ -100,13 +114,13 @@ def coder_input(
             CoderTarget(ref, t.kind.value, t.description, t.metric, t.primary, dict(t.observed))
             for ref, t in refs.items()
         ],
-        # A generated scope lists target descriptions, not datasets: the spec decides.
-        datasets=dataset_choices(spec, None if selected_only else scope),
+        datasets=datasets,
         scope=scope,
         allowed_extras=sorted(allowlisted()),
         compute=GPU_COMPUTE if gpu else CPU_COMPUTE,
         repository=repository,
         selected_only=selected_only,
+        layouts=dataset_layouts(datasets),
     )
     return item, parameters, refs
 
@@ -169,6 +183,9 @@ class SmokeRunner:
     # Called after every smoke run (cost accounting) and before every round (budget check).
     on_run: Callable[[RunOutcome, Hardware], Awaitable[None]] | None = None
     before_round: Callable[[int], Awaitable[str | None]] | None = None
+    # Selected-targets scope: a required parameter that the code never reads is left out of Config,
+    # so it is not supplied here either (the planner does the same, `PlanPolicy.unread`).
+    strict: bool = False
 
     async def __call__(
         self, bundle: Bundle, experiments: ExperimentsFile
@@ -187,17 +204,20 @@ class SmokeRunner:
             image = await self.image_for(requirements)
         except RefusedError as refusal:
             return str(refusal)
+        unread = unread_parameters(bundle, self.parameters) if self.strict else set()
+        parameters = [p for p in self.parameters if p.name not in unread]
         verdicts = []
         for experiment in experiments.experiments:
+            supplied = {**experiment.implementation_choices, **experiment.probe}
             mounts = await self.datasets_for(experiment.datasets)
             spec = RunSpec(
                 run_id=f"smoke-{uuid.uuid4().hex[:12]}",
                 image=image,
                 bundle_dir=bundle.directory,
                 run_config=run_config(
-                    self.parameters,
+                    parameters,
                     experiment.params,
-                    probe={**experiment.implementation_choices, **experiment.probe},
+                    probe={k: v for k, v in supplied.items() if k not in unread},
                     seed=0,
                     fidelity=Fidelity.L0,
                     time_budget_s=120.0,
