@@ -75,7 +75,10 @@ re-run never adds a second sample of the same seed.
 - A share link is a 256-bit token, shown once and stored as SHA-256.
 - One live link per Study: sharing again or revoking clears every report's link, older
   revisions included.
-- The snapshot is frozen at classification and never includes the PDF, logs or the owner.
+- The snapshot is frozen at classification (one exception, 15 Dec 2026: an operator may judge a
+  never-shared Study again after a fix to the rules' code, `scripts/rejudge_study.py`. The replaced
+  judgement is kept whole in the audit log, the report says what the class was, and a class can
+  never rise this way) and never includes the PDF, logs or the owner.
 - Responses, the 404 included, carry `no-store`, `no-referrer` and `noindex`. Tokens are
   redacted from request logs.
 

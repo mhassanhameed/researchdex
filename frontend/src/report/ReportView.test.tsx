@@ -64,7 +64,7 @@ describe("ReportView", () => {
     render(<ReportView report={REPORT} />);
     expect(
       screen.getByText(
-        "Settings the runs had to choose or change, by where the value came from: " +
+        "Settings the runs had to assume, choose or change, by where the value came from: " +
           "4 our assumption · 2 standard default.",
         { exact: false },
       ),

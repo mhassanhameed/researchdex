@@ -396,6 +396,10 @@ async def build_package(
     return f"{root}.tar.gz", data
 
 
+def _digest(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
 def _cache_key(
     revision_id: UUID,
     code_hash: str,
@@ -411,7 +415,8 @@ def _cache_key(
         str(revision_id),
         code_hash,
         *(f"{r.id}:{r.cache_key}:{r.image_digest}" for r in runs),
-        str(report.id) if report else "-",
+        # The content too: a report is rewritten in place when a Study is judged again.
+        f"{report.id}:{_digest(report.snapshot)}" if report else "-",
         environment.lock_hash if environment else "-",
         hashlib.sha256(lock_text.encode()).hexdigest(),
         wheel[0],
