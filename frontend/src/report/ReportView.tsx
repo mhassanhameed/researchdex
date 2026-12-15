@@ -341,7 +341,8 @@ export function ReportView({
             ) : null}
             {settings ? (
               <p className="text-xs text-muted">
-                Settings the runs had to assume, choose or change, by where the value came from: {settings}.
+                Settings the runs had to assume, choose or change, by where the value came from:{" "}
+                {settings}.
               </p>
             ) : null}
             {report.warnings.length ? (

@@ -164,7 +164,7 @@ def _columns(row: Any) -> dict[str, Any]:
 
 
 def _rank(study_class: str | None) -> int:
-    return {"STRONG": 3, "APPROXIMATE": 2, "PARTIAL": 1}.get(study_class or "", 0)
+    return {"STRONG": 3, "APPROXIMATE": 2, "PARTIAL": 1, "FAILED": -1}.get(study_class or "", 0)
 
 
 def _rejudged_note(
@@ -397,9 +397,11 @@ class Comparison:
                 "after": after,
                 "verdicts_changed": sorted(t for t in old | new if old.get(t) != new.get(t)),
             }
+            rises = any(_rank(a) > _rank(b) for a, b in zip(after, before, strict=True))
+            summary["refused_because_the_class_would_rise"] = rises
             if not apply:
                 return summary
-            if any(_rank(a) > _rank(b) for a, b in zip(after, before, strict=True)):
+            if rises:
                 # A correction that makes a class better needs a person's decision, not a script.
                 raise AppError(f"the class would rise ({before} -> {after}); nothing was changed")
             said = _rejudged_note(
