@@ -273,8 +273,10 @@ def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) ->
         chosen = [e for e in written if e.key in agreeing]
         order = named_experiments(target.description, chosen)
         keys = tuple(sorted(agreeing, key=lambda k: order.index(k) if k in order else len(order)))
-        how = "named in the target's text by their parameter values" if named else "by its links"
-        return ExperimentChoice(keys, f"{how} ({listed})")
+        how = "the Coder's links, which the text does not contradict" if linked else "the text"
+        return ExperimentChoice(
+            keys, f"decided by {how} (text names {', '.join(named) or 'none'}; {listed})"
+        )
     return ExperimentChoice(
         (),
         f"cannot tell which experiment{'s' if want > 1 else ''} this target is about "
@@ -285,21 +287,23 @@ def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) ->
 def experiment_for_label(
     target: TargetData, label: str | None, experiments: Sequence[ExperimentData]
 ) -> str | None:
-    """The one experiment a figure's series label names. The target's description counts too,
-    except for a parameter the label names itself (a figure about two widths has one label per
-    width). Together they must single out one of all written experiments: a label may hold a name
-    code does not know, so a link never fills in what it leaves open, it can only disagree."""
+    """The one experiment a figure's series label names. The label alone must single out one of
+    all written experiments: it may hold a name code does not know, so neither the target's
+    description nor a link fills in what it leaves open. Both can only disagree."""
     written = target.written or tuple(experiments)
     values = distinguishing(written)
     by_label = _spoken(label or "", values)
-    if not by_label:
+    agreeing = [key for key in values if _agrees(values[key], by_label)] if by_label else []
+    if len(agreeing) != 1 or agreeing[0] not in {e.key for e in experiments}:
         return None
-    spoken = _spoken(target.description, values) | by_label
-    agreeing = [key for key in values if _agrees(values[key], spoken)]
+    key = agreeing[0]
     linked = {e.key for e in written if target.id in e.linked}
-    if len(agreeing) != 1 or (linked and agreeing[0] not in linked):
-        return None
-    return agreeing[0] if agreeing[0] in {e.key for e in experiments} else None
+    described = {
+        name: said
+        for name, said in _spoken(target.description, values).items()
+        if name not in by_label
+    }
+    return key if (not linked or key in linked) and _agrees(values[key], described) else None
 
 
 def to_paper_scale(

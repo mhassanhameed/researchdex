@@ -208,9 +208,10 @@ def test_a_series_label_names_one_experiment_that_ran() -> None:
     target = TargetData(
         "T", "curve", "MNIST cost", "cost", "train", True, True, written=tuple(written)
     )
-    assert experiment_for_label(target, "Adam", written) == "mnist_adam"
+    assert experiment_for_label(target, "MNIST Adam", written) == "mnist_adam"
     assert (
-        experiment_for_label(target, "Adam", [e for e in written if e.key != "mnist_adam"]) is None
+        experiment_for_label(target, "MNIST Adam", [e for e in written if e.key != "mnist_adam"])
+        is None
     )
 
 
@@ -220,8 +221,11 @@ def test_a_series_label_names_one_experiment_that_ran() -> None:
         ("Cost", "IMDB Adam", None),
         ("IMDB training cost", "Adam", None),
         ("Cost", "MNIST Adam", "mnist_adam"),
-        ("MNIST training cost", "Adagrad", "mnist_adagrad"),
-        ("MNIST training cost", "SGD Nesterov", "mnist_sgd_nesterov"),
+        ("Cost", "MNIST SGD with Nesterov", "mnist_sgd_nesterov"),
+        ("IMDB training cost", "MNIST Adagrad", "mnist_adagrad"),  # the label's own value wins
+        ("MNIST training cost", "Adagrad", None),  # the label leaves the dataset open
+        ("MNIST: Adam converges faster than the other optimisers", "MNIST NAG", None),
+        ("Adam converges fastest on MNIST", "MNIST AdaMax", None),
         ("Cost", "AdaMax", None),
         ("Cost", "MNIST AdaMax", None),
     ],
