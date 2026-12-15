@@ -53,7 +53,7 @@ export function AddResult({
       <form onSubmit={submit} className="grid gap-4 rounded-lg border border-line p-4">
         <p className="text-muted">
           Is a result missing? Add it with the words the paper uses. We check that the quote is on
-          that page and contains the value.
+          that page and contains the value. If the paper prints a ±, include it in the quote.
         </p>
         <Field
           label="Description"

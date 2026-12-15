@@ -312,11 +312,12 @@ Open points accepted on 15 Dec 2026 ([ADR 0018](docs/adr/0018-measure-dont-block
   through the API (`POST /api/v1/studies/{id}/parameters`).
 - **The Modal cap reserves each run at its worst case** (its time limit at the hardware's rate).
   A cap can therefore refuse runs whose actual cost would fit, and a refused run blocks the Study.
-- **Adam's claims compare three optimisers at once.** Targets are now mapped to the experiments
-  the Coder lists for them before any text is read, so the two datasets are no longer confused.
-  An ordering test still compares exactly two experiments, and a claim such as "Adam as fast as
-  AdaGrad, both better than SGD Nesterov" is never reduced to a pair: its verdict stays
-  undetermined and the class INCONCLUSIVE.
+- **Adam's claims compare three optimisers at once.** Since verdict policy 1.4 a target is mapped
+  only to the experiments the Coder links to it; the text is checked against those links, and a
+  disagreement or a missing run leaves the target undetermined. The links are the model's
+  proposals. An ordering test compares exactly two experiments, so when the Coder links more than
+  two, as for "Adam as fast as AdaGrad, both better than SGD Nesterov", the claim is not reduced
+  to a pair: its verdict stays undetermined, and a Study with only such claims is INCONCLUSIVE.
 
 **Improvements.** Broaden extraction coverage on real papers (symbol-aware parameter ties, table
 rows); add priors for common ML and physics parameters so inference can start; more datasets in

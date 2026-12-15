@@ -14,6 +14,7 @@ from app.compare.mapping import (
     choose_experiments,
     choose_metric,
     describe,
+    experiment_for_label,
     to_paper_scale,
 )
 from app.compare.policy import load_policy
@@ -136,7 +137,10 @@ def test_the_coders_links_come_before_the_text() -> None:
     target = TargetData("T", "scalar", "MNIST: Adam's final cost", "cost", "train", True, True)
     links = {f"mnist_{o}": {"T"} for o in ("adam", "adagrad", "sgd_nesterov")}
     assert choose_experiments(target, _adam(links)).keys == ("mnist_adam",)
-    assert choose_experiments(target, _adam({})).keys == ()  # text alone stays ambiguous
+    # Linked nowhere, the text decides only when it names one experiment completely.
+    assert choose_experiments(target, _adam({})).keys == ("mnist_adam",)
+    vague = replace(target, description="Adam's final cost")
+    assert choose_experiments(vague, _adam({})).keys == ()
 
 
 def test_an_ordering_takes_the_linked_pair_in_the_order_of_the_text() -> None:
@@ -165,9 +169,47 @@ def test_a_three_way_claim_is_never_cut_down_to_a_pair(claim: str) -> None:
     choice = choose_experiments(target, _adam(links), want=2)
     assert choice.keys == () and "compares 3 experiments" in choice.reason
     # One of the three has no usable run: still a claim about three.
-    two = [e for e in _adam(links) if "sgd" not in e.key]
-    failed = replace(target, linked_total=3)
-    assert choose_experiments(failed, two, want=2).keys == ()
+    written = replace(target, written=tuple(_adam(links)))
+    with_runs = [e for e in _adam(links) if "sgd" not in e.key]
+    assert choose_experiments(written, with_runs, want=2).keys == ()
+
+
+_ALL = ("mnist_adam", "mnist_adagrad", "mnist_sgd_nesterov", "imdb_adam", "imdb_adagrad",
+        "imdb_sgd_nesterov")  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("text", "want", "linked", "ran"),
+    [
+        # The link leaves out an optimiser the text names.
+        ("MNIST: Adam beats Adagrad", 2, {"mnist_adam", "mnist_sgd_nesterov"}, _ALL),
+        ("MNIST: Adam final cost", 1, {"mnist_sgd_nesterov"}, _ALL),
+        ("IMDB: Adam final cost", 1, {"mnist_adam"}, _ALL),
+        ("IMDB: Adam beats Adagrad", 2, {"mnist_adam", "mnist_adagrad"}, _ALL),
+        # The right experiment has no usable run: its sibling never stands in for it.
+        ("MNIST: Adam final cost", 1, {"mnist_adam", "mnist_adagrad"}, _ALL[1:]),
+        ("Adam final cost", 1, {"mnist_adam"}, _ALL[1:]),
+        ("Adam beats Adagrad", 2, {"mnist_adam", "mnist_adagrad"}, ("mnist_adam", *_ALL[3:])),
+        ("Adam final cost", 1, {"mnist_adam"}, ("imdb_adam",)),
+    ],
+)
+def test_a_wrong_link_or_a_missing_run_is_never_judged_on_another_experiment(
+    text: str, want: int, linked: set[str], ran: tuple[str, ...]
+) -> None:
+    written = _adam({key: {"T"} for key in linked})
+    kind = "ordering" if want == 2 else "scalar"
+    target = TargetData("T", kind, text, "cost", "train", True, True, written=tuple(written))
+    with_runs = [e for e in written if e.key in ran]
+    assert choose_experiments(target, with_runs, want=want).keys == ()
+
+
+def test_a_series_label_is_read_among_the_linked_experiments() -> None:
+    written = _adam({f"mnist_{o}": {"T"} for o in ("adam", "adagrad", "sgd_nesterov")})
+    target = TargetData("T", "curve", "Cost", "cost", "train", True, True, written=tuple(written))
+    assert experiment_for_label(target, "Adam", written) == "mnist_adam"
+    assert (
+        experiment_for_label(target, "Adam", [e for e in written if e.key != "mnist_adam"]) is None
+    )
 
 
 def test_a_link_the_text_contradicts_is_undecided() -> None:
@@ -197,7 +239,7 @@ def test_only_fraction_to_percent_is_converted(
 
 def test_the_policy_loads_and_picks_families_by_name() -> None:
     policy = load_policy()
-    assert policy.version == "1.3" and policy.level == 0.90
+    assert policy.version == "1.4" and policy.level == 0.90
     assert policy.scoped_classification
     assert policy.family("test accuracy (percent)")[0].name == "accuracy"
     assert policy.family("training loss")[0].name == "loss"

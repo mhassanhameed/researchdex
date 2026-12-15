@@ -27,8 +27,8 @@ from app.compare.mapping import (
     choose_metric,
     describe,
     distinguishing,
+    experiment_for_label,
     mentions,
-    named_experiments,
     to_paper_scale,
 )
 from app.compare.policy import Family, Policy
@@ -440,9 +440,9 @@ def _pairs(target: TargetData, ctx: Context) -> tuple[list[tuple[FigureLine, str
         return [], picked.reason
     pairs = []
     for line in lines:
-        named = named_experiments(line.label or "", ctx.experiments)
-        if len(named) == 1:
-            pairs.append((line, named[0]))
+        key = experiment_for_label(target, line.label, ctx.experiments)
+        if key is not None:
+            pairs.append((line, key))
     if not pairs:
         return [], "no digitised series label names an experiment"
     return pairs, "series matched to experiments by their labels"

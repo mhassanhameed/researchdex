@@ -85,9 +85,9 @@ class TargetData:
     percent_quote: bool = False
     # A curve digitised from a raster figure that no person has confirmed (§5.4: never Strong).
     unconfirmed_raster: bool = False
-    # How many experiments the Coder listed for this target, including any without usable runs:
-    # a claim about three experiments stays one when one of them failed.
-    linked_total: int = 0
+    # Every experiment in the Coder's experiments.json with its links, whether it ran or not: the
+    # mapping is decided over these, so a failed experiment's sibling is never judged instead.
+    written: tuple[ExperimentData, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -205,55 +205,76 @@ class ExperimentChoice:
 def choose_experiments(
     target: TargetData, experiments: Sequence[ExperimentData], *, want: int = 1
 ) -> ExperimentChoice:
-    """The experiment(s) a target is about. `want=2` for an ordering.
+    """The experiment(s) a target is about, out of `experiments` (those with runs). `want=2` for
+    an ordering.
 
-    1. The experiments the Coder listed for this target come first: the text only picks among
-       them, by the values that tell *them* apart. A target linked to the three MNIST
-       experiments is never confused with the IMDB ones that share their optimisers.
-    2. The link is still a proposal: when the text names other experiments, the two disagree
-       and the target stays undecided.
+    1. The experiments the Coder listed for the target are the only candidates. The text decides
+       alone only for a target the Coder listed nowhere.
+    2. The link is still a proposal. A value the text names ("Adam", "8 hidden units") must hold
+       for the chosen experiment; for an ordering every named value must be in the pair.
     3. An ordering test compares exactly two experiments. A claim linked to more is never cut
-       down to the two its text happens to spell like a parameter value ("Adam as fast as
-       Adagrad, both better than SGD Nesterov" is not "Adam beats Adagrad").
-    4. Without enough links, the text decides over all experiments, as long as it includes
-       what the Coder did link.
+       down to a pair ("Adam as fast as Adagrad, both better than SGD Nesterov" is not "Adam
+       beats Adagrad").
+    4. The choice is made over every experiment the Coder wrote. If the chosen one has no usable
+       run the target is undecided; another experiment never stands in for it.
     """
-    if want == 1 and len(experiments) == 1:
-        return ExperimentChoice((experiments[0].key,), "the only experiment with comparable runs")
-    candidates = [e for e in experiments if target.id in e.linked]
-    linked = [e.key for e in candidates]
-    named = named_experiments(target.description, experiments)
-    total = max(len(linked), target.linked_total)
-    if want > 1 and total > want:
+    written = target.written or tuple(experiments)
+    choice = _choose(target, written, want)
+    missing = sorted(set(choice.keys) - {e.key for e in experiments})
+    if missing:
+        return ExperimentChoice((), f"no comparable run of {', '.join(missing)}, its experiment")
+    return choice
+
+
+def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) -> ExperimentChoice:
+    if want == 1 and len(written) == 1:
+        return ExperimentChoice((written[0].key,), "the only experiment")
+    linked = [e.key for e in written if target.id in e.linked]
+    listed = f"the Coder linked {', '.join(linked) or 'none'}"
+    if want > 1 and len(linked) > want:
         return ExperimentChoice(
             (),
-            f"the claim compares {total} experiments (with runs: "
-            f"{', '.join(sorted(linked)) or 'none'}); an "
-            f"ordering test compares exactly {want}, so it is not reduced to a pair",
+            f"the claim compares {len(linked)} experiments ({listed}); an ordering test compares "
+            f"exactly {want}, so it is not reduced to a pair",
         )
-    if len(linked) >= want:
-        disagrees = bool(named) and (
-            not set(named) & set(linked) or (len(named) == want and not set(named) <= set(linked))
-        )
-        if not disagrees:
-            among = named_experiments(target.description, candidates)
-            if len(among) == want:
-                return ExperimentChoice(
-                    tuple(among), "linked by the Coder and named in the target's text"
-                )
-            if len(linked) == want:
-                return ExperimentChoice(
-                    tuple(linked), "linked by the Coder; the text does not decide"
-                )
-    elif len(named) == want and set(linked) <= set(named):
-        return ExperimentChoice(
-            tuple(named), "named in the target's text by their parameter values"
-        )
+    values = distinguishing(written)
+    named = named_experiments(target.description, written)
+    # Per parameter, the values the text names.
+    spoken: dict[str, set[str]] = {}
+    for params in values.values():
+        for name, value in params.items():
+            if mentions(target.description, value) is not None:
+                spoken.setdefault(name, set()).add(repr(value))
+    pool = linked or named
+    agreeing = [
+        key for key in pool if all(repr(values[key].get(n)) in said for n, said in spoken.items())
+    ]
+    covered = want == 1 or all(
+        said <= {repr(values[key].get(n)) for key in agreeing} for n, said in spoken.items()
+    )
+    if len(agreeing) == want and covered:
+        # An ordering keeps the text's order, read from the values that tell the chosen ones apart.
+        chosen = [e for e in written if e.key in agreeing]
+        order = named_experiments(target.description, chosen)
+        keys = tuple(sorted(agreeing, key=lambda k: order.index(k) if k in order else len(order)))
+        how = "named in the target's text by their parameter values" if named else "by its links"
+        return ExperimentChoice(keys, f"{how} ({listed})")
     return ExperimentChoice(
         (),
         f"cannot tell which experiment{'s' if want > 1 else ''} this target is about "
-        f"(text names {named or 'none'}, the Coder linked {linked or 'none'})",
+        f"(text names {named or 'none'}, {listed})",
     )
+
+
+def experiment_for_label(
+    target: TargetData, label: str | None, experiments: Sequence[ExperimentData]
+) -> str | None:
+    """The one experiment a figure's series label names, under the same rules: among the linked
+    experiments when there are any, decided over all written ones, and only if it has runs."""
+    written = target.written or tuple(experiments)
+    linked = {e.key for e in written if target.id in e.linked}
+    named = [k for k in named_experiments(label or "", written) if not linked or k in linked]
+    return named[0] if len(named) == 1 and named[0] in {e.key for e in experiments} else None
 
 
 def to_paper_scale(

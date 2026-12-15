@@ -45,9 +45,9 @@ Disclosed in the README's limitations (section 8):
   a cap can refuse runs whose actual cost would fit; a refused run blocks the Study.
 - **Adam's targets map ambiguously to experiments.** A target text that names optimisers also
   matches the other dataset's experiments, so the verdict is undetermined (INCONCLUSIVE).
-  *Changed later on 15 Dec:* the Coder's links give the candidates before any text matching.
-  Adam's claims compare three experiments, which an ordering test of two cannot decide, so they
-  stay undetermined.
+  *Changed later on 15 Dec (verdict policy 1.4):* only the experiments the Coder links to a target
+  are candidates, and the text is checked against them. Adam's claims compare three experiments,
+  which an ordering test of two cannot decide, so they stay undetermined.
 
 Further review points (not in the README):
 

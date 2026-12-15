@@ -440,11 +440,18 @@ def scoped_class(
 
 
 # ---------------------------------------------------------------------- loading records
-def _listed_experiments(planning: Mapping[str, Any]) -> Counter[str]:
-    """Per target id, how many experiments the Coder's experiments.json lists for it."""
+def _written_experiments(planning: Mapping[str, Any]) -> tuple[ExperimentData, ...]:
+    """Every experiment in the Coder's experiments.json with the targets it lists, without runs."""
     ids = planning.get("target_ids") or {}
-    listed = (planning.get("experiments") or {}).get("experiments") or []
-    return Counter(str(ids[ref]) for e in listed for ref in set(e.get("targets") or []) & set(ids))
+    return tuple(
+        ExperimentData(
+            str(e["key"]),
+            e.get("params") or {},
+            frozenset(str(ids[ref]) for ref in e.get("targets") or [] if ref in ids),
+            (),
+        )
+        for e in (planning.get("experiments") or {}).get("experiments") or []
+    )
 
 
 async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any:
@@ -476,7 +483,7 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
         if revision is not None and revision.implementation_id is not None
         else None
     )
-    listed = _listed_experiments(implementation.experiments if implementation else {})
+    written = _written_experiments(implementation.experiments if implementation else {})
     rows = (await session.scalars(select(Target).where(Target.study_id == study_id))).all()
     targets: list[TargetData] = []
     evidence_at: dict[str, tuple[int, str | None]] = {}
@@ -544,7 +551,7 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
                 lines=lines,
                 percent_quote=bool(percent_quote),
                 unconfirmed_raster=raster,
-                linked_total=listed[str(t.id)],
+                written=written,
             )
         )
 
