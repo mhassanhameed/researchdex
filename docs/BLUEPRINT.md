@@ -553,8 +553,8 @@ The device only displays. Computation happens on the control plane (light work) 
 - C0–C1 → Modal CPU sandboxes (cents).
 - C2 → Modal GPU, L3 by default within budget.
 - C3 → L2 with a manifest, and L3 with approval.
-- C4 → L2 on proxies; L3 Blocked (hardware) until an external runner exists. *Proposed change
-  (ADR 0018, Dec 2026): an L1 pilot measures the full run first; L3 goes ahead when the
+- C4 → L2 on proxies; L3 Blocked (hardware) until an external runner exists. *Changed
+  (ADR 0018, accepted 15 Dec 2026): an L1 pilot measures the full run first; L3 goes ahead when the
   measurement shows it fits one sandbox and the budget, otherwise L2 (or Blocked) as before.*
 - Long runs are **segmented** (checkpoint → new sandbox → restore), which also handles timeouts and preemption.
 - Simulation banks fan out across many sandboxes (Starter allows 100 containers, 10 concurrent GPUs).
