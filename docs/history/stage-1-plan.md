@@ -22,7 +22,7 @@ Hassan is the only developer: one branch per stage, Hassan merges after green CI
 3. **Tooling Hassan installs** (the hook blocks piped installers; `sudo` is interactive):
    - Linux Node 22 and pnpm (Hassan installing now). **Hard gate: Slice 5 does not start until `node -v` and `which node` show a Linux path, not `/mnt/c`.**
    - WebKit system libraries: `pnpm exec playwright install-deps webkit` (after Slice 7 adds Playwright).
-   - Fix the Playwright MCP, which timed out at startup. Likely cause (unconfirmed): `.mcp.json` runs `npx`, and only the Windows one exists. Retest after Node is installed. Fallback if still broken: screenshots at 375×812 and 1440×900 from Playwright tests, and I will say so.
+   - Fix interactive Playwright, which timed out at startup. Likely cause (unconfirmed): it runs `npx`, and only the Windows one exists. Retest after Node is installed. Fallback if still broken: screenshots at 375×812 and 1440×900 from Playwright tests, and I will say so.
 
 ## Decisions recorded (Hassan, 9 Nov)
 - **Stream key:** `study_id` is passed in the envelope's `run_id`. ADR 0003 states it means "stream id" and that renaming to `stream_id` would be a later major contract bump. Execution-specific events carry the real `payload.run_id`.

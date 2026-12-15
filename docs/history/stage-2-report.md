@@ -79,7 +79,7 @@ proposal fields became plain strings parsed by code.
 | Real worker SIGKILL during EXTRACTING (stack, 10 s lease) | Study stayed EXTRACTING while the worker was dead; after restart reached AWAITING_INPUT in 6.2 s; events seq 1–5 gap-free; each transition once; no errors in the worker log |
 
 Screens were reviewed from Playwright screenshots at phone size and 1440×900, not through the
-Playwright MCP.
+interactive Playwright.
 
 Both stack checks ran on the final code, after a fresh image build, with
 `FAKE_PIPELINE_ENABLED=false`, the worker forced to replay and no API key in the worker. The kill

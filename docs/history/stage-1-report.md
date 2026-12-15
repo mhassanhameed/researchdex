@@ -54,7 +54,7 @@ Run before the audit fixes, and not repeated after them:
 | Full Compose stack, `docker compose restart worker` mid-Study | restarted at `EXTRACTING`, reached `CLASSIFIED`; 16 events, gap-free, 13 transitions, 1 `INCONCLUSIVE`; no errors in worker log |
 
 Screens were reviewed from Playwright screenshots at phone size and at 1440×900, with no
-horizontal scroll. The Playwright MCP was not used.
+horizontal scroll. Interactive Playwright was not used.
 
 ## Audits
 

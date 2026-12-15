@@ -163,7 +163,7 @@ reported attempt cost $1.43, within your $6 gate. Everything else ran on local D
   up to 256 MB is copied per poll (security L-2, partly fixed). The planned fix is a per-run copy
   interval.
 - **Not built:** L2 projections (F28), a C3 path for L2, a live CC6 Study, and Slices 9–10.
-- **No Playwright MCP was available,** so the 375 px and 1440 px checks of the new UI parts are
+- **No interactive Playwright was available,** so the 375 px and 1440 px checks of the new UI parts are
   yours.
 - **Live chart duplicates after a resume.** Live metric events of points dropped on resume are
   not retracted; the view reloads on `run.resumed`.

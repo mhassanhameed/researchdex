@@ -82,7 +82,7 @@ Run in this order. Evidence and context: `docs/history/stage-6-report.md`.
 6. **EVALUATION_PLAN v2.** Read the v2 entry and its outcome: v2 missed its targets, so v1
    stays. You may want to decide whether the v1 check needs a different v2 attempt in Stage 7.
 7. **Phone and desktop.** Look at the plan panel (pilot note, L2 manifest) and the target list
-   (owner-added label) at 375 px and 1440 px. No Playwright MCP was available to me.
+   (owner-added label) at 375 px and 1440 px. No interactive Playwright was available.
 8. **Modal dashboard against the spend log** (`backend/tests/recordings/modal_spend_snapshot_2026-11-19.jsonl` (the live log until 19 Nov),
    stage-6). Note the one probe sandbox of about $0.001 that is outside the log (U-S6-15).
 

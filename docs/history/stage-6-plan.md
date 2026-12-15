@@ -62,7 +62,7 @@ Slice 0 verification:
 - sandbox tier, engine on Docker: 2 passed;
 - `make e2e`: 6 passed;
 - not checked: the running Docker stack still runs the old image, and there were no Playwright
-  MCP screenshots. The new label is covered by the unit test only.
+  Playwright screenshots. The new label is covered by the unit test only.
 
 ## Slices
 

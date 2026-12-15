@@ -112,7 +112,7 @@ was cached).
 | Repository README disclaimer shown in the UI and report | known issue | **SHOULD** (small) |
 | An ASSUMED entry can still be replaced by an owner value without a note | science minor | **SHOULD**: record the replaced label in the qualifier |
 | Live chart duplicates after a resume | known issue | **SHOULD** (UI correctness) |
-| Playwright checks at 375/1440 of the Stage 6 UI parts | known issue | **MUST**: the MCP is available now. Slice 8 |
+| Playwright checks at 375/1440 of the Stage 6 UI parts | known issue | **MUST**: interactive Playwright is available now. Slice 8 |
 | CC3 and CC7 re-recorded with the scope in extraction | Slice 0 consequence | Only if they are re-run (their old recordings no longer match a scoped request). Costs ~$0.21 + ~$0.12 Coder each |
 | Adaptive seeding (F18), ambiguity sweep (F19) | Slice 9 | **Defer** past Stage 7. They need verdict policy v2 with sequential correction, a pre-registration of its own |
 | Lab sliders (F22), raster figures + correction UI (F21) | Slice 10 | **Lab sliders: IN (your decision of 16 Nov).** Raster figures + correction UI: defer |
@@ -336,7 +336,7 @@ posterior failed SBC".
    - reported under both rules.
 8. **Cross-device + polish:**
    - Playwright matrix in CI: Chromium and WebKit at phone and tablet sizes (no Firefox);
-   - MCP screenshots of every screen at 375 and 1440 (including the Stage 6 parts);
+   - Playwright screenshots of every screen at 375 and 1440 (including the Stage 6 parts);
    - the repository-mode README disclaimer in the UI and report;
    - the live-chart duplicate fix;
    - README;

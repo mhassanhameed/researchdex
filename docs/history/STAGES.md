@@ -114,31 +114,3 @@ Modal; rate limits/quotas; evaluation E1–E9; evaluation dashboard; offline dem
 Playwright cross-engine/phone matrix; polish; README.
 **DoD:** public URL works on laptop, tablet and phone; all evaluations recorded with CIs;
 demo rehearsed from a phone; backup/restore drill passed.
-
----
-
-## Stage 1 kickoff brief
-
-> We are starting Stage 1 of ResearchDex. Read CONTRIBUTING.md, docs/BLUEPRINT.md (§0, §7, §9.1,
-> §14, §15, §19–§21, §25 Stage 1) and docs/history/STAGES.md Stage 1. Then inspect the existing
-> backend thoroughly: app/core/events (bus, store, stream — keep and extend), app/db
-> models and the existing migration, app/api, tests, Makefile, docker-compose.yml, CI.
-> Run `make up-deps && make check` and report the baseline.
->
-> Then write the Stage 1 plan as thin vertical slices, in this order unless you find a
-> better dependency order: (1) schema v2 migration (drop tools/verification_reports/
-> claims/chat_messages; add users, sessions, invites, studies, revisions and the minimal
-> columns the fake loop needs) with round-trip test; (2) artifact store interface + SeaweedFS
-> in compose + upload/arXiv import with size/type checks; (3) auth (argon2id, server-side
-> sessions, HttpOnly SameSite cookies, CSRF, invite codes, `make invite` admin command);
-> (4) Procrastinate worker service + reconciler with fake steps emitting typed events, and
-> a kill-and-resume integration test; (5) frontend scaffold with pnpm, strict TS, Tailwind,
-> shadcn/ui, TanStack Router/Query, OpenAPI type generation (`make web-types`), WebSocket
-> event reducer (Zustand) with tests; (6) screens: login, study list, new study (upload),
-> study page with live timeline — mobile-first; (7) Playwright E2E on Chromium and WebKit
-> iPhone viewport; (8) ruff banned-api rule, Makefile web targets, CI jobs for frontend and
-> E2E smoke; (9) ADRs 0003–0008 from the blueprint.
->
-> Stop after writing the plan and wait for my approval. During implementation commit after
-> every green slice, never weaken tests, and verify UI with the Playwright MCP at 375×812
-> and 1440×900 before calling a slice done.
