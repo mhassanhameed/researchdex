@@ -60,12 +60,19 @@ class DatasetSpec:
     # Stage 6 repository mode: the one file is a source tarball of an official repository at a
     # pinned commit; it is unpacked (regular files only) into the read-only volume.
     unpack: bool = False
+    # What ctx.dataset(name) holds and how to read it, told to the Coder. Without it, a run was
+    # spent finding out that CIFAR-10 is one packed tarball (Dec 2026).
+    layout: str = ""
 
 
 _MNIST = "https://ossci-datasets.s3.amazonaws.com/mnist/"
 REGISTRY: Final[dict[str, DatasetSpec]] = {
     "sklearn_digits": DatasetSpec(
-        "sklearn_digits", "bundled with scikit-learn 1.9.1 in rdx-base-cpu", (), bundled=True
+        "sklearn_digits",
+        "bundled with scikit-learn 1.9.1 in rdx-base-cpu",
+        (),
+        bundled=True,
+        layout="no files: call sklearn.datasets.load_digits()",
     ),
     "mnist": DatasetSpec(
         "mnist",
@@ -96,6 +103,9 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
                 "sha256",
             ),
         ),
+        layout="the four gzip files, not unpacked: train-images-idx3-ubyte.gz, "
+        "train-labels-idx1-ubyte.gz, t10k-images-idx3-ubyte.gz, t10k-labels-idx1-ubyte.gz; read "
+        "them with gzip.open (IDX header: 16 bytes for images, 8 for labels)",
     ),
     "cifar10": DatasetSpec(
         "cifar10",
@@ -110,6 +120,11 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
             ),
         ),
         offer_when_named=("cifar-10", "cifar10"),
+        layout="one file, cifar-10-python.tar.gz, NOT unpacked. The folder is read-only: read the "
+        "members in memory with tarfile.open(path, 'r:gz') and extractfile. Members: "
+        "cifar-10-batches-py/data_batch_1 to data_batch_5 and cifar-10-batches-py/test_batch, "
+        "each a pickle (encoding='bytes') with b'data' (10000 x 3072 uint8, channels first) and "
+        "b'labels' (a list)",
     ),
     # Repository mode (Stage 6, EVALUATION_PLAN v1.8): the authors' PyTorch code for Kipf &
     # Welling (2017), with Cora inside. Never built or installed: imported in the sandbox only.
@@ -140,6 +155,8 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
                 "sha256",
             ),
         ),
+        layout="one file, imdb.npz: np.load(path, allow_pickle=True) with x_train, y_train, "
+        "x_test, y_test; each x is an object array of lists of word ranks (1 = most frequent)",
     ),
 }
 ALIASES: Final = {

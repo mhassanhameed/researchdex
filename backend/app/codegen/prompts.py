@@ -144,6 +144,9 @@ SELECTED_RULES: Final = [
     "out of Config any listed parameter that only experiments outside the listed targets would "
     "use (for example another dataset's or another model's settings); ResearchDex then neither "
     "supplies nor waits for it.",
+    '- That applies to "required" parameters only. Every listed parameter with a "default" must '
+    "be a Config field with exactly that name and default, even when the code does not use it: "
+    "ResearchDex supplies it on every run, and a run whose Config lacks it is refused.",
     "- If no listed target can run with the prepared datasets and compute, write zero "
     'experiments ("experiments": []) and put every target in not_run with the concrete reason.',
 ]
@@ -167,6 +170,8 @@ class CoderInput:
     # the confirmed ones, and SELECTED_RULES apply. Off for registered scopes and whole papers, so
     # their recorded conversations replay unchanged.
     selected_only: bool = False
+    # What each dataset directory holds; shown with SELECTED_RULES only, for the same reason.
+    layouts: dict[str, str] = field(default_factory=dict)
 
 
 def parameter_note(p: ResolvedParameter) -> dict[str, Any]:
@@ -241,6 +246,9 @@ def opening(item: CoderInput) -> str:
         )
     if item.selected_only:
         lines += SELECTED_RULES
+        if item.layouts:
+            lines.append("What ctx.dataset(name) holds:")
+            lines += [f"- {name}: {layout}" for name, layout in sorted(item.layouts.items())]
     if item.repository:
         name, files = item.repository
         lines += [

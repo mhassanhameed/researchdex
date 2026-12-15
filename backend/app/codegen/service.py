@@ -91,6 +91,8 @@ def coder_input(
     refs = target_refs(list(checked.targets))
     _, gpu = scoped_compute(scope, checked.profile.compute_class)
     spec = checked.method_spec.model_dump(mode="json", exclude={"__all__": {"evidence_ids"}})
+    # A generated scope lists target descriptions, not datasets: the spec decides.
+    datasets = dataset_choices(spec, None if selected_only else scope)
     item = CoderInput(
         title=title,
         paper_class=checked.profile.paper_class.value,
@@ -100,13 +102,13 @@ def coder_input(
             CoderTarget(ref, t.kind.value, t.description, t.metric, t.primary, dict(t.observed))
             for ref, t in refs.items()
         ],
-        # A generated scope lists target descriptions, not datasets: the spec decides.
-        datasets=dataset_choices(spec, None if selected_only else scope),
+        datasets=datasets,
         scope=scope,
         allowed_extras=sorted(allowlisted()),
         compute=GPU_COMPUTE if gpu else CPU_COMPUTE,
         repository=repository,
         selected_only=selected_only,
+        layouts={n: text for n in datasets if (text := REGISTRY[ALIASES[n]].layout)},
     )
     return item, parameters, refs
 

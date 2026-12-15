@@ -17,6 +17,9 @@ from app.codegen.scopes import (
     scope_rule_name,
     scoped_compute,
 )
+from app.codegen.service import run_config
+from app.compute.datasets import REGISTRY
+from app.contracts.execution import Fidelity
 from app.contracts.extraction import ComputeClass, ProvenanceLabel
 
 CODE = (
@@ -52,6 +55,30 @@ def test_the_rules_are_sent_only_for_a_selected_targets_scope() -> None:
     assert "REQUIRED Config field only if the experiment code reads it" in text
     assert "Never add an experiment that serves no listed target" in text
     assert '"experiments": []' in text
+
+
+def test_the_coder_is_told_what_each_offered_dataset_holds() -> None:
+    """Dec 2026: a ResNet-20 bundle spent three of its four repairs finding out that CIFAR-10 is
+    one packed tarball in a read-only folder."""
+    base = {"title": "t", "paper_class": "ml", "spec": {}, "parameters": [], "targets": []}
+    layouts = {"cifar10": REGISTRY["cifar10"].layout}
+    item = CoderInput(**base, datasets={"cifar10": "s"}, selected_only=True, layouts=layouts)  # type: ignore[arg-type]
+    assert "- cifar10: one file, cifar-10-python.tar.gz, NOT unpacked" in opening(item)
+    plain = CoderInput(**base, datasets={"cifar10": "s"}, layouts=layouts)  # type: ignore[arg-type]
+    assert "NOT unpacked" not in opening(plain)  # recorded whole-paper openings replay unchanged
+    for name, spec in REGISTRY.items():
+        if not spec.unpack:  # a repository's files are listed in the opening already
+            assert spec.layout, name
+            assert all(remote.name in spec.layout for remote in spec.files), name
+
+
+def test_the_coder_is_told_that_a_stated_value_is_always_supplied() -> None:
+    """The harness refuses a run whose Config lacks a supplied value, used or not. The old rule
+    said any setting of another experiment could be left out, which cost a repair every time."""
+    stated = ResolvedParameter("imagenet", "b.imagenet", 256, ProvenanceLabel.STATED, "ledger", ())
+    config = run_config([stated], {}, seed=0, fidelity=Fidelity.L0, time_budget_s=1.0)
+    assert json.loads(config)["params"] == {"imagenet": 256}
+    assert "even when the code does not use it" in " ".join(SELECTED_RULES)
 
 
 def test_strict_mode_refuses_a_required_field_the_code_never_reads(tmp_path: Path) -> None:
