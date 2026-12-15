@@ -219,6 +219,7 @@ async def study_case(
     resume: UUID | None = None,
     ceiling: Decimal | None = None,
     actor: str | None = None,
+    overrides: dict[str, str] | None = None,
 ) -> UUID | None:
     """Drive one DoD Study. `resume` continues an existing Study of this case (e.g. after the
     driver died) instead of creating one; `ceiling` caps the Study's total spend at approval
@@ -392,6 +393,8 @@ async def study_case(
                             study_id=study.id,
                             approve=True,
                             actor=actor or OPERATOR,
+                            # Values set at the gate are sent as text, exactly as the UI does.
+                            overrides=overrides or None,
                             # Never more than the stage's own cap (or the given ceiling, if
                             # lower), whatever the plan asks.
                             max_budget_usd=min(
@@ -463,6 +466,7 @@ async def run(
     resume: UUID | None = None,
     ceiling: Decimal | None = None,
     actor: str | None = None,
+    overrides: dict[str, str] | None = None,
 ) -> None:
     settings = get_settings()
     backend = settings.resolved_compute_backend
@@ -493,6 +497,7 @@ async def run(
                 resume=resume,
                 ceiling=ceiling,
                 actor=actor,
+                overrides=overrides,
             )
     finally:
         after = spend.stage_total(include_open=False)
@@ -515,6 +520,13 @@ def main() -> None:
         "--ceiling", type=Decimal, default=None, help="cap on the Study's total spend at approval"
     )
     parser_.add_argument("--actor", default=None, help="who instructed the approval (recorded)")
+    parser_.add_argument(
+        "--override",
+        action="append",
+        default=[],
+        metavar="PATH=VALUE",
+        help="a value set at the approval gate, as the UI sends it (USER_CONFIRMED, by --actor)",
+    )
     arguments = parser_.parse_args()
     asyncio.run(
         run(
@@ -525,6 +537,7 @@ def main() -> None:
             resume=arguments.study,
             ceiling=arguments.ceiling,
             actor=arguments.actor,
+            overrides=dict(item.split("=", 1) for item in arguments.override),
         )
     )
 

@@ -92,3 +92,23 @@ def scope_rule_name(scope: str | None) -> str | None:
         if text == scope:
             return f"{case} ({'rule' if scope in SCOPE_COMPUTE else 'no rule: the paper class'})"
     return "none: this scope matches no registered rule, so the paper's class decides"
+
+
+# A scope generated when the owner confirms only some of the testable targets: the confirmed
+# targets define what runs. It never matches a registered rule, so the paper's class decides the
+# compute (the plan then measures the full run with an L1 pilot before it runs; see the planner).
+GENERATED_SCOPE_PREFIX: Final = "Targets selected by the user at confirmation: "
+NOT_SELECTED: Final = "not selected by the user"
+
+
+def generated_scope(descriptions: list[str]) -> str:
+    """The run scope stored on a Study whose owner confirmed only these targets."""
+    listed = "; ".join(sorted(d.strip().rstrip(".") for d in descriptions))
+    return (
+        f"{GENERATED_SCOPE_PREFIX}{listed}. The other targets of the paper were "
+        f"{NOT_SELECTED} and are outside the approved scope."
+    )
+
+
+def is_generated(scope: str | None) -> bool:
+    return bool(scope) and str(scope).startswith(GENERATED_SCOPE_PREFIX)

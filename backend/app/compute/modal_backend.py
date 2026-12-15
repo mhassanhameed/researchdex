@@ -836,6 +836,9 @@ class ModalBackend:
 
 
 # ---------------------------------------------------------------- runtime (environment + data)
+VERIFY_READS = 3  # reads of a dataset volume before its fingerprint stands without agreement
+
+
 class ModalRuntime:
     name = ComputeBackendName.MODAL
     bills = True
@@ -895,7 +898,7 @@ class ModalRuntime:
                     json.dumps([(f.url, f.checksum) for f in spec.files]).encode()
                 ).hexdigest()[:12]
             )
-            fp = self._verified.get(volume_name) or await self._verify(volume_name)
+            fp = self._verified.get(volume_name) or await self._stable(volume_name)
             if fp is None:
                 async with httpx.AsyncClient(timeout=300) as http:
                     prepared = await fetch(spec, http)
@@ -936,10 +939,31 @@ class ModalRuntime:
                 hashes[entry.path.lstrip("/")] = digest.hexdigest()
         return fingerprint(hashes) if hashes else None
 
+    async def _stable(self, volume_name: str) -> str | None:
+        """A volume's fingerprint once two reads in a row agree (Dec 2026: a single read of a
+        volume could hash differently while nothing changed it: a CIFAR-10 mount was recorded
+        as 67f8dcbc..., every other read as 679b8201..., and runs were failed as "a dataset
+        volume changed"). After VERIFY_READS reads without agreement, the last read stands."""
+        last = await self._verify(volume_name)
+        for _ in range(VERIFY_READS - 1):
+            again = await self._verify(volume_name)
+            if again is not None and again == last:
+                return again
+            last = again
+        if last is not None:
+            log.warning("modal_volume_reads_disagree", volume=volume_name)
+        return last
+
     async def unchanged(self, mounts: tuple[DatasetMount, ...]) -> bool | None:
         if not mounts:
             return None
-        return all([await self._verify(m.ref) == m.fingerprint for m in mounts])
+        return all([await self._unchanged(m) for m in mounts])
+
+    async def _unchanged(self, mount: DatasetMount) -> bool:
+        if await self._verify(mount.ref) == mount.fingerprint:
+            return True
+        # One read that differs is not proof: ask until two reads agree.
+        return await self._stable(mount.ref) == mount.fingerprint
 
 
 # ---------------------------------------------------------------- PDF parsing on Modal

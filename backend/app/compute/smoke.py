@@ -7,16 +7,18 @@ experiment runs in EXECUTING are submitted and polled across reconciler ticks in
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import math
 import time
 from dataclasses import dataclass, field
 from typing import Final
 
-from app.compute.backend import ComputeBackend, ExitInfo, RunSpec, SandboxState
+from app.compute.backend import ComputeBackend, ExitInfo, RunSpec, SandboxState, SubmitPending
 from app.compute.telemetry import ParsedOutput, TelemetryParser
 from app.contracts.execution import MetricRecord
 
 POLL_S: Final = 0.5
+CREATE_POLL_S: Final = 5.0  # a sandbox still being created is asked for again this often
 LOSS_NAMES: Final = ("loss", "train_loss", "training_loss")
 
 
@@ -38,10 +40,27 @@ class RunOutcome:
 async def run_to_end(
     backend: ComputeBackend, spec: RunSpec, *, max_log_bytes: int, wait_s: float, key: str = ""
 ) -> RunOutcome:
-    submitted = await backend.submit(spec)
+    # Dec 2026: Modal may take minutes to hand a sandbox back. Submission is idempotent by run
+    # key, so ask again until it is handed back (the backend gives up at its create deadline),
+    # within this smoke's own wait. Before, a slow create crashed GENERATING after L0 passed.
+    began = time.monotonic()
+    while True:
+        try:
+            submitted = await backend.submit(spec)
+            break
+        except SubmitPending:
+            if time.monotonic() - began > wait_s:
+                # Not left behind unbilled (review, Dec 2026): a creation still in flight is
+                # handed to the backend's reaper, which ends and bills it once Modal returns it.
+                with contextlib.suppress(SubmitPending):
+                    await backend.cancel_run(spec.run_id)
+                raise
+            await asyncio.sleep(CREATE_POLL_S)
     parser = TelemetryParser(max_log_bytes=max_log_bytes)
     merged = ParsedOutput()
     offset = 0
+    # The wait starts again once the sandbox exists: its own time limit counts from creation, so
+    # a late hand-back must not cut a smoke short that would finish within that limit.
     deadline = time.monotonic() + wait_s
     try:
         while True:

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.codegen.scopes import generated_scope
 from app.contracts.events import AgentName, EventIn, EventType
 from app.contracts.extraction import (
     MethodSpec,
@@ -248,6 +249,13 @@ async def confirm_targets(
     if not all(known[target_id].testable for target_id in wanted):
         raise AppError("a target that cannot be tested cannot be confirmed")
     now = datetime.now(UTC)
+    left_out = {row.id for row in rows if row.testable and row.primary} - wanted
+    if study.run_scope is None and wanted and left_out:
+        # Confirmed targets define the run scope: the Coder sees only these, the others go to
+        # not_run as "not selected by the user", and policy 1.3 gives the scoped class. Only
+        # when the user left out a testable primary target: the form ticks every testable
+        # primary by default, and keeping that default is not a selection (CI, 15 Dec 2026).
+        study.run_scope = generated_scope([known[t].description for t in wanted])
     for target_id in wanted:
         known[target_id].confirmed_by = owner_id
         known[target_id].confirmed_at = now
@@ -262,6 +270,7 @@ async def confirm_targets(
         data={
             "targets": [str(target_id) for target_id in sorted(wanted)],
             "actor": actor or "owner",
+            "run_scope": study.run_scope,
         },
     )
     event = await events.append_in_session(

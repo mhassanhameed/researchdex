@@ -435,3 +435,51 @@ async def test_an_operators_additions_and_confirmation_are_never_the_owners(
     checked = await pipeline._checked(UUID(study_id))
     assert any(t.description == "32-unit network final test accuracy" for t in checked.targets)
     assert next(e for e in checked.ledger if e.path == "optimization.epochs").value == 40.0
+
+
+async def test_confirming_some_targets_stores_a_generated_run_scope(
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    study_id: str,
+    sessions: Sessions,
+) -> None:
+    """Dec 2026: confirmed targets define the run scope when a testable primary is left out."""
+    from app.codegen.scopes import NOT_SELECTED, is_generated
+
+    body = await _understanding(integration_client, study_id)
+    testable = [t for t in body["targets"] if t["testable"]]
+    assert len(testable) >= 2
+    left_out = next(t for t in testable if t["primary"])
+    chosen = next(t for t in testable if t["id"] != left_out["id"])
+    testable = [chosen, *(t for t in testable if t["id"] != chosen["id"])]
+    response = await _confirm(integration_client, study_id, csrf, [chosen["id"]])
+    assert response.status_code == 200
+    async with sessions() as session:
+        study = await session.get(Study, UUID(study_id))
+        audit = await session.scalar(
+            select(AuditLog).where(AuditLog.action == "study.targets_confirmed")
+        )
+    assert study is not None and is_generated(study.run_scope)
+    assert study.run_scope is not None
+    assert chosen["description"].rstrip(".") in study.run_scope
+    assert all(t["description"].rstrip(".") not in study.run_scope for t in testable[1:])
+    assert NOT_SELECTED in study.run_scope
+    assert audit is not None and audit.data["run_scope"] == study.run_scope
+
+
+async def test_keeping_the_default_selection_sets_no_run_scope(
+    integration_client: httpx.AsyncClient,
+    csrf: dict[str, str],
+    study_id: str,
+    sessions: Sessions,
+) -> None:
+    """CI, 15 Dec 2026: the form ticks every testable primary target; confirming exactly those
+    is not a selection, so no scope is generated (and recorded Coder conversations replay)."""
+    body = await _understanding(integration_client, study_id)
+    primaries = [t["id"] for t in body["targets"] if t["testable"] and t["primary"]]
+    assert primaries and len(primaries) < len([t for t in body["targets"] if t["testable"]])
+    response = await _confirm(integration_client, study_id, csrf, primaries)
+    assert response.status_code == 200
+    async with sessions() as session:
+        study = await session.get(Study, UUID(study_id))
+    assert study is not None and study.run_scope is None

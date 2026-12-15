@@ -201,6 +201,7 @@ async def upload_study(
             title=title if isinstance(title, str) else None,
             max_bytes=max_bytes,
             fake_pipeline=settings.fake_pipeline_enabled,
+            budget_usd=settings.compute_study_budget_usd,
         )
     finally:
         await form.close()
@@ -227,6 +228,7 @@ async def import_arxiv(
         title=body.title,
         max_bytes=settings.upload_max_mb * _MIB,
         fake_pipeline=settings.fake_pipeline_enabled,
+        budget_usd=settings.compute_study_budget_usd,
     )
     return _out(study)
 

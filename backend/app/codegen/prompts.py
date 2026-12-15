@@ -136,6 +136,19 @@ GPU_COMPUTE: Final = (
 )
 
 
+SELECTED_RULES: Final = [
+    "The targets listed are exactly the ones the user confirmed. Rules for this bundle:",
+    "- Never add an experiment that serves no listed target: every experiment lists at least "
+    "one target ref.",
+    "- A parameter may be a REQUIRED Config field only if the experiment code reads it. Leave "
+    "out of Config any listed parameter that only experiments outside the listed targets would "
+    "use (for example another dataset's or another model's settings); ResearchDex then neither "
+    "supplies nor waits for it.",
+    "- If no listed target can run with the prepared datasets and compute, write zero "
+    'experiments ("experiments": []) and put every target in not_run with the concrete reason.',
+]
+
+
 @dataclass(frozen=True)
 class CoderInput:
     title: str
@@ -150,6 +163,10 @@ class CoderInput:
     # repository, mounted read-only. Untrusted data, like the paper's text.
     repository: tuple[str, str] | None = None
     allowed_extras: list[str] = field(default_factory=list)
+    # The user confirmed only some targets (a generated scope): the targets listed are exactly
+    # the confirmed ones, and SELECTED_RULES apply. Off for registered scopes and whole papers, so
+    # their recorded conversations replay unchanged.
+    selected_only: bool = False
 
 
 def parameter_note(p: ResolvedParameter) -> dict[str, Any]:
@@ -222,6 +239,8 @@ def opening(item: CoderInput) -> str:
         lines.append(
             "Targets outside this scope go to not_run with the reason 'outside the approved scope'."
         )
+    if item.selected_only:
+        lines += SELECTED_RULES
     if item.repository:
         name, files = item.repository
         lines += [

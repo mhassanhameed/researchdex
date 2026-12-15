@@ -14,6 +14,7 @@ import ast
 import hashlib
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -76,7 +77,8 @@ class ProposedNotRun(Contract):
 
 
 class ExperimentsFile(Contract):
-    experiments: list[ProposedExperiment] = Field(min_length=1, max_length=MAX_EXPERIMENTS)
+    # Empty only for a selected-targets scope where nothing can run (load_experiments checks).
+    experiments: list[ProposedExperiment] = Field(default_factory=list, max_length=MAX_EXPERIMENTS)
     not_run: list[ProposedNotRun] = Field(default_factory=list)
 
 
@@ -132,7 +134,9 @@ class Bundle:
         return [line.strip() for line in text.splitlines() if line.strip()]
 
 
-def check_sources(bundle: Bundle, required: set[str] | None = None) -> list[str]:
+def check_sources(
+    bundle: Bundle, required: set[str] | None = None, *, strict: bool = False
+) -> list[str]:
     """Problems in the Python files: syntax, the harness interface, forbidden imports,
     defaulted required parameters and placeholder metrics."""
     problems: list[str] = []
@@ -168,7 +172,9 @@ def check_sources(bundle: Bundle, required: set[str] | None = None) -> list[str]
                 problems.append(f"{item.name}: {node.func.id}() is not allowed")
         if item.name == "experiment.py":
             found_experiment = True
-            problems += _check_interface(tree, required or set())
+            problems += _check_interface(
+                tree, required or set(), read=_names_read(bundle) if strict else None
+            )
     if not found_experiment:
         problems.append("experiment.py is missing")
     return problems
@@ -215,7 +221,54 @@ def _is_optional(annotation: ast.expr) -> bool:
     return "None" in text or "Optional" in text
 
 
-def _check_interface(tree: ast.Module, required: set[str]) -> list[str]:
+WHOLESALE: Final = frozenset(
+    {"model_dump", "model_dump_json", "dict", "__dict__", "asdict", "vars"}
+)
+
+
+def _names_read(bundle: Bundle) -> set[str] | None:
+    """Names the bundle's code reads: attribute accesses (`cfg.beta`), string constants
+    (`getattr(cfg, "beta")`, `cfg.model_dump()["beta"]`) and keyword arguments. A field
+    declaration in Config is an annotated name, so declaring a field is not reading it.
+
+    None when the code may read the config wholesale (`train(**cfg.model_dump())`, `vars(cfg)`,
+    any `**` unpacking): then every field counts as read, so no default can pass unlabelled."""
+    found: set[str] = set()
+    for item in bundle.files():
+        if not item.name.endswith(".py"):
+            continue
+        try:
+            tree = ast.parse(bundle.read(item.name) or "", filename=item.name)
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.keyword) and node.arg is None:
+                return None  # `f(**something)`
+            if isinstance(node, ast.Attribute) and node.attr in WHOLESALE:
+                return None
+            if isinstance(node, ast.Name) and node.id in WHOLESALE:
+                return None
+            if isinstance(node, ast.Attribute):
+                found.add(node.attr)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                found.add(node.value)
+            elif isinstance(node, ast.keyword) and node.arg:
+                found.add(node.arg)
+    return found
+
+
+def unread_parameters(bundle: Bundle, parameters: Iterable[Any]) -> set[str]:
+    """Required Config parameters the experiment code never reads (selected-targets scope): the
+    planner neither supplies nor waits for them, since no confirmed target depends on them."""
+    read = _names_read(bundle)
+    if read is None:
+        return set()
+    return {p.name for p in parameters if p.config_field and p.required and p.name not in read}
+
+
+def _check_interface(
+    tree: ast.Module, required: set[str], *, read: set[str] | None = None
+) -> list[str]:
     experiment = next(
         (n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Experiment"), None
     )
@@ -239,6 +292,17 @@ def _check_interface(tree: ast.Module, required: set[str]) -> list[str]:
         }
         for name in sorted(required):
             field = declared.get(name)
+            if read is not None and name not in read:
+                # Selected-targets scope: a parameter is REQUIRED only if the code reads it.
+                optional = field is not None and (
+                    _has_default(field) or _is_optional(field.annotation)
+                )
+                if field is not None and not optional:
+                    problems.append(
+                        f"Config.{name} is required but the experiment code never reads it: "
+                        "remove the field (no confirmed target needs it)"
+                    )
+                continue
             if field is None:
                 problems.append(f"Config must declare the required parameter {name!r}")
             elif _has_default(field) or _is_optional(field.annotation):
@@ -265,6 +329,7 @@ def load_experiments(
     target_refs: set[str],
     datasets: set[str],
     ledger: dict[str, tuple[Any, ...]] | None = None,
+    strict: bool = False,
 ) -> tuple[ExperimentsFile | None, list[str]]:
     """Validate experiments.json: schema, unique keys, known targets and datasets."""
     text = bundle.read("experiments.json")
@@ -275,6 +340,17 @@ def load_experiments(
     except (ValueError, ValidationError) as error:
         return None, [f"experiments.json is invalid: {str(error)[:1500]}"]
     problems = []
+    if not parsed.experiments and not strict:
+        problems.append("experiments.json: list at least one experiment")
+    if not parsed.experiments and not parsed.not_run:
+        problems.append("experiments.json: with no experiment, not_run must say why")
+    if strict:
+        idle = [item.key for item in parsed.experiments if not item.targets]
+        if idle:
+            problems.append(
+                f"experiments.json: {idle} serve no confirmed target; remove them (every "
+                "experiment must list at least one target ref)"
+            )
     keys = [item.key for item in parsed.experiments]
     if len(keys) != len(set(keys)):
         problems.append("experiments.json: experiment keys must be unique")

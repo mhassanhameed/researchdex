@@ -57,13 +57,21 @@ SEEDS_CPU: Final = 5  # decision 2 (ADR 0011)
 SEEDS_GPU: Final = 3
 CPU_HARDWARE: Final = Hardware(cpu=2, memory_mb=4096)
 GPU_CPU: Final = 4.0  # cores beside one GPU (data loading); charged at the CPU core rate
-GPU_MEMORY_MB: Final = 16384
+GPU_MEMORY_MB: Final = 24576  # 16384 before Dec 2026 (exit 137 on ResNet-20)
 GPU_CLASSES: Final = frozenset({ComputeClass.C2, ComputeClass.C3, ComputeClass.C4})
 TIMEOUT_FACTOR: Final = 3.0
 MIN_TIMEOUT_S: Final = 300
 MAX_TIMEOUT_S: Final = 2 * 3600  # one segment (blueprint §10.4)
 # Stage 6: a GPU sandbox spends minutes before the run starts (image, CUDA, data loading).
 GPU_MIN_TIMEOUT_S: Final = 600
+# Full (L3, or C4's L2) runs after a pilot. Stage 7's ResNet-20 L3 runs took 1017-1525 s but
+# were given 1977 s (1.5 x a 1318 s projection), so 2 of 3 timed out. Since Dec 2026 a GPU full
+# run gets 2.5 x its projection and at least one hour, and GPU sandboxes 24 GB of host memory
+# (16 GB before; one run ended with exit 137 at 1654 s).
+GPU_FULL_TIMEOUT_FACTOR: Final = 2.5
+GPU_FULL_MIN_TIMEOUT_S: Final = 3600
+# A measured full run must fit one sandbox's limit with this margin to be planned at L3.
+MEASURED_FIT_FACTOR: Final = GPU_FULL_TIMEOUT_FACTOR
 
 
 def time_budget(timeout_s: float) -> float:
@@ -94,6 +102,11 @@ class PlanPolicy:
     gpus: tuple[str, ...] = ()
     simulate_probe: dict[str, Any] = field(default_factory=dict)  # declared probe point (CC2)
     overrides: dict[str, Any] = field(default_factory=dict)  # path -> USER_CONFIRMED value
+    # Measure, don't block: a C4 experiment pilots its full configuration, and its L3 runs go
+    # ahead when the measured run fits (MEASURED_L3); a GPU plan also pilots on CPU.
+    measure_full: bool = False
+    # Required parameters the generated code never reads (selected-targets scope): not supplied.
+    unread: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -118,6 +131,19 @@ BUDGET_WORDS: Final = ("epochs", "epoch", "iterations", "iters", "steps", "max_s
 L3_BLOCKED: Final = (
     "L3 Blocked (hardware): a C4 run needs about {hours:.0f} hours of one GPU or more GPUs; it "
     "can run only on an external runner (F34). The L2 run below is a declared reduction."
+)
+
+
+MEASURED_L3_HEAD: Final = "Measure, don't block (C4 paper; "
+MEASURED_L3: Final = (
+    MEASURED_L3_HEAD + "{experiments}): each experiment first runs an L1 pilot of "
+    "its full configuration for about 3 minutes and its full length is projected from the "
+    "measured throughput. The L3 runs go ahead only if the projected run, times "
+    f"{MEASURED_FIT_FACTOR:g}, fits one sandbox's {MAX_TIMEOUT_S // 3600} h limit and the seeds' "
+    "worst case fits the study budget; otherwise they are cancelled and the declared L2 reduction "
+    "runs instead (if there is one). Until the pilot ends, the L3 cost is a one-hour placeholder; "
+    "the measured basis is written into the plan after the pilot. The estimated total below "
+    "counts both the L3 and the L2 runs, though only one of them runs"
 )
 
 
@@ -262,7 +288,7 @@ def _parameter_values(
     blocking: list[str] = []
     choices: list[dict[str, Any]] = []
     for p in parameters:
-        if not p.config_field:
+        if not p.config_field or p.name in policy.unread:
             continue
         if p.path in policy.overrides:
             value = policy.overrides[p.path]
@@ -377,6 +403,7 @@ def plan_experiments(
     ]
     reasons: list[str] = []
     choices: list[dict[str, Any]] = []
+    measured_keys: list[str] = []
     for experiment in experiments.experiments:
         params, diffs, blocked, blocking, picked = _parameter_values(parameters, experiment, policy)
         targets = [target_ids[t] for t in experiment.targets if t in target_ids]
@@ -424,13 +451,20 @@ def plan_experiments(
             if compute_class is ComputeClass.C4
             else None
         )
-        # A C4 experiment pilots its L2 configuration: the full run is never planned here.
-        pilot_params = reduced[0] if reduced else params
-        pilot_seconds = (min(prior, L2_BUDGET_SECONDS) if reduced else prior) * PILOT_FRACTION
+        measured = compute_class is ComputeClass.C4 and policy.measure_full
+        # A C4 experiment pilots its L2 configuration (the full run is never planned), unless
+        # the plan measures: then it pilots the full configuration for a short, fixed time.
+        pilot_params = reduced[0] if reduced and not measured else params
+        pilot_seconds = (
+            L2_BUDGET_SECONDS if measured else (min(prior, L2_BUDGET_SECONDS) if reduced else prior)
+        ) * PILOT_FRACTION
+        pilot_hardwares = [gpu_hardware(g) for g in candidates] or [hardware]
+        if policy.measure_full and candidates:
+            pilot_hardwares.append(CPU_HARDWARE)  # CPU runs the full runs if its pilot fits
         if compute_class is not ComputeClass.C0 and not (
-            compute_class is ComputeClass.C4 and reduced is None
+            compute_class is ComputeClass.C4 and reduced is None and not measured
         ):
-            for pilot_hardware in [gpu_hardware(g) for g in candidates] or [hardware]:
+            for pilot_hardware in pilot_hardwares:
                 entry = _entry(
                     experiment,
                     pilot_params,
@@ -443,9 +477,30 @@ def plan_experiments(
                     diffs,
                     policy,
                 )
-                if len(candidates) > 1:  # one pilot per candidate GPU
-                    entry = entry.model_copy(update={"key": f"{entry.key}:{pilot_hardware.gpu}"})
+                if len(pilot_hardwares) > 1:  # one pilot per candidate (GPU, or CPU)
+                    entry = entry.model_copy(
+                        update={"key": f"{entry.key}:{pilot_hardware.gpu or 'cpu'}"}
+                    )
                 entries.append(entry)
+        if measured:
+            # Measure, don't block: the L3 runs go ahead when the pilot's projection fits one
+            # sandbox's limit and the study budget; otherwise they are cancelled and the declared
+            # L2 reduction (when there is one) runs instead. Until the pilot ends, the L3 estimate
+            # is provisional (one hour of the provisional hardware).
+            l3 = _entry(
+                experiment, params, Fidelity.L3, RunPurpose.REPRODUCE, seeds, hardware,
+                L2_BUDGET_SECONDS, targets, diffs, policy,
+            )  # fmt: skip
+            entries.append(l3)
+            if reduced is not None:
+                l2_params, l2_diffs, manifest = reduced
+                entry = _entry(
+                    experiment, l2_params, Fidelity.L2, RunPurpose.REPRODUCE, seeds, hardware,
+                    min(prior, L2_BUDGET_SECONDS), targets, [*diffs, *l2_diffs], policy,
+                )  # fmt: skip
+                entries.append(entry.model_copy(update={"manifest": manifest}))
+            measured_keys.append(experiment.key)
+            continue
         if compute_class is ComputeClass.C4:  # blueprint §10.3: L3 Blocked, L2 declared
             not_run.append(
                 NotRun(
@@ -485,6 +540,8 @@ def plan_experiments(
             )
         )
     total = sum((e.est_cost_usd * len(e.seeds) for e in entries), Decimal(0))
+    if measured_keys:
+        reasons.append(MEASURED_L3.format(experiments=", ".join(measured_keys)))
     for entry in entries:
         reasons += [f"{entry.key}: {reason}" for reason in entry.needs_approval]
     if total > policy.study_budget_usd:
@@ -517,6 +574,14 @@ def plan_experiments(
             "values the ledger lists, read as alternatives (one per experiment): "
             + "; ".join(listed)
             + ". Confirm this reading"
+        )
+    unread = sorted(p.path for p in parameters if p.config_field and p.name in policy.unread)
+    if unread:
+        # Science audit, Dec 2026: a skipped parameter is shown, never silent. If the code fixes
+        # it itself (a literal), that value runs without a label: the reviewer has to see it.
+        reasons.append(
+            "parameters the generated code does not read (not supplied, so not labelled; check "
+            "that the code does not fix them itself): " + ", ".join(unread)
         )
     if choices:
         reasons.append(

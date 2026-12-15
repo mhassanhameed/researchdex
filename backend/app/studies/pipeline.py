@@ -21,6 +21,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import and_, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.codegen.scopes import is_generated
 from app.compute.parser_runner import ParserLimits, parse_pdf_isolated
 from app.compute.runtime import build_runtime
 from app.compute.sandbox_parser import PdfParser, build_pdf_parser
@@ -581,10 +582,14 @@ class Pipeline:
         )
 
     async def _scope(self, study_id: UUID) -> str | None:
-        """The run scope the owner approved at creation: it focuses extraction (Stage 7)."""
+        """The run scope the owner approved at creation: it focuses extraction (Stage 7). A scope
+        generated at target confirmation never does: the extraction it would change already ran,
+        and reading it again must hit the same record (no second, paid extraction)."""
         async with self.sessions() as session:
             study = await session.get(Study, study_id)
-        return study.run_scope if study else None
+        if study is None or is_generated(study.run_scope):
+            return None
+        return study.run_scope
 
     async def _load_context(self, study_id: UUID) -> tuple[Paper, bytes]:
         async with self.sessions() as session:
