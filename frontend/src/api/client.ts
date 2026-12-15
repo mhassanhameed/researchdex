@@ -9,6 +9,7 @@ export type StudyList = components["schemas"]["StudyList"];
 export type Understanding = components["schemas"]["StudyUnderstanding"];
 export type Parameter = components["schemas"]["ParameterOut"];
 export type Target = components["schemas"]["TargetOut"];
+export type NewTarget = components["schemas"]["AddTargetRequest"];
 export type Evidence = components["schemas"]["EvidenceOut"];
 export type DigitisedFigure = components["schemas"]["FigureOut"];
 export type SpecItem = components["schemas"]["SpecItem"];
@@ -163,6 +164,8 @@ export const api = {
     postJson<Study>(`/studies/${encodeURIComponent(id)}/targets/confirm`, {
       target_ids: targetIds,
     }),
+  addTarget: (id: string, target: NewTarget) =>
+    postJson<Target>(`/studies/${encodeURIComponent(id)}/targets`, target),
   /** Same request as `uploadStudy`, through XHR so the page can show upload progress (0..1). */
   uploadStudyWithProgress: (file: File, title: string, onProgress: (fraction: number) => void) => {
     if (DEMO) return api.uploadStudy(file, title);
