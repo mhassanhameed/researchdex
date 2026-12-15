@@ -25,9 +25,11 @@ measurement shows fits.
    - the declared L2 reduction runs, labelled as reduced (it never yields "reproduced" for an
      absolute target);
    - if there is no declared reduction, the plan records "Blocked (hardware)" with the basis.
-3. Confirming a strict subset of the testable targets stores a generated run scope. The other
-   targets are `not_run`, with the reason "not selected by the user". Policy 1.3's scoped class
-   is shown with "within approved scope", and the whole-paper class is shown beside it.
+3. Confirming targets while leaving out at least one testable primary target stores a generated
+   run scope. The form ticks every testable primary by default, so keeping the default is not a
+   selection. The other targets are `not_run`, with the reason "not selected by the user".
+   Policy 1.3's scoped class is shown with "within approved scope", and the whole-paper class
+   is shown beside it.
 
 ## Open points (accepted, disclosed; from the 15 Dec reviews and the 14-15 Dec runs)
 
