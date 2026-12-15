@@ -249,10 +249,12 @@ async def confirm_targets(
     if not all(known[target_id].testable for target_id in wanted):
         raise AppError("a target that cannot be tested cannot be confirmed")
     now = datetime.now(UTC)
-    testable = {row.id for row in rows if row.testable}
-    if study.run_scope is None and wanted and wanted < testable:
+    left_out = {row.id for row in rows if row.testable and row.primary} - wanted
+    if study.run_scope is None and wanted and left_out:
         # Confirmed targets define the run scope: the Coder sees only these, the others go to
-        # not_run as "not selected by the user", and policy 1.3 gives the scoped class.
+        # not_run as "not selected by the user", and policy 1.3 gives the scoped class. Only
+        # when the user left out a testable primary target: the form ticks every testable
+        # primary by default, and keeping that default is not a selection (CI, 15 Dec 2026).
         study.run_scope = generated_scope([known[t].description for t in wanted])
     for target_id in wanted:
         known[target_id].confirmed_by = owner_id

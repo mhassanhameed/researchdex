@@ -145,7 +145,10 @@ async def test_confirmed_targets_define_the_scope_from_coder_to_classification(
         )
         testable = sorted((t for t in targets if t.testable), key=lambda t: t.description)
         assert len(testable) >= 2
-        chosen, others = testable[0], testable[1:]
+        # A scope is generated only when the user leaves out a testable primary target.
+        left_out = next(t for t in testable if t.primary)
+        chosen = next(t for t in testable if t.id != left_out.id)
+        others = [t for t in testable if t.id != chosen.id]
         await confirm_targets(
             session, pipeline.events, owner_id=owner, study_id=study_id, target_ids=[chosen.id]
         )
