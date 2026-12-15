@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from app.compare.mapping import (
@@ -117,6 +119,62 @@ def test_without_text_or_a_unique_link_the_experiment_is_undecided() -> None:
     assert choice.keys == () and "cannot tell" in choice.reason
     single = choose_experiments(target, [_experiment("a", 6, {"T9"})])
     assert single.keys == ("a",)
+
+
+def _adam(linked: dict[str, set[str]]) -> list[ExperimentData]:
+    """Adam Figure 1 as the Coder wrote it: two datasets, the same three optimisers in each."""
+    return [
+        ExperimentData(f"{data}_{opt}", {"dataset": data, "optimizer": opt},
+                       frozenset(linked.get(f"{data}_{opt}", set())), ())
+        for data in ("mnist", "imdb")
+        for opt in ("adam", "adagrad", "sgd_nesterov")
+    ]  # fmt: skip
+
+
+def test_the_coders_links_come_before_the_text() -> None:
+    """15 Dec 2026: "Adam" and "MNIST" name experiments of both datasets; the link decides."""
+    target = TargetData("T", "scalar", "MNIST: Adam's final cost", "cost", "train", True, True)
+    links = {f"mnist_{o}": {"T"} for o in ("adam", "adagrad", "sgd_nesterov")}
+    assert choose_experiments(target, _adam(links)).keys == ("mnist_adam",)
+    assert choose_experiments(target, _adam({})).keys == ()  # text alone stays ambiguous
+
+
+def test_an_ordering_takes_the_linked_pair_in_the_order_of_the_text() -> None:
+    target = TargetData(
+        "T", "ordering", "MNIST: Adam is better than Adagrad", "cost", "train", True, True
+    )
+    experiments = _adam({"mnist_adagrad": {"T"}, "mnist_adam": {"T"}})
+    assert choose_experiments(target, experiments, want=2).keys == ("mnist_adam", "mnist_adagrad")
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "MNIST logistic regression: Adam converges similarly to SGD with Nesterov momentum, both "
+        "faster than Adagrad.",
+        "IMDB BoW logistic regression with dropout: Adam converges as fast as Adagrad, both far "
+        "better than SGD Nesterov.",
+    ],
+)
+def test_a_three_way_claim_is_never_cut_down_to_a_pair(claim: str) -> None:
+    """The text spells only "adam" and "adagrad" like a parameter value. Testing that pair would
+    confirm "Adam beats Adagrad" for a paper that says they are equal."""
+    data = claim.split()[0].lower()
+    links = {f"{data}_{o}": {"T"} for o in ("adam", "adagrad", "sgd_nesterov")}
+    target = TargetData("T", "ordering", claim, "training cost", "train", True, True)
+    choice = choose_experiments(target, _adam(links), want=2)
+    assert choice.keys == () and "compares 3 experiments" in choice.reason
+    # One of the three has no usable run: still a claim about three.
+    two = [e for e in _adam(links) if "sgd" not in e.key]
+    failed = replace(target, linked_total=3)
+    assert choose_experiments(failed, two, want=2).keys == ()
+
+
+def test_a_link_the_text_contradicts_is_undecided() -> None:
+    target = TargetData("T", "scalar", "Accuracy with 8 hidden units", "accuracy", None, True, True)
+    experiments = [_experiment("hidden_6", 6, {"T"}), _experiment("hidden_8", 8, set())]
+    choice = choose_experiments(target, experiments)
+    assert choice.keys == () and "cannot tell" in choice.reason
 
 
 @pytest.mark.parametrize(

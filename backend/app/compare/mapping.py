@@ -1,9 +1,10 @@
 """Target ↔ experiment ↔ run-metric mapping, decided by code (Stage 4 decision U1).
 
-The Coder links targets to experiments (`targets: ["T1", ...]`), but that link is a proposal:
-code checks it against the parameter values a target names ("8 hidden units" → the
-experiment whose distinguishing `hidden_units` is 8). Metric names are matched after
-normalisation; anything ambiguous or missing is left unmapped with a reason, never guessed.
+The Coder links targets to experiments (`targets: ["T1", ...]`). Those links give the candidates;
+code checks them against the parameter values a target names ("8 hidden units" → the
+experiment whose distinguishing `hidden_units` is 8) and leaves a disagreement undecided. Metric
+names are matched after normalisation; anything ambiguous or missing is left unmapped with a
+reason, never guessed.
 """
 
 from __future__ import annotations
@@ -84,6 +85,9 @@ class TargetData:
     percent_quote: bool = False
     # A curve digitised from a raster figure that no person has confirmed (§5.4: never Strong).
     unconfirmed_raster: bool = False
+    # How many experiments the Coder listed for this target, including any without usable runs:
+    # a claim about three experiments stays one when one of them failed.
+    linked_total: int = 0
 
 
 @dataclass(frozen=True)
@@ -203,20 +207,48 @@ def choose_experiments(
 ) -> ExperimentChoice:
     """The experiment(s) a target is about. `want=2` for an ordering.
 
-    1. The experiments the target's text names by their distinguishing values.
-    2. Otherwise the Coder's links, used only when they give exactly the number wanted.
+    1. The experiments the Coder listed for this target come first: the text only picks among
+       them, by the values that tell *them* apart. A target linked to the three MNIST
+       experiments is never confused with the IMDB ones that share their optimisers.
+    2. The link is still a proposal: when the text names other experiments, the two disagree
+       and the target stays undecided.
+    3. An ordering test compares exactly two experiments. A claim linked to more is never cut
+       down to the two its text happens to spell like a parameter value ("Adam as fast as
+       Adagrad, both better than SGD Nesterov" is not "Adam beats Adagrad").
+    4. Without enough links, the text decides over all experiments, as long as it includes
+       what the Coder did link.
     """
     if want == 1 and len(experiments) == 1:
         return ExperimentChoice((experiments[0].key,), "the only experiment with comparable runs")
+    candidates = [e for e in experiments if target.id in e.linked]
+    linked = [e.key for e in candidates]
     named = named_experiments(target.description, experiments)
-    linked = [e.key for e in experiments if target.id in e.linked]
-    if len(named) == want:
-        why = "named in the target's text by their parameter values"
-        if linked and set(linked) != set(named):
-            why += f" (the Coder linked {', '.join(sorted(linked))}; code used the text)"
-        return ExperimentChoice(tuple(named), why)
-    if len(linked) == want and (not named or set(named) <= set(linked)):
-        return ExperimentChoice(tuple(linked), "linked by the Coder; the text does not decide")
+    total = max(len(linked), target.linked_total)
+    if want > 1 and total > want:
+        return ExperimentChoice(
+            (),
+            f"the claim compares {total} experiments (with runs: "
+            f"{', '.join(sorted(linked)) or 'none'}); an "
+            f"ordering test compares exactly {want}, so it is not reduced to a pair",
+        )
+    if len(linked) >= want:
+        disagrees = bool(named) and (
+            not set(named) & set(linked) or (len(named) == want and not set(named) <= set(linked))
+        )
+        if not disagrees:
+            among = named_experiments(target.description, candidates)
+            if len(among) == want:
+                return ExperimentChoice(
+                    tuple(among), "linked by the Coder and named in the target's text"
+                )
+            if len(linked) == want:
+                return ExperimentChoice(
+                    tuple(linked), "linked by the Coder; the text does not decide"
+                )
+    elif len(named) == want and set(linked) <= set(named):
+        return ExperimentChoice(
+            tuple(named), "named in the target's text by their parameter values"
+        )
     return ExperimentChoice(
         (),
         f"cannot tell which experiment{'s' if want > 1 else ''} this target is about "
