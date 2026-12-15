@@ -227,11 +227,14 @@ def choose_experiments(
 
 
 def _spoken(text: str, values: Mapping[str, Mapping[str, Any]]) -> dict[str, set[str]]:
-    """Per distinguishing parameter, the values `text` names."""
+    """Per distinguishing parameter, the values `text` names. A value of several words is also
+    named when the text holds all of them ("SGD with Nesterov momentum" for sgd_nesterov)."""
     spoken: dict[str, set[str]] = {}
+    heard = set(re.findall(r"[a-z0-9]+", text.lower()))
     for params in values.values():
         for name, value in params.items():
-            if mentions(text, value) is not None:
+            words = re.findall(r"[a-z0-9]+", value.lower()) if isinstance(value, str) else []
+            if mentions(text, value) is not None or (len(words) > 1 and set(words) <= heard):
                 spoken.setdefault(name, set()).add(repr(value))
     return spoken
 
@@ -262,8 +265,8 @@ def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) ->
         # Linked nowhere: a third experiment that shares what the pair shares may be part of the
         # claim under a name code does not recognise ("SGD Nesterov"), so the pair is not assumed.
         first = values[agreeing[0]]
-        shared = [n for n, v in first.items() if all(values[k].get(n) == v for k in agreeing)]
-        siblings = [k for k in values if all(values[k].get(n) == first[n] for n in shared)]
+        shared = [n for n in spoken if all(values[k].get(n) == first.get(n) for k in agreeing)]
+        siblings = [k for k in values if all(values[k].get(n) == first.get(n) for n in shared)]
         covered = covered and len(siblings) == want
     if len(agreeing) == want and covered:
         # An ordering keeps the text's order, read from the values that tell the chosen ones apart.
@@ -282,19 +285,21 @@ def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) ->
 def experiment_for_label(
     target: TargetData, label: str | None, experiments: Sequence[ExperimentData]
 ) -> str | None:
-    """The one experiment a figure's series label names, under the same rules as
-    `choose_experiments`. The target's description counts too, except for a parameter the label
-    names itself (a figure about two widths has one label per width)."""
+    """The one experiment a figure's series label names. The target's description counts too,
+    except for a parameter the label names itself (a figure about two widths has one label per
+    width). Together they must single out one of all written experiments: a label may hold a name
+    code does not know, so a link never fills in what it leaves open, it can only disagree."""
     written = target.written or tuple(experiments)
     values = distinguishing(written)
     by_label = _spoken(label or "", values)
     if not by_label:
         return None
     spoken = _spoken(target.description, values) | by_label
-    linked = [e.key for e in written if target.id in e.linked]
-    agreeing = [key for key in linked or values if _agrees(values[key], spoken)]
-    ran = {e.key for e in experiments}
-    return agreeing[0] if len(agreeing) == 1 and agreeing[0] in ran else None
+    agreeing = [key for key in values if _agrees(values[key], spoken)]
+    linked = {e.key for e in written if target.id in e.linked}
+    if len(agreeing) != 1 or (linked and agreeing[0] not in linked):
+        return None
+    return agreeing[0] if agreeing[0] in {e.key for e in experiments} else None
 
 
 def to_paper_scale(

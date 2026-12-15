@@ -203,9 +203,11 @@ def test_a_wrong_link_or_a_missing_run_is_never_judged_on_another_experiment(
     assert choose_experiments(target, with_runs, want=want).keys == ()
 
 
-def test_a_series_label_is_read_among_the_linked_experiments() -> None:
+def test_a_series_label_names_one_experiment_that_ran() -> None:
     written = _adam({f"mnist_{o}": {"T"} for o in ("adam", "adagrad", "sgd_nesterov")})
-    target = TargetData("T", "curve", "Cost", "cost", "train", True, True, written=tuple(written))
+    target = TargetData(
+        "T", "curve", "MNIST cost", "cost", "train", True, True, written=tuple(written)
+    )
     assert experiment_for_label(target, "Adam", written) == "mnist_adam"
     assert (
         experiment_for_label(target, "Adam", [e for e in written if e.key != "mnist_adam"]) is None
@@ -219,7 +221,9 @@ def test_a_series_label_is_read_among_the_linked_experiments() -> None:
         ("IMDB training cost", "Adam", None),
         ("Cost", "MNIST Adam", "mnist_adam"),
         ("MNIST training cost", "Adagrad", "mnist_adagrad"),
+        ("MNIST training cost", "SGD Nesterov", "mnist_sgd_nesterov"),
         ("Cost", "AdaMax", None),
+        ("Cost", "MNIST AdaMax", None),
     ],
 )
 def test_a_series_label_never_accepts_a_link_the_text_contradicts(
@@ -232,10 +236,26 @@ def test_a_series_label_never_accepts_a_link_the_text_contradicts(
     assert experiment_for_label(target, label, written) == key
 
 
-def test_an_unlinked_claim_is_not_a_pair_when_a_third_experiment_shares_its_setting() -> None:
-    text = "MNIST: Adam beats Adagrad, both better than SGD Nesterov"
+@pytest.mark.parametrize("label", ["MNIST SGD Nesterov", "MNIST AdaMax"])
+def test_an_unknown_name_in_a_label_is_never_filled_in_by_the_link(label: str) -> None:
+    written = _adam({"mnist_adam": {"T"}})
+    target = TargetData("T", "curve", "Cost", "cost", "train", True, True, written=tuple(written))
+    assert experiment_for_label(target, label, written) is None
+
+
+@pytest.mark.parametrize("momentum", [{}, {"sgd": 0.9}, {"sgd": 0.9, "ada": 0.0}])
+@pytest.mark.parametrize("third", ["SGD Nesterov", "the momentum method"])
+def test_an_unlinked_claim_is_not_a_pair_when_a_third_experiment_shares_its_setting(
+    momentum: dict[str, float], third: str
+) -> None:
+    text = f"MNIST: Adam beats Adagrad, both better than {third}"
+    experiments = []
+    for e in _adam({}):
+        extra = next((v for k, v in momentum.items() if k in e.key), None)
+        own = {} if extra is None else {"momentum": extra}
+        experiments.append(replace(e, params={**e.params, **own}))
     target = TargetData("T", "ordering", text, "cost", "train", True, True)
-    assert choose_experiments(target, _adam({}), want=2).keys == ()
+    assert choose_experiments(target, experiments, want=2).keys == ()
 
 
 def test_a_link_the_text_contradicts_is_undecided() -> None:
