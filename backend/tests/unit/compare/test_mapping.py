@@ -212,6 +212,32 @@ def test_a_series_label_is_read_among_the_linked_experiments() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("description", "label", "key"),
+    [
+        ("Cost", "IMDB Adam", None),
+        ("IMDB training cost", "Adam", None),
+        ("Cost", "MNIST Adam", "mnist_adam"),
+        ("MNIST training cost", "Adagrad", "mnist_adagrad"),
+        ("Cost", "AdaMax", None),
+    ],
+)
+def test_a_series_label_never_accepts_a_link_the_text_contradicts(
+    description: str, label: str, key: str | None
+) -> None:
+    written = _adam({f"mnist_{o}": {"T"} for o in ("adam", "adagrad", "sgd_nesterov")})
+    target = TargetData(
+        "T", "curve", description, "cost", "train", True, True, written=tuple(written)
+    )
+    assert experiment_for_label(target, label, written) == key
+
+
+def test_an_unlinked_claim_is_not_a_pair_when_a_third_experiment_shares_its_setting() -> None:
+    text = "MNIST: Adam beats Adagrad, both better than SGD Nesterov"
+    target = TargetData("T", "ordering", text, "cost", "train", True, True)
+    assert choose_experiments(target, _adam({}), want=2).keys == ()
+
+
 def test_a_link_the_text_contradicts_is_undecided() -> None:
     target = TargetData("T", "scalar", "Accuracy with 8 hidden units", "accuracy", None, True, True)
     experiments = [_experiment("hidden_6", 6, {"T"}), _experiment("hidden_8", 8, set())]

@@ -226,6 +226,20 @@ def choose_experiments(
     return choice
 
 
+def _spoken(text: str, values: Mapping[str, Mapping[str, Any]]) -> dict[str, set[str]]:
+    """Per distinguishing parameter, the values `text` names."""
+    spoken: dict[str, set[str]] = {}
+    for params in values.values():
+        for name, value in params.items():
+            if mentions(text, value) is not None:
+                spoken.setdefault(name, set()).add(repr(value))
+    return spoken
+
+
+def _agrees(params: Mapping[str, Any], spoken: Mapping[str, set[str]]) -> bool:
+    return all(repr(params.get(name)) in said for name, said in spoken.items())
+
+
 def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) -> ExperimentChoice:
     if want == 1 and len(written) == 1:
         return ExperimentChoice((written[0].key,), "the only experiment")
@@ -239,19 +253,18 @@ def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) ->
         )
     values = distinguishing(written)
     named = named_experiments(target.description, written)
-    # Per parameter, the values the text names.
-    spoken: dict[str, set[str]] = {}
-    for params in values.values():
-        for name, value in params.items():
-            if mentions(target.description, value) is not None:
-                spoken.setdefault(name, set()).add(repr(value))
-    pool = linked or named
-    agreeing = [
-        key for key in pool if all(repr(values[key].get(n)) in said for n, said in spoken.items())
-    ]
+    spoken = _spoken(target.description, values)
+    agreeing = [key for key in linked or named if _agrees(values[key], spoken)]
     covered = want == 1 or all(
         said <= {repr(values[key].get(n)) for key in agreeing} for n, said in spoken.items()
     )
+    if want > 1 and not linked and len(agreeing) == want:
+        # Linked nowhere: a third experiment that shares what the pair shares may be part of the
+        # claim under a name code does not recognise ("SGD Nesterov"), so the pair is not assumed.
+        first = values[agreeing[0]]
+        shared = [n for n, v in first.items() if all(values[k].get(n) == v for k in agreeing)]
+        siblings = [k for k in values if all(values[k].get(n) == first[n] for n in shared)]
+        covered = covered and len(siblings) == want
     if len(agreeing) == want and covered:
         # An ordering keeps the text's order, read from the values that tell the chosen ones apart.
         chosen = [e for e in written if e.key in agreeing]
@@ -269,12 +282,19 @@ def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) ->
 def experiment_for_label(
     target: TargetData, label: str | None, experiments: Sequence[ExperimentData]
 ) -> str | None:
-    """The one experiment a figure's series label names, under the same rules: among the linked
-    experiments when there are any, decided over all written ones, and only if it has runs."""
+    """The one experiment a figure's series label names, under the same rules as
+    `choose_experiments`. The target's description counts too, except for a parameter the label
+    names itself (a figure about two widths has one label per width)."""
     written = target.written or tuple(experiments)
-    linked = {e.key for e in written if target.id in e.linked}
-    named = [k for k in named_experiments(label or "", written) if not linked or k in linked]
-    return named[0] if len(named) == 1 and named[0] in {e.key for e in experiments} else None
+    values = distinguishing(written)
+    by_label = _spoken(label or "", values)
+    if not by_label:
+        return None
+    spoken = _spoken(target.description, values) | by_label
+    linked = [e.key for e in written if target.id in e.linked]
+    agreeing = [key for key in linked or values if _agrees(values[key], spoken)]
+    ran = {e.key for e in experiments}
+    return agreeing[0] if len(agreeing) == 1 and agreeing[0] in ran else None
 
 
 def to_paper_scale(
