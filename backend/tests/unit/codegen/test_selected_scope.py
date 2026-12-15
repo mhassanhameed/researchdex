@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from app.codegen.bundle import Bundle, check_sources, load_experiments, unread_parameters
 from app.codegen.params import ResolvedParameter
 from app.codegen.prompts import SELECTED_RULES, CoderInput, opening
@@ -17,8 +19,11 @@ from app.codegen.scopes import (
     scope_rule_name,
     scoped_compute,
 )
-from app.codegen.service import run_config
+from app.codegen.service import SmokeRunner, dataset_layouts, run_config
+from app.compute.backend import SandboxState
 from app.compute.datasets import REGISTRY
+from app.compute.fake import FakeBackend
+from app.compute.smoke import RunOutcome
 from app.contracts.execution import Fidelity
 from app.contracts.extraction import ComputeClass, ProvenanceLabel
 
@@ -70,6 +75,50 @@ def test_the_coder_is_told_what_each_offered_dataset_holds() -> None:
         if not spec.unpack:  # a repository's files are listed in the opening already
             assert spec.layout, name
             assert all(remote.name in spec.layout for remote in spec.files), name
+
+
+def test_two_names_of_one_dataset_share_one_layout_line() -> None:
+    layouts = dataset_layouts(["cifar10", "cifar-10", "mnist", "pygcn"])
+    assert set(layouts) == {"cifar-10 or cifar10", "mnist"}
+    assert layouts["cifar-10 or cifar10"] == REGISTRY["cifar10"].layout
+
+
+@pytest.mark.parametrize("strict", [True, False])
+async def test_a_smoke_run_never_supplies_a_required_value_the_code_left_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, strict: bool
+) -> None:
+    """Review, Dec 2026: an ASSUMED value the rules say to leave out was still sent at L0, so the
+    harness refused the run. The planner already skipped it."""
+    bundle = _bundle(tmp_path, ["lr: float", "epochs: int = 3"])
+    experiment = {
+        "key": "e", "description": "d", "params": {}, "targets": ["T1"], "metrics": ["error"],
+        "probe": {"crop_size": 4},
+    }  # fmt: skip
+    bundle.write("experiments.json", json.dumps({"experiments": [experiment], "not_run": []}))
+    experiments, _ = load_experiments(bundle, target_refs={"T1"}, datasets=set(), strict=True)
+    assert experiments is not None
+    parameters = [
+        ResolvedParameter(name, f"p.{name}", value, ProvenanceLabel.ASSUMED, "first alternative",
+                          (str(value),), required=True)
+        for name, value in (("lr", 0.1), ("crop_size", 32))
+    ]  # fmt: skip
+    sent: list[dict[str, Any]] = []
+
+    async def capture(_backend: Any, spec: Any, **_: Any) -> RunOutcome:
+        sent.append(json.loads(spec.run_config)["params"])
+        return RunOutcome(key="e", exit=None, state=SandboxState.EXITED)
+
+    async def image(_: list[str]) -> str:
+        return "image"
+
+    async def no_datasets(_: list[str]) -> tuple[()]:
+        return ()
+
+    monkeypatch.setattr("app.codegen.service.run_to_end", capture)
+    await SmokeRunner(FakeBackend(), image, no_datasets, parameters, strict=strict)(
+        bundle, experiments
+    )
+    assert sent == [{"lr": 0.1} if strict else {"lr": 0.1, "crop_size": 32}]
 
 
 def test_the_coder_is_told_that_a_stated_value_is_always_supplied() -> None:

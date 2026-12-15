@@ -72,7 +72,7 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
         "bundled with scikit-learn 1.9.1 in rdx-base-cpu",
         (),
         bundled=True,
-        layout="no files: call sklearn.datasets.load_digits()",
+        layout="no folder: never call ctx.dataset for it, call sklearn.datasets.load_digits()",
     ),
     "mnist": DatasetSpec(
         "mnist",

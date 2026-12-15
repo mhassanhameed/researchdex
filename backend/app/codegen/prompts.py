@@ -247,7 +247,10 @@ def opening(item: CoderInput) -> str:
     if item.selected_only:
         lines += SELECTED_RULES
         if item.layouts:
-            lines.append("What ctx.dataset(name) holds:")
+            lines.append(
+                "What ctx.dataset(name) holds (an experiment can open only the names in its own "
+                '"datasets" list):'
+            )
             lines += [f"- {name}: {layout}" for name, layout in sorted(item.layouts.items())]
     if item.repository:
         name, files = item.repository
