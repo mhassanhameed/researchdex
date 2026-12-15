@@ -786,3 +786,13 @@ Optuna TPE with the same simulation budget; ABC rejection.
   two claims stay undetermined. No margin, threshold or statistical test changed. Re-judging the
   56 stored revisions of the development database with both rules: 0 of 289 verdicts and no class
   differ. Stored verdicts keep the policy version they were made under.
+- **Verdict policy 1.5 (2026-12-15): the cap for assumed values reads the ledger too, decided after
+  seeing a result.** A ResNet-20 Study on the live site was STRONG within its scope although its
+  learning rate (0.1) is a high-impact ASSUMED ledger value, which U7 caps at APPROXIMATE. The cap
+  read only the runs' config diffs, and a diff lists only differences from the ledger, so an
+  assumption used exactly as the ledger gives it was never seen. The cap now also reads the
+  ASSUMED and DEFAULTED ledger values each run was given. U7 itself, every margin and every test
+  are unchanged; the correction can only lower a class. A value the run was given counts even if
+  the code ignores it (conservative). Re-judging the 58 stored revisions of the development
+  database with and without it: no class differs. That Study is judged again from its stored runs
+  (`scripts/rejudge_study.py`: no new run); its report says so and names the earlier class.

@@ -74,7 +74,7 @@ async def test_a_scope_confirmed_before_runs_gets_a_class_within_it(
         f"{revision.scoped_classification} within approved scope"
     )
     assert {e.target_id for e in report.scoped.excluded} == excluded
-    assert all(v.policy_version == "1.4" for v in verdicts)
+    assert all(v.policy_version == "1.5" for v in verdicts)
 
 
 async def test_a_scope_confirmed_after_the_first_run_gets_no_scoped_class(
