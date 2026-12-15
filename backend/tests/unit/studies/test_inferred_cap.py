@@ -53,7 +53,7 @@ def test_an_assumed_ledger_value_used_as_it_is_still_caps() -> None:
         _row("model.dropout", "ASSUMED", 0.5),  # never supplied to the run
     ]
     config = {"params": {"initial": 0.1, "optimizer": "SGD", "cifar": 128}}
-    found = unrecorded_ledger_values(config, [], rows, None)
+    found = unrecorded_ledger_values(config, set(), rows, None)
     assert {d.path: d.run_value for d in found} == {
         "optimization.learning_rate.initial": 0.1,
         "optimization.batch_size.cifar": 128,
@@ -67,5 +67,5 @@ def test_an_assumed_ledger_value_used_as_it_is_still_caps() -> None:
         path="optimization.learning_rate.initial", ledger_value=0.1, ledger_label="ASSUMED",
         run_value=0.2, reason="r", run_label="USER_CONFIRMED",
     )  # fmt: skip
-    again = unrecorded_ledger_values(config, [confirmed], rows, None)
+    again = unrecorded_ledger_values(config, {confirmed.path}, rows, None)
     assert [d.path for d in again] == ["optimization.batch_size.cifar"]

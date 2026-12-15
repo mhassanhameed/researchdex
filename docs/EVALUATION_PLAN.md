@@ -793,6 +793,8 @@ Optuna TPE with the same simulation budget; ABC rejection.
   assumption used exactly as the ledger gives it was never seen. The cap now also reads the
   ASSUMED and DEFAULTED ledger values each run was given. U7 itself, every margin and every test
   are unchanged; the correction can only lower a class. A value the run was given counts even if
-  the code ignores it (conservative). Re-judging the 58 stored revisions of the development
-  database with and without it: no class differs. That Study is judged again from its stored runs
-  (`scripts/rejudge_study.py`: no new run); its report says so and names the earlier class.
+  the code ignores it (conservative). A required value that no code reads is not given to a run
+  and does not cap; the report now names it. Re-judging the 58 stored revisions of the development
+  database with and without the change: no class differs (none of them was STRONG). That Study is
+  to be judged again from its stored runs (`scripts/rejudge_study.py`: no new run); its report will
+  name the earlier class, and the audit log keeps the replaced judgement whole.

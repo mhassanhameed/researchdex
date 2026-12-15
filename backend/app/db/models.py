@@ -800,7 +800,8 @@ class ComputeLedgerEntry(Base):
 
 # --------------------------------------------------------------------------- comparison (Stage 4)
 class Verdict(Base):
-    """One target's verdict for one revision (blueprint §5.2). Append-only: never updated."""
+    """One target's verdict for one revision (blueprint §5.2). Never updated; replaced only by
+    `Comparison.rejudge`, which keeps the old rows in the audit log."""
 
     __tablename__ = "verdicts"
     __table_args__ = (

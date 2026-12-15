@@ -19,7 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.events import Event, EventIn
 from app.contracts.parsed import ParsedPaper
 from app.core.artifacts import S3ArtifactStore
-from app.core.audit import record_audit
 from app.core.config import get_settings
 from app.core.events import EventBus, EventStore
 from app.db.models import Paper, Study
@@ -47,13 +46,6 @@ async def main() -> None:
     artifacts = S3ArtifactStore(settings)
 
     async def publish(session: AsyncSession, items: list[EventIn]) -> list[Event]:
-        record_audit(
-            session,
-            action="study.rejudged",
-            user_id=None,
-            target=str(args.study),
-            data={"note": args.note, "actor": "operator-script (rejudge_study)"},
-        )
         return [await events.append_in_session(session, item) for item in items]
 
     try:
@@ -65,7 +57,9 @@ async def main() -> None:
             key = parsed_key(paper)
         parsed = ParsedPaper.model_validate_json(await artifacts.get_bytes(key))
         comparison = Comparison(sessions, events, publish, _no_lease)
-        summary = await comparison.rejudge(args.study, args.note, parsed, apply=args.apply)
+        summary = await comparison.rejudge(
+            args.study, args.note, parsed, actor="operator-script (rejudge_study)", apply=args.apply
+        )
         sys.stdout.write(json.dumps({**summary, "written": args.apply}, indent=1) + "\n")
     finally:
         await redis.aclose()

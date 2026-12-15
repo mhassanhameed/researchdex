@@ -26,7 +26,7 @@ from app.contracts.comparison import (
 from app.core.audit import record_audit
 from app.core.errors import NotFoundError
 from app.db.models import ExperimentPlan, Report, Revision, Run, Study
-from app.studies.comparison import count_settings
+from app.studies.comparison import settings_used
 from app.studies.naming import experiment_names
 
 TOKEN_BYTES: Final = 32
@@ -105,16 +105,17 @@ async def _with_current_counts(session: AsyncSession, body: ComparisonOut) -> Co
     run_ids = {run_id for verdict in body.verdicts for run_id in verdict.run_ids}
     if not run_ids:
         return body
-    diffs = (await session.scalars(select(Run.config_diff).where(Run.id.in_(run_ids)))).all()
-    if len(diffs) != len(run_ids):
+    runs = (await session.scalars(select(Run).where(Run.id.in_(run_ids)))).all()
+    if len(runs) != len(run_ids):
         return body  # a run is gone: keep what was recorded
-    counted = count_settings(diff or [] for diff in diffs)
+    counted = await settings_used(session, body.revision_id, runs)
     if counted == body.settings:
         return body
     # Two counts of one report must not pass silently: say which this is.
     note = (
-        "The settings below are counted once per distinct setting. The shared copy and the "
-        "download of this older report count once per run."
+        "The settings below are counted once per distinct setting, with the assumed values taken "
+        "from the ledger as they are. The shared copy and the download of this older report keep "
+        "the count they were made with."
     )
     return body.model_copy(update={"settings": counted, "warnings": [*body.warnings, note]})
 

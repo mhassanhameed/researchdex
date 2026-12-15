@@ -1,16 +1,18 @@
 """COMPARING: verdicts, classification, diagnosis and the report snapshot (Stage 4).
 
 Loads the revision's records, runs the pure engine in `app.compare`, and writes the results once
-per revision (verdicts are append-only; a second worker finds them and stops). The Study then
-moves COMPARING → (DIAGNOSING →) CLASSIFIED.
+per revision (a second worker finds them and stops). The Study then moves COMPARING →
+(DIAGNOSING →) CLASSIFIED. Only `Comparison.rejudge`, an operator's correction, replaces a
+judgement, and it keeps the replaced one whole in the audit log (ADR 0013).
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from collections import Counter
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -19,7 +21,7 @@ from uuid import UUID
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.codegen.params import resolve_parameters
+from app.codegen.params import ResolvedParameter, resolve_parameters
 from app.codegen.scopes import excluded_by_scope
 from app.compare.classify import (
     Classification,
@@ -49,6 +51,7 @@ from app.contracts.execution import ConfigDiff, CostBasis, NotRun, PlanEntry, Ru
 from app.contracts.extraction import LedgerEntry, ProvenanceLabel
 from app.contracts.parsed import ParsedPaper
 from app.contracts.studies import StudyClassifiedPayload
+from app.core.audit import record_audit
 from app.core.errors import AppError
 from app.core.events import EventStore
 from app.core.logging import get_logger
@@ -149,6 +152,50 @@ def paper_seed_count(parameters: Sequence[Parameter]) -> int | None:
             if 2 <= count <= 1000:
                 return count
     return None
+
+
+REJUDGED: Final = "warning: judged again"
+
+
+def _columns(row: Any) -> dict[str, Any]:
+    """Every column of a stored row as JSON, for the audit log."""
+    values = {c.key: getattr(row, c.key) for c in row.__table__.columns}
+    return dict(json.loads(json.dumps(values, default=str)))
+
+
+def _rank(study_class: str | None) -> int:
+    return {"STRONG": 3, "APPROXIMATE": 2, "PARTIAL": 1}.get(study_class or "", 0)
+
+
+def _rejudged_note(
+    note: str,
+    before: tuple[str, str | None],
+    after: tuple[str, str | None],
+    old: Mapping[str, str],
+    new: Mapping[str, str],
+    versions: set[str],
+    version: str,
+) -> str:
+    """The disclosure on a Study judged again. Code states what changed; `note` is only the why."""
+
+    def classes(pair: tuple[str, str | None]) -> str:
+        return pair[0] + (f", and {pair[1]} within the approved scope" if pair[1] else "")
+
+    changed = Counter(
+        f"{old.get(t, 'none')} to {new.get(t, 'none')}"
+        for t in old.keys() | new.keys()
+        if old.get(t) != new.get(t)
+    )
+    verdicts = (
+        "Verdicts that changed: " + ", ".join(f"{n} from {k}" for k, n in sorted(changed.items()))
+        if changed
+        else "No single verdict changed"
+    )
+    return (
+        f"{REJUDGED.removeprefix('warning: ')} on {datetime.now(UTC):%Y-%m-%d} from the same "
+        f"stored runs (verdict policy {version}; before: {', '.join(sorted(versions)) or '?'}). "
+        f"The class was {classes(before)}. It is now {classes(after)}. {verdicts}. Why: {note}"
+    )
 
 
 class Comparison:
@@ -293,19 +340,30 @@ class Comparison:
 
     # ------------------------------------------------------------------ correct a judgement
     async def rejudge(
-        self, study_id: UUID, note: str, parsed: ParsedPaper | None = None, *, apply: bool
+        self,
+        study_id: UUID,
+        note: str,
+        parsed: ParsedPaper | None = None,
+        *,
+        actor: str,
+        apply: bool,
     ) -> dict[str, Any]:
         """Judge a classified Study again from its stored runs, after a fix to the rules' code.
 
         No run starts and nothing is spent. The new reasons say when and why it was judged again
-        and what the class was; the first judgement stays in the event log. A report that was
-        ever shared is a frozen promise to its readers, so such a Study is refused."""
+        and what the class was. The judgement it replaces is kept whole in the audit log: verdict
+        rows, diagnosis, both classes with their reasons, and the report. A report that was ever
+        shared is a frozen promise to its readers, so such a Study is refused."""
         policy = load_policy()
         async with self.sessions.begin() as session:
             study = await session.scalar(
                 select(Study).where(Study.id == study_id).with_for_update()
             )
-            if study is None or study.current_revision_id is None:
+            if (
+                study is None
+                or study.current_revision_id is None
+                or study.delete_requested_at is not None
+            ):
                 raise AppError("no such Study")
             revision = await session.get(Revision, study.current_revision_id)
             if revision is None or revision.classification is None:
@@ -341,12 +399,33 @@ class Comparison:
             }
             if not apply:
                 return summary
-            versions = ", ".join(sorted({v.policy_version for v in stored})) or "?"
-            said = (
-                f"judged again on {datetime.now(UTC):%Y-%m-%d} from the same stored runs (verdict "
-                f"policy {policy.version}; before: {versions}): {note} The class was {before[0]}"
-                + (f", and {before[1]} within the approved scope." if before[1] else ".")
+            if any(_rank(a) > _rank(b) for a, b in zip(after, before, strict=True)):
+                # A correction that makes a class better needs a person's decision, not a script.
+                raise AppError(f"the class would rise ({before} -> {after}); nothing was changed")
+            said = _rejudged_note(
+                note, before, after, old, new, {v.policy_version for v in stored}, policy.version
             )
+            diagnosis = await session.scalar(
+                select(DiagnosisRow).where(DiagnosisRow.revision_id == revision.id)
+            )
+            record_audit(
+                session,
+                action="study.rejudged",
+                user_id=None,
+                target=str(study_id),
+                data={
+                    "actor": actor,
+                    "note": note,
+                    "replaced": {
+                        "verdicts": [_columns(v) for v in stored],
+                        "diagnosis": _columns(diagnosis) if diagnosis is not None else None,
+                        "revision": _columns(revision),
+                        "report": report.snapshot if report is not None else None,
+                    },
+                },
+            )
+            earlier = [r for r in revision.reasons if str(r).startswith(REJUDGED)]
+            before_scoped = [r.removeprefix("warning: ") for r in earlier]
             for row in stored:
                 await session.delete(row)
             await session.execute(
@@ -355,7 +434,7 @@ class Comparison:
             revision.scoped_classification, revision.scoped_reasons = None, []
             revision.scope_excluded = []
             await session.flush()
-            items = self._write(
+            self._write(  # its events are for a first judgement; one event below says this one
                 session,
                 study,
                 revision,
@@ -366,9 +445,9 @@ class Comparison:
                 frozenset(loaded[2]["fitted"]),
                 scoped,
             )
-            revision.reasons = [*revision.reasons, f"warning: {said}"]
+            revision.reasons = [*revision.reasons, *earlier, f"warning: {said}"]
             if revision.scoped_reasons:
-                revision.scoped_reasons = [*revision.scoped_reasons, said]
+                revision.scoped_reasons = [*revision.scoped_reasons, *before_scoped, said]
             await session.flush()
             if report is not None:
                 body = await build_report(session, study, revision)
@@ -379,8 +458,10 @@ class Comparison:
                 revision_number=revision.number,
                 fake=False,
             ).model_dump(mode="json")
-            items.append(event(study, EventType.STUDY_CLASSIFIED, payload, AgentName.ORCHESTRATOR))
-            events = await self.publish(session, items)
+            events = await self.publish(
+                session,
+                [event(study, EventType.STUDY_CLASSIFIED, payload, AgentName.ORCHESTRATOR)],
+            )
         await self.events.publish_committed(events)
         return summary
 
@@ -718,7 +799,9 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
     labels: Counter[str] = Counter()
     for r in usable:
         recorded = [ConfigDiff.model_validate(raw) for raw in r.config_diff or []]
-        supplied = unrecorded_ledger_values(r.config or {}, recorded, parameters, scope)
+        supplied = unrecorded_ledger_values(
+            r.config or {}, {d.path for d in recorded}, parameters, scope
+        )
         for diff in [*recorded, *supplied]:
             labels[diff.run_label] += 1
             ledger = by_path.get(diff.path)
@@ -771,6 +854,13 @@ async def _load(session: AsyncSession, study_id: UUID, revision_id: UUID) -> Any
         "added_targets": {str(t.id): t.origin for t in rows if t.origin in ADDED_ORIGINS},
         "added_values": {p.path: p.origin for p in parameters if p.origin in ADDED_ORIGINS},
     }
+    unread = _never_read(implementation.experiments if implementation else {}, parameters, scope)
+    if unread:
+        facts["warnings"].append(
+            "The generated code never reads these settings, which the paper does not clearly "
+            "state, so what it did instead was not checked and does not cap the class: "
+            + ", ".join(unread)
+        )
     facts["scope"] = await _approved_scope(session, study_id, rows)
     deviations = [p.path for p in parameters if p.path.startswith("deviation.")]
     operator_items = [t.description for t in rows if t.origin == "operator"] + [
@@ -854,22 +944,10 @@ async def _approved_scope(session: AsyncSession, study_id: UUID, rows: Sequence[
     return Scope(study.run_scope, frozenset(str(t.id) for t in confirmed), approval)
 
 
-def unrecorded_ledger_values(
-    config: Mapping[str, Any],
-    recorded: Sequence[ConfigDiff],
-    parameters: Sequence[Parameter],
-    scope: str | None,
-) -> list[ConfigDiff]:
-    """The ASSUMED and DEFAULTED ledger values a run used that its config diff does not list.
-
-    A config diff says how a run differs from the ledger, so a value taken from the ledger as it
-    is leaves no entry, even when the ledger itself says ASSUMED. The cap (U7) is about what the
-    value rests on, not about a difference: without this, ResNet-20 was STRONG on 15 Dec 2026
-    with a high-impact ASSUMED learning rate."""
-    seen = {d.path for d in recorded}
-    params = config.get("params") or {}
+def _resolved(parameters: Sequence[Parameter], scope: str | None) -> list[ResolvedParameter]:
+    """The ledger with the run names the Coder and the planner used."""
     rows = {p.path: p for p in parameters if not excluded_by_scope(scope, p.path)}
-    resolved = resolve_parameters(
+    return resolve_parameters(
         [
             LedgerEntry(
                 path=p.path,
@@ -886,6 +964,61 @@ def unrecorded_ledger_values(
             for p in rows.values()
         ]
     )
+
+
+def _never_read(
+    planning: Mapping[str, Any], parameters: Sequence[Parameter], scope: str | None
+) -> list[str]:
+    """Paths of ASSUMED or DEFAULTED settings the planner left out because no code reads them."""
+    unread = set(planning.get("unread") or ())
+    if not unread:
+        return []
+    return [
+        p.path
+        for p in _resolved(parameters, scope)
+        if p.name in unread and p.label in {ProvenanceLabel.ASSUMED, ProvenanceLabel.DEFAULTED}
+    ]
+
+
+async def settings_used(
+    session: AsyncSession, revision_id: UUID, runs: Iterable[Run]
+) -> dict[str, int]:
+    """Distinct settings per label over these runs: recorded differences from the ledger, and the
+    ledger's own ASSUMED and DEFAULTED values the runs were given."""
+    revision = await session.get(Revision, revision_id)
+    study = await session.get(Study, revision.study_id) if revision is not None else None
+    parameters: Sequence[Parameter] = []
+    if revision is not None and revision.parameter_set_id is not None:
+        parameters = (
+            await session.scalars(
+                select(Parameter).where(Parameter.set_id == revision.parameter_set_id)
+            )
+        ).all()
+    diffs = []
+    for run in runs:
+        raw = list(run.config_diff or [])
+        recorded = {str(d.get("path")) for d in raw}
+        ledger = unrecorded_ledger_values(
+            run.config or {}, recorded, parameters, study.run_scope if study else None
+        )
+        diffs.append([*raw, *(d.model_dump(mode="json") for d in ledger)])
+    return count_settings(diffs)
+
+
+def unrecorded_ledger_values(
+    config: Mapping[str, Any],
+    recorded: Collection[str],
+    parameters: Sequence[Parameter],
+    scope: str | None,
+) -> list[ConfigDiff]:
+    """The ASSUMED and DEFAULTED ledger values a run used that its config diff does not list
+    (`recorded`: the paths it lists).
+
+    A config diff says how a run differs from the ledger, so a value taken from the ledger as it
+    is leaves no entry, even when the ledger itself says ASSUMED. The cap (U7) is about what the
+    value rests on, not about a difference: without this, ResNet-20 was STRONG on 15 Dec 2026
+    with a high-impact ASSUMED learning rate."""
+    params = config.get("params") or {}
     return [
         ConfigDiff(
             path=p.path,
@@ -896,10 +1029,11 @@ def unrecorded_ledger_values(
             run_label=p.label.value,
             inferable=p.inferable,
         )
-        for p in resolved
+        for p in _resolved(parameters, scope)
         if p.label in {ProvenanceLabel.ASSUMED, ProvenanceLabel.DEFAULTED}
         and p.source == "ledger"
-        and p.path not in seen
+        and p.config_field
+        and p.path not in recorded
         and p.name in params
     ]
 
@@ -1092,7 +1226,7 @@ async def build_report(session: AsyncSession, study: Study, revision: Revision) 
     )
     hypotheses = [HypothesisOut(**h) for h in (diagnosis.hypotheses if diagnosis else [])]
     # only the runs the verdicts used
-    settings = count_settings(r.config_diff or [] for r in used_runs.values())
+    settings = await settings_used(session, revision.id, used_runs.values())
     reasons = [r for r in revision.reasons if not str(r).startswith("warning: ")]
     warnings = [
         str(r).removeprefix("warning: ") for r in revision.reasons if str(r).startswith("warning: ")
