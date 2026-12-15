@@ -3,39 +3,51 @@
 **Turn a computational research paper into an executable, evidence-linked reproduction study,
 and say honestly how far the paper's results were reproduced.**
 
-You upload a paper (a PDF or an arXiv id). ResearchDex reads it, writes down every setting the
-experiment needs with the quote and page it came from, generates the experiment, runs it in a
-sandbox, compares the results with the paper's numbers using statistical equivalence tests, works
-out settings the paper leaves out, and reports a verdict produced by rules in code. Nothing is
-called "reproduced" unless those rules say so.
-
 ![Landing page](docs/ui/screenshots/landing-1440.png)
 
-## Features
+## 1. Problem and users
 
-- **Evidence-linked understanding.** A Method Spec, a Parameter Ledger and the paper's targets.
-  Every value carries a quote and a page that code checked against the PDF text, and exactly one
-  provenance label: STATED, DERIVED, DEFAULTED, ASSUMED, INFERRED, USER_CONFIRMED or REDUCED.
-- **Generated experiments behind an approval gate.** The experiment is written, smoke-tested at
-  L0 in a sandbox, and planned with its cost; nothing expensive runs before you approve it.
-- **Sandboxed execution.** Local Docker sandboxes for development, Modal sandboxes (gVisor) in
-  production; never in the API or worker process, never with network or secrets.
-- **Statistical comparison.** Each target is compared with the paper by an equivalence test with
-  two margins (verdict policy v1.3), with intervals over seeds.
-- **Rule-based classification.** Strong, Approximate, Partial, Failed, Inconclusive or Blocked,
-  with reasons generated from the verdicts.
-- **Inference of missing details.** Simulation-based inference from calibration targets only,
-  checked by simulation-based calibration (SBC) and held-out validation; then revise and re-run.
-- **Shareable reports and Reproduction Packages** that re-run everything without ResearchDex.
-- **Live pipeline canvas, Lab and Ops.** Watch every stage as events arrive, explore parameters,
-  and see costs and caps.
-- **Offline mode.** A static replay of recorded Studies that needs no backend or network.
+Many computational papers cannot be re-run from their text alone. Settings are left out
+(a learning rate, a weight decay, a schedule), numbers sit in tables and plots, and code is often
+missing. Checking a result by hand takes days of reading, coding and compute, and the outcome is
+usually a yes/no opinion with no record of what was assumed.
+
+ResearchDex is for:
+
+- **researchers and students** who want to know whether a published result holds before they
+  build on it;
+- **reviewers and reading groups** who want a checkable record of what a paper states, what it
+  leaves out, and what happened when it was run;
+- **lab and course leads** who want reproduction attempts that are comparable, budgeted and
+  auditable.
+
+You upload a paper (a PDF or an arXiv id) and tick the results you care about. ResearchDex writes
+down every setting the experiment needs, with the quote and page it came from; generates the
+experiment; runs it in a sandbox after you approve the plan and its cost; compares the results
+with the paper's numbers using statistical equivalence tests; can estimate settings the paper
+leaves out; and reports a class produced by rules in code. Nothing is called "reproduced" unless
+those rules say so.
 
 | Study overview with the pipeline canvas | Results |
 |---|---|
 | ![Study overview](docs/ui/screenshots/study-overview-1440.png) | ![Results](docs/ui/screenshots/study-results-1440.png) |
 
-## Architecture
+## 2. AI techniques, and why each one
+
+ResearchDex uses models only where judgement is needed, and puts code checks after every model
+output ("models propose, code verifies").
+
+| Technique | Where | Why this technique |
+|---|---|---|
+| **LLM-based NLP extraction** with typed (Pydantic) structured outputs | `backend/app/spec`, `backend/app/ingest` | Papers describe methods in free text, tables and symbols. A large language model can read them into a Method Spec, a Parameter Ledger and the paper's targets. Every proposed value must carry a quote and a page that code finds in the PDF text, and code (not the model) assigns the provenance label (STATED, DERIVED, DEFAULTED, ASSUMED, INFERRED, USER_CONFIRMED, REDUCED). |
+| **Tool-using coding agent** | `backend/app/codegen` | The experiment must be real, runnable code against a fixed harness interface. The agent writes files and calls a `run_smoke` tool that runs every experiment briefly (L0) in a sandbox, reads the failures and repairs them. Code checks the bundle statically (forbidden imports, placeholder metrics, required parameters, targets) before anything is planned. |
+| **Neural posterior estimation (NPE)** | `infer/` (`rdx-infer`) | When the paper omits a setting, the system can estimate it from the paper's own reported results by simulation: a mixture-density network on a 1D-CNN embedding learns q(θ \| x) from simulated runs. It is checked by simulation-based calibration (SBC) and validated on held-out targets; only calibration targets are used for fitting, and fitted targets are marked `fitted`. |
+| **Statistical equivalence testing** | `backend/app/compare` | "Same number" is the wrong question for noisy experiments. Each target is tested with a two one-sided test (TOST, α = 0.05, t interval over seeds) against two pre-registered margins (strict and approximate, `verdict_policy.yaml`); curves, orderings (bootstrap over seeds) and trends have their own rules. The class (Strong, Approximate, Partial, Failed, Inconclusive, Blocked) comes only from these rules. |
+
+Trust principles that follow from this: evidence-linked claims, sandboxed execution (generated
+code never runs in the API or worker, never with network or secrets), honest labels (reduced runs
+never yield Strong on absolute targets; inferred values are marked; cached results show the
+original run, date and hardware), and pre-registered evaluation.
 
 ```mermaid
 flowchart LR
@@ -55,128 +67,312 @@ flowchart LR
   compute --> modal[Modal sandboxes<br/>CPU / GPU]
 ```
 
-The API holds no business logic beyond its routes; domain modules live in `backend/app`
-(ingest, spec, codegen, compute, compare, inference, reports). Events are stored in Postgres and
-announced through Redis; the WebSocket replays stored events and then streams live ones
-(`docs/adr/0002-event-streaming.md`). Only `app/compute` may start processes or containers.
+## 3. Data and environment
 
-## The pipeline
+Experiments read data only through a registry of prepared datasets
+(`backend/app/compute/datasets.py`), mounted read-only into sandboxes without network. Licences
+below were checked on each official source page on 14 Dec 2026; where the source states none we
+say so instead of guessing.
 
-1. **Ingest.** Store the PDF; extract page-numbered text and figures.
-2. **Understand.** The model proposes a Method Spec, Parameter Ledger and targets as typed
-   (Pydantic) outputs; code verifies every quote and page against the PDF.
-3. **Plan and generate.** Code fills the gaps with labelled defaults or assumptions; the experiment
-   is generated, checked at L0 in a sandbox and planned with its cost.
-4. **Run.** Approved runs execute in sandboxes through a `ComputeBackend`, with checkpoints and
-   cached, labelled reuse.
-5. **Compare.** Equivalence tests per target, with two margins.
-6. **Classify and diagnose.** Rules in `app/compare` produce the class and its reasons.
-7. **Infer.** Missing settings are estimated from calibration targets only; fitted targets are
-   marked `fitted`; held-out targets validate the result.
-8. **Revise, re-run, report.** A new revision runs; the report and Reproduction Package record
-   everything, including what could not be reproduced.
+| Dataset | Used for | Official source | Copy ResearchDex downloads | Licence (as stated by the source) |
+|---|---|---|---|---|
+| **MNIST** (LeCun, Cortes, Burges) | Adam Figure 1 (logistic regression on MNIST) | <http://yann.lecun.com/exdb/mnist/> | `https://ossci-datasets.s3.amazonaws.com/mnist/` (PyTorch mirror) | **Licence not stated by source** (the official page is currently an empty directory listing) |
+| **CIFAR-10** (Krizhevsky, 2009) | ResNet-20 (He et al., Table 6) | <https://www.cs.toronto.edu/~kriz/cifar.html> | the official `cifar-10-python.tar.gz` | **Licence not stated by source**; the page asks users to cite Krizhevsky (2009), "Learning Multiple Layers of Features from Tiny Images" |
+| **IMDB Large Movie Review Dataset** (Maas et al., 2011) | Adam Figure 1 (bag-of-words logistic regression, 10,000 most frequent words) | <https://ai.stanford.edu/~amaas/data/sentiment/> | the Keras-preprocessed `imdb.npz` (`storage.googleapis.com/tensorflow/tf-keras-datasets/`) | **Licence not stated by source**; the page asks users to cite Maas et al., ACL-HLT 2011 |
+| **scikit-learn digits** (`load_digits`) | SynthPaper MLP cases | <https://scikit-learn.org/stable/datasets/toy_dataset.html> (copy of the UCI Optical Recognition of Handwritten Digits test set) | bundled with scikit-learn | scikit-learn page: **licence not stated by source** for the data; the UCI original states **CC BY 4.0** (<https://archive.ics.uci.edu/dataset/80>); scikit-learn itself is BSD-3-Clause |
+| **Cora** via **tkipf/pygcn** | GCN (Kipf & Welling, Table 2) in repository mode | <https://github.com/tkipf/pygcn> (pinned commit, `data/cora`) | GitHub codeload tarball of the pinned commit | Repository: **MIT** (Copyright 2017 Thomas Kipf). The Cora data in `data/cora`: **licence not stated by source** |
+| **SynthPapers** | evaluation (E1–E7) | this repository (`eval/synthpapers`) | generated locally | our own environment, **MIT** with this repository |
 
-## Trust principles
+**SynthPapers** are our self-developed evaluation environment: generated papers with a known
+ground truth (every value, hidden values, tables and curves), rendered to PDF, so extraction,
+inference and classification can be scored exactly. Negative controls (fabricated or
+structurally wrong papers) check that the system does not call a wrong result reproduced.
 
-- **Models propose, code verifies.** Every model output is a typed proposal that code validates
-  before anything depends on it.
-- **Evidence-linked claims.** Every extracted fact carries a quote and a page that code verified.
-  A label is never upgraded without evidence.
-- **Sandboxed code.** Generated or third-party code runs only in sandboxes without network or
-  secrets.
-- **Honest labels.** Classes come only from the verdict engine's rules. Reduced runs never yield
-  Strong on absolute targets; inferred values are marked inferred; cached results show the
-  original run, date and hardware.
-- **Pre-registered evaluation.** Criteria are written before measuring; reported numbers are never
-  replaced, and later fixes are reported as separate post-hoc results.
+**Compute environment.** Development uses local Docker sandboxes; production uses Modal sandboxes
+(gVisor), CPU or one GPU (L4/T4), with the `rdx-harness` package installed in the experiment image
+(`infra/images/base-cpu`, pinned lock file).
 
-## Tech stack
+## 4. Installation (from a fresh clone)
 
-| Area | Choice |
-|---|---|
-| Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, Procrastinate |
-| Data | PostgreSQL, Redis, S3-compatible storage (SeaweedFS, on the VM in production, backed up nightly) |
-| Models | Anthropic API through one LLM gateway (structured outputs, recorded responses in tests) |
-| Compute | Docker sandboxes (development), Modal sandboxes (production), `rdx-harness` in images |
-| Inference | `rdx-infer` (neural posterior estimation, SBC, held-out validation) |
-| Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS 4, TanStack Router + Query, ECharts |
-| Quality | ruff, mypy (strict), pytest, vitest, Playwright (Chromium + WebKit), GitHub Actions |
-| Deployment | One Azure VM, Docker Compose, Caddy, images in GHCR, digest-checked deploys |
-
-## Quick start (local)
-
-Requirements: Docker (Compose v2.24+), [uv](https://docs.astral.sh/uv/), pnpm, GNU Make.
-Full setup: [docs/SETUP.md](docs/SETUP.md).
+Requirements: Linux or macOS (Windows: WSL2), Docker with Compose v2.24+,
+[uv](https://docs.astral.sh/uv/), GNU Make and Git; pnpm for the frontend. About 10 GB
+of disk. Detailed per-OS steps: [docs/SETUP.md](docs/SETUP.md).
 
 ```bash
-make setup         # .env from .env.example, backend dependencies, git hooks
-make images        # sandbox images (experiments, PDF parser)
-make up-sandbox    # Postgres, Redis, SeaweedFS, API and worker with local Docker sandboxes
-make web-dev       # the app at http://localhost:5173
-make invite        # an invite code to register
+git clone https://github.com/mhassanhameed/researchdex.git
+cd researchdex
+make setup             # .env from .env.example, backend dependencies (uv), git hooks
+make test-unit         # the fast test tier: no database, no network, no spend
 ```
 
-Model calls replay recorded responses in development, tests and CI, so they cost nothing. Real
-calls happen only in the `make llm-*` / `coder-record` targets, under the caps in the Makefile.
-An end-to-end walkthrough on local Docker ($0) is in
-[docs/HUMAN_TEST_WALKTHROUGH.md](docs/HUMAN_TEST_WALKTHROUGH.md). The offline mode:
-`make demo-export && make demo-preview`.
+`make setup` installs the backend with uv from `backend/uv.lock` (Python 3.12 is fetched by uv
+if needed). The fast tier needs no Docker; `make up-deps` (below) is only for the integration
+tests and the running app. Pinned plain requirement files
+are also provided for pip users: `backend/requirements.txt`, `infer/requirements.txt` and
+`harness/requirements.txt` (generated with `uv export --no-hashes --no-dev`).
 
-## Tests
+## 5. Running
 
 ```bash
-make up-deps       # Postgres, Redis, SeaweedFS for the integration tests
-make check         # ruff, strict mypy, contract drift, all backend tests (what CI runs)
-make test-unit     # only the fast tests
-make web-check     # frontend types, lint, formatting and unit tests
-make e2e           # Playwright on Chromium and WebKit, phone and tablet sizes
-make test-sandbox  # sandbox security suite against real containers
+make images            # sandbox images (experiments, PDF parser)
+make up-sandbox        # Postgres, Redis, SeaweedFS, API and worker with local Docker sandboxes
+make web-install && make web-dev   # the app at http://localhost:5173
+make invite            # an invite code to register an account
 ```
 
-LLM calls in tests use recorded responses and compute uses a fake backend: tests never spend
-money.
+Model calls **replay recorded responses** unless live mode and an API key are configured, so
+development, tests and CI cost nothing. Real model calls and Modal compute run only where you set
+them up explicitly, under the spending caps in `.env` and the Makefile.
 
-## Deployment
-
-Production is one VM behind Caddy in Azure Austria East
-(<https://researchdex.austriaeast.cloudapp.azure.com>). A push to `main` builds the API and web
-images in GitHub Actions and pushes them to GHCR, tagged with the commit sha. Deploying is a
-separate manual step whose image digests are checked on the VM:
+All tests:
 
 ```bash
-make deploy tag=<commit sha> DEPLOY_HOST=<host> DEPLOY_USER=<user>
+make up-deps           # Postgres, Redis, SeaweedFS for the integration tests
+make check             # ruff, strict mypy, contract drift, all backend tests (what CI runs)
+make web-check         # frontend types, lint, formatting and unit tests
+make e2e               # Playwright on Chromium and WebKit
 ```
 
-Setup, smoke checks, rollback, backups and restore drills are in
-[docs/RUNBOOK.md](docs/RUNBOOK.md); the decisions are ADR 0015 and ADR 0016.
+The offline mode (a static replay of recorded Studies, no backend): `make demo-export &&
+make demo-preview`. Production deployment (one VM, Caddy, images in GHCR, digest-checked deploys)
+is in [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
-## Evaluation
+## 6. Evaluation
 
-The evaluation is pre-registered in [docs/EVALUATION_PLAN.md](docs/EVALUATION_PLAN.md).
-Results, including the criteria that were missed, are in `eval/results/`, on the app's
-Evaluation page, and in the Stage 7 report
-([docs/history/stage-7-report.md](docs/history/stage-7-report.md)). No LLM-as-judge scores are
-used.
+The evaluation is pre-registered in [docs/EVALUATION_PLAN.md](docs/EVALUATION_PLAN.md); numbers
+already reported are never replaced, and later fixes are reported as separate post-hoc results.
+Results files are in `eval/results/`; the full account is
+[docs/history/stage-7-report.md](docs/history/stage-7-report.md). No LLM-as-judge scores are
+used. Intervals are Wilson 95%.
 
-## Repository layout
+| ID | What it measures | Baseline |
+|---|---|---|
+| E1 | extraction recall of stated values, and false-STATED rate | gold ledgers |
+| E2 | tables and curves read exactly | gold values |
+| E3 | generated code passes L0 after repair | — |
+| E4 | false Strong/Approximate on negative controls | — |
+| E5 | inference: 90% interval coverage, and error against baselines | **library defaults** and an **LLM guess** of the missing value |
+| E6 | inference decisions (accepted / rejected / misspecified) | — |
+| E7 | following an edited value instead of memory | the unedited paper |
+| E8 | cost and latency to a class | — |
+| E9 | human effort | — |
 
-| Path | What |
-|---|---|
-| `backend/app/api` | HTTP and WebSocket routes |
-| `backend/app/core` | config, logging, errors, events, LLM gateway, artifact store |
-| `backend/app/{auth,studies,ingest,spec,codegen,compute,compare,inference,reports}` | domain modules |
-| `backend/app/contracts` | shared Pydantic contracts (JSON Schema in `contracts/schema`) |
-| `backend/app/db`, `backend/migrations` | SQLAlchemy models and Alembic migrations |
-| `backend/tests` | pytest (unit, integration, sandbox, recorded responses) |
-| `frontend/` | React + TypeScript SPA, including the offline mode build |
-| `harness/`, `infer/` | the package installed in experiment images; the inference engine |
-| `infra/` | sandbox images, production compose file, Caddy, deploy, backups |
-| `eval/`, `library/` | SynthPaper generator, canonical cases, evaluation scripts and results |
-| `docs/` | blueprint, ADRs, evaluation plan, runbook, project history ([index](docs/README.md)) |
+**Honest scoreboard (SynthPapers, of record):**
 
-## Team
+| ID | Criterion | Result | Met? |
+|---|---|---|---|
+| E1 recall | ≥ 0.85 | 78/84 = 0.929 [0.853, 0.967] | Met, supported |
+| E1 false-STATED | ≤ 0.02 | 0/78 [0, 0.047] | Met, not supported |
+| E2 tables exact | ≥ 0.95 | 41/48 = 0.854 [0.728, 0.928] | **Missed** (48/48 post hoc) |
+| E2 curves | ≤ 0.5% per curve | 74/80 | **Not met** (6 log-axis misses; 80/80 post hoc) |
+| E3 L0 after repair | ≥ 0.90 | 10/10 [0.72, 1.0] | Met, not supported |
+| E4 false Strong/Approx. | ≤ 0.05 | 0/4 [0, 0.49] (only 2 controls ran) | Met, not supported |
+| E5 coverage | in [0.8, 0.97] | 2/2 (MLP learning rate) | **Not met** (n = 2) |
+| E5 vs baselines | log error | closer than both baselines (library default, LLM guess) in 2/2 | — |
+| E6 | inference accepted | none accepted | — |
+| E7 edit-following | ≥ 0.90 | 9/9 [0.70, 1.0] | Met, not supported |
+| E8 cost/latency | reported | median 3.1 min to a class; model cost $0.047 | — |
+| E9 human effort | reported | **not measured** (every action was an automation operator's) | — |
 
-ResearchDex is built by **Hassan**, **Yousaf** and **Azaan**.
+**Real papers** (Barabási & Albert 1999, Vicsek et al. 1995, Pastor-Satorras & Vespignani 2001,
+Welling & Teh 2011; never pooled with SynthPapers): E1 recall **3/45 = 6.7%** of record
+(16/45 = 35.6% post hoc), false-STATED 1/4 — both **missed**. E7 on edited copies 3/4 (missed).
+E5 on masked copies: no masked value reached a posterior (not measurable). The LLM-guess baseline
+recovered 3 of 4 masked values exactly, by its own account from memory of the published papers,
+so on famous papers it is a memory baseline, not an estimate from the text.
+
+**Canonical real reproductions (Stage 7):** ResNet-20 on CIFAR-10 (He et al.): whole paper
+INCONCLUSIVE, within the approved scope **APPROXIMATE** (2 of 3 L3 runs finished; d = −0.355,
+90% CI [−1.204, 0.494]); its first attempt had all three L3 runs fail (two timeouts, one
+out-of-memory), which the run limits changed in Dec 2026 address.
+
+## 7. Results of the Dec 2026 runs (ResNet and Adam)
+
+Two kinds of run, kept apart: a **replay** run uses the model calls recorded earlier
+(extraction and Coder) with fresh compute; a **live** run goes through the same HTTP API the UI
+uses, with real model calls. Every Study, failed ones included, is kept in the database.
+
+**ResNet (arXiv 1512.03385), ResNet-20 on CIFAR-10, paper 8.75 % test error (Table 6, p. 7).**
+
+*Replay run* (Study `78439441`). The code was not written tonight: it came from the recorded
+Stage 7 Coder conversation, replayed at no model cost, as was the extraction. The
+runs were new. The T4 pilot and the three full-length seeds ran on 14–15 Dec. The L4 pilot was
+reused from Stage 7 and is labelled reused. The pilots projected a full run at 1278 s on L4 and
+1790 s on T4. Three full-length (L3, 64k iterations) seeds on L4 with the new 3600 s limit took
+781–1269 s and gave **7.97 %, 8.26 %, 8.53 %** (mean 8.25 %; d = −0.50,
+90 % CI [−0.97, −0.02]). Verdict `equivalent_approximate`, capped at APPROXIMATE because the
+filter widths 16/32/64 are ASSUMED. Class: **APPROXIMATE within the approved scope**; whole paper
+**INCONCLUSIVE**: the run used Stage 7's registered approved scope (ResNet-20 on CIFAR-10 only;
+policy 1.3), so the paper's other targets were not run. Run cost $1.31.
+
+*Live run* (5 Studies). The path worked up to the full-length runs:
+- upload;
+- confirm only the ResNet-20 result, which generates the scope (the paper's other results become
+  "not selected by the user");
+- live Coder (L0 passed after 4 repair rounds);
+- pilots on L4, T4 and CPU: 6.1 s per unit on L4, so about 17 min per full run;
+- the plan's measured decision: "measured L3 fits: 17 min projected on L4, limit 3600 s per run";
+- the L2 fallback cancelled.
+
+The full-length runs were then refused by the session's own $7 Modal cap, which reserves each
+open sandbox at its 1 h worst case. On the way, the live runs found three bugs, fixed in main
+(the live site gets them at its next deployment):
+- a sandbox Modal handed back late crashed code generation;
+- a new Study ignored the configured budget;
+- a flaky read of a dataset volume failed finished runs.
+
+Extraction lists ResNet-110 CIFAR-10 (6.43 %), not ResNet-20, so the ResNet-20 result was added
+through the API (badged "Added by you"); the UI has no form for that yet.
+
+**Adam (arXiv 1412.6980), Figure 1: L2-regularised logistic regression on MNIST and on IMDB
+bag-of-words (10,000 words); Adam vs SGD with Nesterov momentum vs AdaGrad.** Live run only
+(Study `824099b6`).
+
+Setup:
+- The two Figure 1 results were confirmed; the MLP and CNN results became "not selected by
+  the user".
+- The paper does not state the weight decay. It was set to 1e-4 on the plan's "Values the paper
+  doesn't give" field, so it is labelled USER_CONFIRMED in the approved plan and in every run's
+  settings. The Parameter Ledger row still reads ASSUMED with no value, and the report does not
+  list it (see the limitations in section 8). The operator set it on a local test account.
+- The live Coder's first draft declared a field it never read. The new rule refused it, and the
+  second round passed.
+- The pilots chose CPU for five of the six experiments. One IMDB experiment ran on L4, at
+  $0.03 per run.
+
+All 18 full-length runs (3 seeds × 3 optimisers × 2 datasets, 45 epochs) finished. They cost
+$0.83 including pilots (ledger). Final training cost, mean of 3 seeds (first epoch → last):
+
+| | Adam | SGD Nesterov | AdaGrad |
+|---|---|---|---|
+| MNIST | 1.498 → **0.407** | 2.073 → 1.025 | 2.084 → 1.917 |
+| IMDB BoW | 0.622 → **0.390** | 0.680 → 0.578 | 0.671 → 0.648 |
+
+The paper's claims are:
+- MNIST: Adam ≈ SGD Nesterov, both faster than AdaGrad;
+- IMDB: Adam ≈ AdaGrad, both far better than SGD Nesterov.
+
+Our runs put Adam first on both, and AdaGrad last on IMDB. All three optimisers used the same
+ASSUMED learning rate (1e-3). The paper tuned each optimiser's rate, which is the likeliest cause.
+
+Class: **INCONCLUSIVE** within the approved scope and for the whole paper. The verdict rules
+could not tell which experiments each result is about: the MNIST result's text names "Adam" and
+"AdaGrad", which also match the IMDB experiments. The rules did not guess.
+
+No class was capped by the USER_CONFIRMED weight decay. Today's rules cap ASSUMED, DEFAULTED and
+INFERRED values, not USER_CONFIRMED ones; whether they should is an open decision.
+
+**Spend for all of the above:** $3.04 on Modal by the ledger ($3.74 by the stage log, which
+counts whole sandbox lifetimes; cap $7) and $0.37 on the model API (cap $5).
+
+## 8. Analysis
+
+**What works.** Evidence-linked extraction on generated papers is accurate (E1 0.93, no
+false-STATED). Generated code reliably passes its smoke test after repair (E3 10/10). The verdict
+rules did not call any negative control reproduced (E4). The full pipeline runs real GPU
+experiments end to end with budgets, pilots, checkpoints and resumption, and its classes are
+conservative: ResNet-20 reached APPROXIMATE within scope, not Strong, because the run rests on
+ASSUMED values.
+
+**What does not work yet.**
+
+- **Extraction on real papers** is the weakest part: 6.7% recall of record. Real papers name
+  parameters by symbol (`m0 = m = 5`), and code's check that ties a number to its parameter was
+  too literal. Fixes raised it to 35.6% post hoc; 21 of 45 stated rows are still not extracted
+  at all (coverage, not checking).
+- **Inference** has not been accepted on any case: the posterior checks reject or flag
+  misspecification, and the prior library has no entries for most real papers' parameters.
+- **Small samples.** Many criteria are "met, not supported": with n = 2–10, the intervals are
+  wide.
+- **Human effort (E9)** was not measured.
+
+**Limitations.**
+
+- **Datasets outside the prepared registry cannot run.** A paper whose experiments need, for
+  example, WMT translation data (Vaswani et al., "Attention Is All You Need") or ImageNet is
+  classified Blocked or runs only its in-registry parts; the plan lists what was not run and why.
+- Full ImageNet-scale training (C4) does not fit one sandbox; the plan measures the full run with
+  an L1 pilot and runs it at L3 only when it fits the per-run limit and the budget, otherwise a
+  declared, never-comparable L2 reduction.
+- One GPU per run; no multi-GPU training (ResNet's batch normalisation over 2 GPUs is recorded as
+  an ASSUMED deviation).
+
+Open points accepted on 15 Dec 2026 ([ADR 0018](docs/adr/0018-measure-dont-block.md)):
+
+- **Unread parameters are not labelled in the report.** When the generated code does not read a
+  parameter, the planner neither supplies nor labels it. The plan lists such parameters at the
+  approval gate; the report does not.
+- **USER_CONFIRMED does not cap the class.** The rules cap only ASSUMED, DEFAULTED and INFERRED
+  values. A value set at the approval gate is labelled USER_CONFIRMED in the plan and in each
+  run's settings, but the Parameter Ledger row keeps its earlier label and the report does not
+  list it.
+- **ResNet-20 is not extracted, and the UI cannot add a target.** Extraction of arXiv 1512.03385
+  lists the ResNet-110 CIFAR-10 result and the ImageNet results; a target can be added only
+  through the API (`POST /api/v1/studies/{id}/targets`).
+- **The Modal cap reserves each run at its worst case** (its time limit at the hardware's rate).
+  A cap can therefore refuse runs whose actual cost would fit, and a refused run blocks the Study.
+- **Adam's targets map ambiguously to experiments.** A target whose text names the optimisers
+  also matches the other dataset's experiments, so its verdict is undetermined and the class is
+  INCONCLUSIVE.
+
+**Improvements.** Broaden extraction coverage on real papers (symbol-aware parameter ties, table
+rows); add priors for common ML and physics parameters so inference can start; more datasets in
+the registry (with licences checked); multi-GPU runs for C3/C4 papers; measure human effort with
+real users.
+
+## 9. Team contributions
+
+ResearchDex is built by **Hassan**, **Yousaf** and **Azaan**. Areas of ownership, as assigned in
+the [team guide](docs/TEAM_GUIDE.md):
+
+- **Hassan** — platform (repository, CI and quality gates, database and migrations, event system
+  with WebSocket replay, job queue, deployment, offline mode) and the entire frontend.
+- **Yousaf** — documents and evidence (PDF ingestion, figures and tables), the Method Spec and
+  extraction, the model layer and orchestration, and the paper library.
+- **Azaan** — code generation, the sandbox and execution, verification and experiments.
+
+The evaluation runners and results are shared work (Yousaf and Azaan in the guide).
+
+## 10. Acknowledgements
+
+**Papers reproduced or used as canonical cases:** K. He, X. Zhang, S. Ren, J. Sun, "Deep Residual
+Learning for Image Recognition" (CVPR 2016, arXiv:1512.03385); D. P. Kingma, J. Ba, "Adam: A
+Method for Stochastic Optimization" (ICLR 2015, arXiv:1412.6980); T. N. Kipf, M. Welling,
+"Semi-Supervised Classification with Graph Convolutional Networks" (ICLR 2017, arXiv:1609.02907);
+Y. LeCun, L. Bottou, Y. Bengio, P. Haffner, "Gradient-Based Learning Applied to Document
+Recognition" (Proc. IEEE 1998); A.-L. Barabási, R. Albert, "Emergence of Scaling in Random
+Networks" (Science 1999); T. Vicsek et al., "Novel Type of Phase Transition in a System of
+Self-Driven Particles" (PRL 1995); R. Pastor-Satorras, A. Vespignani, "Epidemic Spreading in
+Scale-Free Networks" (PRL 2001); M. Welling, Y. W. Teh, "Bayesian Learning via Stochastic Gradient
+Langevin Dynamics" (ICML 2011).
+
+**Datasets:** MNIST (Y. LeCun, C. Cortes, C. J. C. Burges); CIFAR-10 (A. Krizhevsky, 2009); IMDB
+Large Movie Review Dataset (A. L. Maas et al., ACL-HLT 2011); Optical Recognition of Handwritten
+Digits (E. Alpaydin, C. Kaynak, UCI, 1998) as packaged in scikit-learn; Cora (P. Sen et al., AI
+Magazine 2008) as shipped in tkipf/pygcn.
+
+**Public code:** [tkipf/pygcn](https://github.com/tkipf/pygcn) (MIT), run unmodified in repository
+mode.
+
+**Methods:** two one-sided tests for equivalence (D. J. Schuirmann, 1987); neural posterior
+estimation (G. Papamakarios, I. Murray, 2016; D. Greenberg, M. Nonnenmacher, J. Macke, 2019);
+mixture density networks (C. M. Bishop, 1994); simulation-based calibration (S. Talts et al.,
+2018).
+
+**Libraries and services:** FastAPI, Uvicorn, Pydantic and pydantic-settings, SQLAlchemy, asyncpg,
+psycopg, Alembic, Procrastinate, Redis (redis-py), structlog, prometheus-client, pgvector,
+argon2-cffi, aioboto3, python-multipart, HTTPX, PyMuPDF, RapidFuzz, NumPy, SciPy, PyTorch,
+torchvision, scikit-learn, pandas, PyYAML, PyJWT, docker (Python SDK), packaging, the Anthropic
+Python SDK and API, Modal; React, React DOM, TanStack Router, Query and Virtual, Radix UI,
+Tailwind CSS, class-variance-authority, clsx, tailwind-merge, zustand, ECharts, lucide-react,
+PDF.js (pdfjs-dist) and react-pdf, prism-react-renderer, Fontsource (Inter, Bricolage Grotesque,
+Martian Mono), Vite, TypeScript, ESLint, Prettier, Vitest, Testing Library, jsdom, Playwright,
+axe-core, openapi-typescript; ruff, mypy, pytest, Hypothesis, uv, pnpm; PostgreSQL, SeaweedFS,
+Caddy, Docker, gVisor, GitHub Actions.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). Datasets and third-party code keep their own terms (section 3).
 
 ## Contributing and security
 
