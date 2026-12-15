@@ -18,7 +18,7 @@ Hassan is the only developer: one branch per stage, Hassan merges after green CI
 
 ## Gates before any code
 1. **Blueprint v2.1** is produced in Slice 0 from v2.0 using Hassan's exact edits; no file is copied in.
-2. **Baseline not yet run.** `make check` starts containers and writes caches, which plan mode forbids. First action after approval: `make up-deps && make check`; quote the results; stop and report if not green.
+2. **Baseline not yet run.** `make check` starts containers and writes caches, which planning does not allow. First action after approval: `make up-deps && make check`; quote the results; stop and report if not green.
 3. **Tooling Hassan installs** (the hook blocks piped installers; `sudo` is interactive):
    - Linux Node 22 and pnpm (Hassan installing now). **Hard gate: Slice 5 does not start until `node -v` and `which node` show a Linux path, not `/mnt/c`.**
    - WebKit system libraries: `pnpm exec playwright install-deps webkit` (after Slice 7 adds Playwright).
@@ -28,7 +28,7 @@ Hassan is the only developer: one branch per stage, Hassan merges after green CI
 - **Stream key:** `study_id` is passed in the envelope's `run_id`. ADR 0003 states it means "stream id" and that renaming to `stream_id` would be a later major contract bump. Execution-specific events carry the real `payload.run_id`.
 - **Access:** `GET`/`WS /studies/{id}/events` enforce ownership.
 - **Old `/runs/{id}/events` routes: become dev-only (not removed).** `POST /dev/fake-runs` still returns them as `events_path`, and `test_events_api.py` covers the replay protocol through them. They mount under the existing `dev_endpoints_enabled` gate, at the same paths, so those tests stay unchanged. The WS pump is extracted and shared with the Study route.
-- **Fake pipeline:** every fake event has `fake: true`. Final classification is `INCONCLUSIVE` with the code-generated reason "fake pipeline: no paper analysed, no experiment executed". UI shows a "Simulated pipeline" badge. Behind `FAKE_PIPELINE_ENABLED` (default false); startup fails if it is true in production. This is an explicit, documented exception to "classifications come only from the verdict engine", recorded in ADR 0003 and flagged for `science-auditor`.
+- **Fake pipeline:** every fake event has `fake: true`. Final classification is `INCONCLUSIVE` with the code-generated reason "fake pipeline: no paper analysed, no experiment executed". UI shows a "Simulated pipeline" badge. Behind `FAKE_PIPELINE_ENABLED` (default false); startup fails if it is true in production. This is an explicit, documented exception to "classifications come only from the verdict engine", recorded in ADR 0003 and flagged for science review.
 
 - **MinIO replaced (Hassan, 9 Nov):** MinIO no longer publishes container images, and a source build is not worth it. Development, tests and CI use SeaweedFS, pinned to `chrislusf/seaweedfs:4.52`. Production stays Cloudflare R2 (D2). The `ArtifactStore` interface does not change. Recorded in ADR 0008 and blueprint v2.2.
 
@@ -137,4 +137,4 @@ After Slices 2, 4 and 6: update this plan's checklist with status and next steps
 Slices 3 onward run without stopping at checkpoints, on Hassan's instruction of 9 Nov.
 
 ## Verification (end of stage)
-`/verify`; `make check`, `make web-check`, `make e2e`; `docker compose restart worker` mid-study; UI screenshots at both viewports. Then `reviewer`, `security-auditor` (auth, upload, arXiv, compose), `science-auditor` (fake classification, UI copy). Fix BLOCKER/MAJOR/CRITICAL/HIGH. Write `docs/history/stage-1-report.md` with evidence and list human checks. Hassan opens and merges the PR after green CI.
+`make check`, `make web-check`, `make e2e`; `docker compose restart worker` mid-study; UI screenshots at both viewports. Then code review, security review (auth, upload, arXiv, compose), science review (fake classification, UI copy). Fix BLOCKER/MAJOR/CRITICAL/HIGH. Write `docs/history/stage-1-report.md` with evidence and list human checks. Hassan opens and merges the PR after green CI.

@@ -1,6 +1,6 @@
 # Stage 5 plan: inference and the closed loop
 
-> Written 12 Nov 2026 after Slice 0, per your instruction (no plan mode). **Stop for your
+> Written 12 Nov 2026 after Slice 0, per your instruction. **Stop for your
 > review.** Slices 1+ run without review stops only after you approve or edit this file. Items marked
 > **NEEDS YOUR OK** are the decisions I would otherwise take alone. Each lists the option I
 > recommend first.
@@ -18,7 +18,7 @@ re-run and re-classified. A rejected inference is kept and shown.
 - CC2: β and γ are recovered;
 - CC5: flagged as misspecified, and never "reproduced";
 - CC3: the loop runs end to end with an honest result;
-- `science-auditor` PASS.
+- science review PASS.
 
 **Human checks:** follow CC1 from Revision 1 to Revision 2 in the UI, and confirm that the
 validation targets were not used by inference.
@@ -230,7 +230,7 @@ tests, tick the checklist, and commit with explicit paths.
     spend log and cap.
   - Observables (D7).
   - *Tests:* FakeBackend banks, sandbox flags unchanged, the cap refuses an over-budget bank. Plus
-    `security-auditor`.
+    security review.
 - [x] **4. `rdx-infer` image and the NPE engine (D1, D8).**
   - The `infer/` package: TSNPE/MNPE, the embedding CNN, SBC and TARP, contraction. Locked image. A runner
     with no network.
@@ -251,7 +251,7 @@ tests, tick the checklist, and commit with explicit paths.
   - Classification for validated INFERRED values (Approximate at most), fitted only → Inconclusive.
   - Transitions CLASSIFIED/BLOCKED → INFERRING.
   - *Tests:* classification cases, and no label is ever upgraded without an accepted InferenceStudy.
-  - `science-auditor` round.
+  - science review round.
 - [x] **8. API and UI.**
   - Role confirmation, "Infer missing details" (cost and approval), the posterior view (prior vs posterior,
     intervals, identifiability, diagnostics, k vs m, evidence links), validation before → after, the
@@ -261,7 +261,7 @@ tests, tick the checklist, and commit with explicit paths.
   - Toy test; CC1 (Modal bank); CC2; CC5-structural and CC5-fabricated; CC3.
   - Results are written against EVALUATION_PLAN v1.2 with the answer keys read only by the eval script,
     never by app code.
-- [x] **10. Verify and report.** `/verify`, reviewer, security-auditor, science-auditor, report, PR.
+- [x] **10. Verify and report.** full verification pass, reviewer, security review, science review, report, PR.
 
 ## Risks
 

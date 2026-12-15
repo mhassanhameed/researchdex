@@ -33,7 +33,7 @@ can be shared through a revocable link that works logged out. No new LLM call wa
 | CC1 (defaults) → Not equivalent | **Not met (honest result: INCONCLUSIVE)** | Both scalar CIs straddle the margins: 64 units d = +0.33, CI [−1.73, 2.40]; 32 units d = −0.69, CI [−1.60, 0.22]. With σ_p 0.35–0.79 printed and 5 seeds, both CIs cross a ±1.5 boundary (64 units ±2.07, 32 units ±0.91 around d), and both point estimates lie inside ±1.5, so Not equivalent is impossible. The assumed lr (0.001, against the hidden 0.0032) gives accuracies too close to the paper for "Not equivalent". The 64 > 32 ordering is confirmed (one-sided Welch t, 0.973, with the direction DERIVED from Table 1). Not tuned away (U13). |
 | CC5 fabricated → inflated scalars Not equivalent, Study Partial with them named | **Met for the one scalar that was extracted** | PARTIAL. 8 units: d = −7.98 points, CI [−10.58, −5.39] → not_equivalent, "[evidence: p. 2, Table 1]". The ordering is confirmed (one-sided Welch t, 0.976). The 6-unit scalar was **dropped by the Stage 2 extraction check** (`dropped_targets=1`), so it has no verdict. |
 | Report readable on a phone | Met (visual check is yours) | e2e journey at 375×812 on Chromium and WebKit, to the report and a logged-out share link; screenshots `frontend/test-results/screens/*-report.png`, `*-shared-phone.png` |
-| science-auditor PASS | see Audits | |
+| science review PASS | see Audits | |
 
 ## Spend
 
@@ -49,7 +49,7 @@ can be shared through a revocable link that works logged out. No new LLM call wa
 
 ## Audits
 
-Each round ran the reviewer, the security-auditor (with `RDX_SANDBOX=1`) and the science-auditor.
+Each round ran the reviewer, the security review (with `RDX_SANDBOX=1`) and the science review.
 
 | Round | Result | Fixed in |
 |---|---|---|

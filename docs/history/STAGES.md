@@ -83,7 +83,7 @@ revision history view.
 **DoD:** verdict calibration-by-simulation test passes (false Strong ≤ 5% at |Δ| = τ);
 CC1 with default settings → Not equivalent; CC5 fabricated → inflated scalars Not equivalent and
 Study Partial with them named (answer key `expected`, ADR 0011); report readable on a phone;
-`science-auditor` PASS.
+science review PASS.
 **Human checks:** read the reason list of each classification — every sentence must be
 backed by a number you can click; open the share link logged out on your phone.
 
@@ -95,7 +95,7 @@ identifiability screen; simulation banks on Modal; sequential NPE (`sbi`); diagn
 Reviser → Revision n+1; posterior + revision-diff UI; "revise and re-run".
 **DoD:** toy analytic-posterior test passes; CC1 hidden LR inside the 90% interval and
 validation verdicts improve; CC2 β, γ recovered; CC5 flagged misspecified, never
-"reproduced"; CC3 loop runs end-to-end with an honest result; `science-auditor` PASS.
+"reproduced"; CC3 loop runs end-to-end with an honest result; science review PASS.
 **Human checks:** follow CC1 from Revision 1 to Revision 2 in the UI and explain each step
 aloud as in the demo; confirm the validation targets were not used by inference.
 

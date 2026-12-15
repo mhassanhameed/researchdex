@@ -58,7 +58,7 @@ horizontal scroll. The Playwright MCP was not used.
 
 ## Audits
 
-`reviewer`, `security-auditor` and `science-auditor` were run on the stage. No BLOCKER or CRITICAL
+code review, security review and science review were run on the stage. No BLOCKER or CRITICAL
 findings. All MAJOR findings were fixed, and HIGH findings were fixed or reduced as below.
 
 **HIGH finding only partly fixed:** login and register have **no rate limits yet**. The plan

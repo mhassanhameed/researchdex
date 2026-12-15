@@ -424,8 +424,8 @@ For each slice:
   - **Evidence:** Modal cost is printed after each run, and run IDs and cost are recorded.
 
 - [x] **15. Verify and report** (security PASS, reviewer APPROVE, science PASS; see stage-3-report.md)
-  - `/verify`, then the reviewer, security-auditor (sandbox, Docker flags, Modal, Coder tools, parser
-    move first) and science-auditor (run records, fidelity, cache labels, Slice 0 statistics).
+  - the full verification pass, then the reviewer, security review (sandbox, Docker flags, Modal, Coder tools, parser
+    move first) and science review (run records, fidelity, cache labels, Slice 0 statistics).
   - Fix serious findings.
   - Write `docs/history/stage-3-report.md`.
   - Push and open the PR, then stop.

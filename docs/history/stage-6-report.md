@@ -128,7 +128,7 @@ reported attempt cost $1.43, within your $6 gate. Everything else ran on local D
 ## Verification
 
 - `make check` at `2eba0c5` (after the audit fixes): see the stage's last commit for the counts.
-- Final `/verify` and the post-fix audit rounds: below.
+- Final full verification pass and the post-fix audit rounds: below.
 - Earlier, at `64b2ff6`: `make check` passed (backend 1163 passed, 35 skipped; harness; infer).
 - Local Docker sandbox tier at `64b2ff6`: 34 passed (security auditor).
 - 595 tests after the security and science fixes, then 15 segment tests after the R1 fix.
