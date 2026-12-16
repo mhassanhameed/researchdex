@@ -170,7 +170,8 @@ class CoderInput:
     # the confirmed ones, and SELECTED_RULES apply. Off for registered scopes and whole papers, so
     # their recorded conversations replay unchanged.
     selected_only: bool = False
-    # What each dataset directory holds; shown with SELECTED_RULES only, for the same reason.
+    # What each dataset directory holds and its usual split, from the registry. A conversation
+    # recorded without these lines replays with its own opening (`service.opening_for`).
     layouts: dict[str, str] = field(default_factory=dict)
 
 
@@ -246,12 +247,13 @@ def opening(item: CoderInput) -> str:
         )
     if item.selected_only:
         lines += SELECTED_RULES
-        if item.layouts:
-            lines.append(
-                "What ctx.dataset(name) holds (an experiment can open only the names in its own "
-                '"datasets" list):'
-            )
-            lines += [f"- {name}: {layout}" for name, layout in sorted(item.layouts.items())]
+    if item.layouts:
+        lines.append(
+            "What ctx.dataset(name) holds (an experiment can open only the names in its own "
+            '"datasets" list). These datasets are available in the sandbox now, even when the '
+            "paper's text says they need a manual download:"
+        )
+        lines += [f"- {name}: {layout}" for name, layout in sorted(item.layouts.items())]
     if item.repository:
         name, files = item.repository
         lines += [

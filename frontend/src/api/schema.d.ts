@@ -1120,6 +1120,11 @@ export interface components {
             run_label: string;
             /** Run Value */
             run_value: unknown;
+            /**
+             * Setup Difference
+             * @default false
+             */
+            setup_difference: boolean;
         };
         /** ConfirmTargetsRequest */
         ConfirmTargetsRequest: {
@@ -1203,7 +1208,7 @@ export interface components {
             run_id: string;
             /**
              * Schema Version
-             * @default 0.30.0
+             * @default 0.31.0
              */
             schema_version: string;
             /** Seq */
@@ -2226,6 +2231,11 @@ export interface components {
             evidence_ids: string[];
             framework: components["schemas"]["Framework"];
             paper_class: components["schemas"]["PaperClass"];
+            /**
+             * Prepared Datasets
+             * @default []
+             */
+            prepared_datasets: string[];
         };
         /** ReusedFrom */
         ReusedFrom: {

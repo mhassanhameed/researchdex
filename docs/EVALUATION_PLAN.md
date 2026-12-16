@@ -808,3 +808,10 @@ Optuna TPE with the same simulation budget; ABC rejection.
   (of 10), LeNet 0 and 1 (of 11), Attention 4 and 7 (of 11), Adam 1 and 2 (of 11). The committed
   SynthPaper results are identical; on the real gold papers no label changed and one wrongly
   dropped target came back. Stored Studies keep the labels they were made with.
+- **Prepared datasets (2026-12-16): one registry, and an honest split.** A GCN Study had no
+  experiment because the Coder was told that only digits, MNIST and IMDB were prepared. Every
+  prepared dataset, now with Cora under its own name, is described to the Coder from the registry
+  (files, layout, usual split). Our Cora has the split of `tkipf/pygcn` (train 0-139, validation
+  200-499, test 500-1499), not the Planetoid split the GCN paper reports on. Each run on it records
+  that as an assumption, so its class is Approximate at most. Coder conversations recorded before
+  this keep their own opening and replay unchanged.

@@ -50,7 +50,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.30.0/reproducibility_profile.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.31.0/reproducibility_profile.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -84,6 +84,14 @@
     },
     "paper_class": {
       "$ref": "#/$defs/PaperClass"
+    },
+    "prepared_datasets": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Prepared Datasets",
+      "type": "array"
     }
   },
   "required": [
@@ -92,9 +100,10 @@
     "data_availability",
     "code_availability",
     "framework",
-    "evidence_ids"
+    "evidence_ids",
+    "prepared_datasets"
   ],
   "title": "ReproducibilityProfile",
   "type": "object",
-  "x-schema-version": "0.30.0"
+  "x-schema-version": "0.31.0"
 }

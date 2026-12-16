@@ -31,6 +31,11 @@
         },
         "run_value": {
           "title": "Run Value"
+        },
+        "setup_difference": {
+          "default": false,
+          "title": "Setup Difference",
+          "type": "boolean"
         }
       },
       "required": [
@@ -40,7 +45,8 @@
         "run_value",
         "reason",
         "run_label",
-        "inferable"
+        "inferable",
+        "setup_difference"
       ],
       "title": "ConfigDiff",
       "type": "object"
@@ -319,7 +325,7 @@
       "type": "string"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.30.0/experiment_plan_entries.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.31.0/experiment_plan_entries.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -344,5 +350,5 @@
   ],
   "title": "ExperimentPlanEntries",
   "type": "object",
-  "x-schema-version": "0.30.0"
+  "x-schema-version": "0.31.0"
 }

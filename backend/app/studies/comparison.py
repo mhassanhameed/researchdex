@@ -1043,7 +1043,7 @@ def unrecorded_ledger_values(
 def caps_class(diff: ConfigDiff, *, high: bool) -> bool:
     """Whether a run value caps its targets at Approximate (U7, and §5.4 for INFERRED)."""
     return (
-        (diff.run_label == "ASSUMED" and diff.inferable)
+        (diff.run_label == "ASSUMED" and (diff.inferable or diff.setup_difference))
         or (diff.run_label in {"ASSUMED", "DEFAULTED"} and high)
         # §5.4: INFERRED values validated on held-out targets support Approximate at most.
         or diff.run_label == "INFERRED"

@@ -3,6 +3,16 @@
 Every change to `backend/app/contracts/` gets a line here and bumps `SCHEMA_VERSION`
 in `backend/app/contracts/common.py`: minor for additions, major for breaking changes.
 
+## 0.31.0 (2026-12-16)
+
+Additions only (prepared datasets come from one registry).
+
+- `ReproducibilityProfile.prepared_datasets`: the paper's datasets that are prepared here
+  (registry names), decided by code. `data_availability` keeps describing the paper's data as a
+  whole, so "public, needs a manual download" no longer reads as "not available here".
+- `ConfigDiff.setup_difference`: a run is set up differently from the paper in a known way (the
+  prepared Cora has no Planetoid split). It limits the class to Approximate at most.
+
 ## 0.30.0 (2026-12-07)
 
 Additions only (UI round 2: experiments are named in words, not by their ids).

@@ -12,6 +12,8 @@ Sources, stated on every run record:
   and this form serves the Adam paper's "10,000 most frequent words" directly. The tokenisation is
   Keras's, which is a documented preprocessing difference.
 - `sklearn_digits`: bundled inside scikit-learn in the base image; nothing to fetch.
+- `cora`: the two Cora files inside the pinned `tkipf/pygcn` archive. Its usual split is the one
+  that repository's loader uses, which is not the Planetoid split (see `split_difference`).
 - `cifar10`: Krizhevsky's CIFAR-10 "python version" tarball from the author's site, pinned by
   SHA-256 (measured on 2026-11-13; its MD5 matched torchvision's published c58f3010...349a). The
   run reads the tarball itself (torchvision's CIFAR10 class or pickle), never the network.
@@ -27,7 +29,9 @@ import asyncio
 import hashlib
 import io
 import json
+import re
 import tarfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
@@ -60,9 +64,26 @@ class DatasetSpec:
     # Stage 6 repository mode: the one file is a source tarball of an official repository at a
     # pinned commit; it is unpacked (regular files only) into the read-only volume.
     unpack: bool = False
+    # Only the files in this folder of the archive, without the folder's name.
+    subfolder: str = ""
     # What ctx.dataset(name) holds and how to read it, told to the Coder. Without it, a run was
     # spent finding out that CIFAR-10 is one packed tarball (Dec 2026).
     layout: str = ""
+    # The usual train/test split, told to the Coder with the layout.
+    split: str = ""
+    # How the paper's text may name this dataset (whole words, lower case).
+    names: tuple[str, ...] = ()
+    # Set when the prepared split is known to differ from the one papers usually report on. Every
+    # run on it then records the difference as an assumption, which limits its class.
+    split_difference: str = ""
+
+    def named_in(self, text: str, names: Iterable[str] | None = None) -> bool:
+        """Whether lower-case text names this dataset as a whole word: "cora" is not in
+        "decorate", and "cifar-10" is not in "cifar-100"."""
+        return any(
+            re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", text)
+            for name in (self.names if names is None else names)
+        )
 
 
 _MNIST = "https://ossci-datasets.s3.amazonaws.com/mnist/"
@@ -73,6 +94,8 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
         (),
         bundled=True,
         layout="no folder: never call ctx.dataset for it, call sklearn.datasets.load_digits()",
+        split="1,797 images of 8 x 8 pixels in 10 classes; there is no standard train/test split",
+        names=("load_digits", "scikit-learn digits", "sklearn digits", "digits dataset"),
     ),
     "mnist": DatasetSpec(
         "mnist",
@@ -106,6 +129,9 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
         layout="the four gzip files, not unpacked: train-images-idx3-ubyte.gz, "
         "train-labels-idx1-ubyte.gz, t10k-images-idx3-ubyte.gz, t10k-labels-idx1-ubyte.gz; read "
         "them with gzip.open (IDX header: 16 bytes for images, 8 for labels)",
+        split="train: the 60,000 train-* images; test: the 10,000 t10k-* images (28 x 28, 10 "
+        "classes); there is no standard validation split",
+        names=("mnist",),
     ),
     "cifar10": DatasetSpec(
         "cifar10",
@@ -120,6 +146,9 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
             ),
         ),
         offer_when_named=("cifar-10", "cifar10"),
+        names=("cifar-10", "cifar10", "cifar 10"),
+        split="train: the 50,000 images of data_batch_1 to data_batch_5; test: the 10,000 images "
+        "of test_batch (32 x 32 colour, 10 classes); there is no standard validation split",
         layout="one file, cifar-10-python.tar.gz, NOT unpacked. The folder is read-only: read the "
         "members in memory with tarfile.open(path, 'r:gz') and extractfile. Members: "
         "cifar-10-batches-py/data_batch_1 to data_batch_5 and cifar-10-batches-py/test_batch, "
@@ -144,6 +173,36 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
         offer_when_named=("pygcn",),
         unpack=True,
     ),
+    "cora": DatasetSpec(
+        "cora",
+        "the Cora citation graph from github.com/tkipf/pygcn at commit "
+        "1600b5b748b3976413d1e307540ccc62605b4d6d (data/cora)",
+        (
+            RemoteFile(
+                "pygcn-1600b5b7.tar.gz",
+                "https://codeload.github.com/tkipf/pygcn/tar.gz/"
+                "1600b5b748b3976413d1e307540ccc62605b4d6d",
+                "f5fc0533158f59e07c2ba3ad2eb377366b877f3bbb1ae0d626d8320c1852ba0e",
+                "sha256",
+            ),
+        ),
+        offer_when_named=("cora",),
+        names=("cora",),
+        unpack=True,
+        subfolder="data/cora",
+        layout="two tab-separated text files. cora.content: 2,708 lines, one per paper: paper id, "
+        "1,433 binary word features, class label (text, 7 classes). cora.cites: 5,429 lines, one "
+        "per link: cited paper id, citing paper id (map the ids to the line numbers of "
+        "cora.content; make the links undirected)",
+        split="by line number of cora.content, counted from 0, as the tkipf/pygcn loader does: "
+        "train 0-139, validation 200-499, test 500-1499. The Planetoid split (20 labels per "
+        "class, 500 validation and 1,000 test nodes) is not in these files: never invent its "
+        "indices. A target on random splits draws its split from ctx.seed",
+        split_difference="the prepared Cora has no Planetoid split, the one most papers report "
+        "on. Runs use the split of tkipf/pygcn (train: the first 140 papers, not 20 per class; "
+        "300 validation; 1,000 other test papers) or a random one, so the accuracy is measured "
+        "on different papers than a Planetoid result",
+    ),
     "imdb": DatasetSpec(
         "imdb",
         "Stanford IMDB reviews as Keras imdb.npz (pre-tokenised, words ranked by frequency)",
@@ -157,6 +216,10 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
         ),
         layout="one file, imdb.npz: np.load(path, allow_pickle=True) with x_train, y_train, "
         "x_test, y_test; each x is an object array of lists of word ranks (1 = most frequent)",
+        split="train: the 25,000 reviews of x_train; test: the 25,000 reviews of x_test "
+        "(balanced, 2 classes). The text was tokenised by Keras, so a paper's own tokenisation "
+        "cannot be repeated; there is no raw text",
+        names=("imdb",),
     ),
 }
 ALIASES: Final = {
@@ -166,7 +229,17 @@ ALIASES: Final = {
     "cifar10": "cifar10",
     "cifar-10": "cifar10",
     "pygcn": "pygcn",
+    "cora": "cora",
 }
+
+
+def prepared_in(text: str) -> tuple[str, ...]:
+    """The prepared datasets this text names. The registry is the only list: a dataset is
+    available here because it is in it, whatever an extraction says about downloads."""
+    lowered = text.lower()
+    return tuple(name for name, spec in sorted(REGISTRY.items()) if spec.named_in(lowered))
+
+
 MAX_REPO_FILES: Final = 2000
 MAX_REPO_BYTES: Final = 100 * 2**20
 
@@ -222,7 +295,18 @@ async def fetch(
         files[item.name] = data
     if spec.unpack:
         files = await asyncio.to_thread(unpack_repository, b"".join(files.values()))
+        files = _subfolder(spec, files)
     return await asyncio.to_thread(pack, spec, files)
+
+
+def _subfolder(spec: DatasetSpec, files: dict[str, bytes]) -> dict[str, bytes]:
+    if not spec.subfolder:
+        return files
+    prefix = f"{spec.subfolder}/"
+    kept = {name.removeprefix(prefix): d for name, d in files.items() if name.startswith(prefix)}
+    if not kept:
+        raise DatasetError(f"{spec.name}: the archive has no {spec.subfolder!r} folder")
+    return kept
 
 
 def _cached(local: Path, item: RemoteFile) -> bytes | None:

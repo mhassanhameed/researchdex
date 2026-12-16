@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.codegen.bundle import Bundle, ExperimentsFile, unread_parameters
 from app.codegen.coder import Coder, CoderResult
 from app.codegen.params import ResolvedParameter
-from app.codegen.prompts import SYSTEM, TOOLS, opening
+from app.codegen.prompts import SYSTEM, TOOLS
 from app.codegen.scopes import (
     NOT_SELECTED,
     excluded_by_scope,
@@ -53,6 +53,7 @@ from app.codegen.service import (
     SmokeRunner,
     coder_input,
     dataset_choices,
+    opening_for,
     repository_text,
 )
 from app.compute.backend import (
@@ -502,10 +503,11 @@ class Execution:
             if live and settings.anthropic_api_key
             else None
         )
+        store = TranscriptStore(settings.llm_coder_recordings_dir)
         conversation = Conversation(
             sessions=self.sessions,
             mode=settings.llm_mode,
-            store=TranscriptStore(settings.llm_coder_recordings_dir),
+            store=store,
             spend_log=SpendLog(settings.llm_spend_log, stage=settings.llm_stage),
             spend_cap=settings.llm_spend_cap_usd,
             stage_cap=settings.llm_stage_cap_usd,
@@ -513,7 +515,7 @@ class Execution:
             purpose="coder",
             model=EXTRACTION_MODEL,
             system=SYSTEM,
-            opening=opening(item),
+            opening=opening_for(item, store),
             tools=TOOLS,
             max_tokens=settings.coder_max_tokens,
             max_cost=settings.coder_conversation_stop_usd,

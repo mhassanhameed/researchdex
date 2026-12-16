@@ -25,6 +25,7 @@ from typing import Any, Final
 
 from app.codegen.bundle import ExperimentsFile, ProposedExperiment
 from app.codegen.params import ResolvedParameter
+from app.compute.datasets import ALIASES, REGISTRY
 from app.compute.environments import base_packages
 from app.contracts.execution import (
     ConfigDiff,
@@ -375,6 +376,27 @@ def _parameter_values(
     return params, diffs, blocked, blocking, choices
 
 
+def split_differences(datasets: list[str]) -> list[ConfigDiff]:
+    """One config diff per dataset whose prepared split is known to differ from the usual one, so
+    the plan, every run and the report say it, and the class is limited by it."""
+    specs = {
+        spec.name: spec for name in datasets if (spec := REGISTRY.get(ALIASES.get(name, name)))
+    }
+    return [
+        ConfigDiff(
+            path=f"data.{name}.split",
+            ledger_value=None,
+            ledger_label="ASSUMED",
+            run_value="the prepared split",
+            reason=spec.split_difference,
+            run_label="ASSUMED",
+            setup_difference=True,
+        )
+        for name, spec in sorted(specs.items())
+        if spec.split_difference
+    ]
+
+
 def _inferable(p: ResolvedParameter) -> bool:
     return p.inferable
 
@@ -404,8 +426,12 @@ def plan_experiments(
     reasons: list[str] = []
     choices: list[dict[str, Any]] = []
     measured_keys: list[str] = []
+    split_notes: set[str] = set()
     for experiment in experiments.experiments:
         params, diffs, blocked, blocking, picked = _parameter_values(parameters, experiment, policy)
+        splits = split_differences(experiment.datasets)
+        diffs += splits
+        split_notes |= {f"{diff.path}: {diff.reason}" for diff in splits}
         targets = [target_ids[t] for t in experiment.targets if t in target_ids]
         if blocked:
             not_run.append(
@@ -582,6 +608,11 @@ def plan_experiments(
         reasons.append(
             "parameters the generated code does not read (not supplied, so not labelled; check "
             "that the code does not fix them itself): " + ", ".join(unread)
+        )
+    if split_notes:
+        reasons.append(
+            "the data is not split as in the paper, so the class is Approximate at most: "
+            + "; ".join(sorted(split_notes))
         )
     if choices:
         reasons.append(

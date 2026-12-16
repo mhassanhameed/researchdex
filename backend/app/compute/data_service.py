@@ -51,7 +51,11 @@ def canonical(name: str) -> DatasetSpec:
 
 
 def volume_name(spec: DatasetSpec) -> str:
-    pins = hashlib.sha256(json.dumps([(f.url, f.checksum) for f in spec.files]).encode())
+    """Named after everything that decides the contents, so a changed pin is a new volume."""
+    content: list[object] = [(f.url, f.checksum) for f in spec.files]
+    if spec.subfolder:
+        content.append(spec.subfolder)
+    pins = hashlib.sha256(json.dumps(content).encode())
     return f"rdx-data-{spec.name}-{pins.hexdigest()[:12]}"
 
 
