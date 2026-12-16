@@ -42,7 +42,7 @@ output ("models propose, code verifies").
 | **LLM-based NLP extraction** with typed (Pydantic) structured outputs | `backend/app/spec`, `backend/app/ingest` | Papers describe methods in free text, tables and symbols. A large language model can read them into a Method Spec, a Parameter Ledger and the paper's targets. Every proposed value must carry a quote and a page that code finds in the PDF text, and code (not the model) assigns the provenance label (STATED, DERIVED, DEFAULTED, ASSUMED, INFERRED, USER_CONFIRMED, REDUCED). |
 | **Tool-using coding agent** | `backend/app/codegen` | The experiment must be real, runnable code against a fixed harness interface. The agent writes files and calls a `run_smoke` tool that runs every experiment briefly (L0) in a sandbox, reads the failures and repairs them. Code checks the bundle statically (forbidden imports, placeholder metrics, required parameters, targets) before anything is planned. |
 | **Neural posterior estimation (NPE)** | `infer/` (`rdx-infer`) | When the paper omits a setting, the system can estimate it from the paper's own reported results by simulation: a mixture-density network on a 1D-CNN embedding learns q(θ \| x) from simulated runs. It is checked by simulation-based calibration (SBC) and validated on held-out targets; only calibration targets are used for fitting, and fitted targets are marked `fitted`. |
-| **Statistical equivalence testing** | `backend/app/compare` | "Same number" is the wrong question for noisy experiments. Each target is tested with a two one-sided test (TOST, α = 0.05, t interval over seeds) against two pre-registered margins (strict and approximate, `verdict_policy.yaml`); curves, orderings (bootstrap over seeds) and trends have their own rules. The class (Strong, Approximate, Partial, Failed, Inconclusive, Blocked) comes only from these rules. |
+| **Statistical equivalence testing** | `backend/app/compare` | "Same number" is the wrong question for noisy experiments. Each target is tested with a two one-sided test (TOST, α = 0.05, t interval over seeds) against two pre-registered margins (strict and approximate, `verdict_policy.yaml`); curves and orderings (one-sided Welch t test over seeds) have their own rules, and a claim about several experiments is judged pair by pair. The class (Strong, Approximate, Partial, Failed, Inconclusive, Blocked) comes only from these rules. |
 
 Trust principles that follow from this: evidence-linked claims, sandboxed execution (generated
 code never runs in the API or worker, never with network or secrets), honest labels (reduced runs
@@ -80,7 +80,7 @@ say so instead of guessing.
 | **CIFAR-10** (Krizhevsky, 2009) | ResNet-20 (He et al., Table 6) | <https://www.cs.toronto.edu/~kriz/cifar.html> | the official `cifar-10-python.tar.gz` | **Licence not stated by source**; the page asks users to cite Krizhevsky (2009), "Learning Multiple Layers of Features from Tiny Images" |
 | **IMDB Large Movie Review Dataset** (Maas et al., 2011) | Adam Figure 1 (bag-of-words logistic regression, 10,000 most frequent words) | <https://ai.stanford.edu/~amaas/data/sentiment/> | the Keras-preprocessed `imdb.npz` (`storage.googleapis.com/tensorflow/tf-keras-datasets/`) | **Licence not stated by source**; the page asks users to cite Maas et al., ACL-HLT 2011 |
 | **scikit-learn digits** (`load_digits`) | SynthPaper MLP cases | <https://scikit-learn.org/stable/datasets/toy_dataset.html> (copy of the UCI Optical Recognition of Handwritten Digits test set) | bundled with scikit-learn | scikit-learn page: **licence not stated by source** for the data; the UCI original states **CC BY 4.0** (<https://archive.ics.uci.edu/dataset/80>); scikit-learn itself is BSD-3-Clause |
-| **Cora** via **tkipf/pygcn** | GCN (Kipf & Welling, Table 2) in repository mode | <https://github.com/tkipf/pygcn> (pinned commit, `data/cora`) | GitHub codeload tarball of the pinned commit | Repository: **MIT** (Copyright 2017 Thomas Kipf). The Cora data in `data/cora`: **licence not stated by source** |
+| **Cora** via **tkipf/pygcn** | GCN (Kipf & Welling, Table 2), generated code or repository mode | <https://github.com/tkipf/pygcn> (pinned commit, `data/cora`) | GitHub codeload tarball of the pinned commit | Repository: **MIT** (Copyright 2017 Thomas Kipf). The Cora data in `data/cora`: **licence not stated by source** |
 | **SynthPapers** | evaluation (E1–E7) | this repository (`eval/synthpapers`) | generated locally | our own environment, **MIT** with this repository |
 
 **SynthPapers** are our self-developed evaluation environment: generated papers with a known
@@ -186,7 +186,29 @@ INCONCLUSIVE, within the approved scope **APPROXIMATE** (2 of 3 L3 runs finished
 90% CI [−1.204, 0.494]); its first attempt had all three L3 runs fail (two timeouts, one
 out-of-memory), which the run limits changed in Dec 2026 address.
 
-## 7. Results of the Dec 2026 runs (ResNet and Adam)
+## 7. Results on real papers (Dec 2026)
+
+**Live site**, one Study per paper, uploaded by the owner. A class "within the approved scope"
+covers only the results that were ticked before any run; the paper's other results count as not
+run, so the whole paper stays INCONCLUSIVE.
+
+| Paper | Result compared | Paper's value | Ours (seeds) | Class |
+|---|---|---|---|---|
+| ResNet (1512.03385) | ResNet-20 on CIFAR-10, test error | 8.75 % | 8.67 % (3) | **APPROXIMATE within scope.** The number itself passes the strict margin; the learning rate and other settings were ASSUMED |
+| NBSVM (Wang & Manning 2012) | NBSVM-bi on IMDB, accuracy | 91.22 % | 90.26 % (5) | **APPROXIMATE within scope** (both rows). The IMDB copy is already tokenised, so the paper's tokenisation could not be repeated |
+| | SVM-bi on IMDB, accuracy | 89.16 % | 89.66 % (5) | |
+| GCN (1609.02907) | accuracy on Cora | 81.5 % | not run | **BLOCKED.** The system wrongly held that Cora was not available. Fixed on 16 Dec; see the local check below |
+| LeNet (1998) | not chosen yet | – | not run | Waiting for its results to be confirmed; the paper states few settings |
+| Attention Is All You Need (1706.03762) | BLEU on WMT14 | 28.4 | not run | **Cannot be reproduced here.** WMT14 is not among the prepared datasets and the training needs 8 GPUs. The plan says so and nothing stands in for it |
+
+**GCN, local check (16 Dec, one live run, 5 seeds per experiment).** Accuracy on Cora: 82.28 %
+against the paper's 81.5 %, approximately equal. The class is **INCONCLUSIVE**, because the second
+ticked result (random splits, 80.1 %) could not be judged: its text does not say which split was
+measured, and our runs log validation and test accuracy. Their test accuracy was 79.38 % on
+average, which is shown here only as a number, not as a verdict. Our Cora does not have the
+paper's Planetoid split, so a result on it is APPROXIMATE at most.
+
+The rest of this section describes the earlier ResNet and Adam runs in detail.
 
 Two kinds of run, kept apart: a **replay** run uses the model calls recorded earlier
 (extraction and Coder) with fresh compute; a **live** run goes through the same HTTP API the UI
@@ -259,6 +281,14 @@ Class: **INCONCLUSIVE** within the approved scope and for the whole paper. The v
 could not tell which experiments each result is about: the MNIST result's text names "Adam" and
 "AdaGrad", which also match the IMDB experiments. The rules did not guess.
 
+Since 16 Dec a claim about three experiments is judged pair by pair (verdict policy 1.6,
+[ADR 0019](docs/adr/0019-claims-about-several-experiments.md)). Judged again from the same runs,
+the MNIST claim is **contradicted** and the class would be **FAILED**: Adam is far ahead of SGD
+Nesterov instead of level with it. The IMDB claim stays undetermined, because it is about runs "with
+dropout" and the experiments' recorded parameters do not show the dropout. This says that our
+configuration, with one ASSUMED learning rate for all three, does not show the MNIST claim. It does
+not say that the paper is wrong. The stored report was shared, so it is frozen and keeps its class.
+
 No class was capped by the USER_CONFIRMED weight decay. Today's rules cap ASSUMED, DEFAULTED and
 INFERRED values, not USER_CONFIRMED ones; whether they should is an open decision.
 
@@ -312,12 +342,13 @@ Open points accepted on 15 Dec 2026 ([ADR 0018](docs/adr/0018-measure-dont-block
   through the API (`POST /api/v1/studies/{id}/parameters`).
 - **The Modal cap reserves each run at its worst case** (its time limit at the hardware's rate).
   A cap can therefore refuse runs whose actual cost would fit, and a refused run blocks the Study.
-- **Adam's claims compare three optimisers at once.** Since verdict policy 1.4 a target is mapped
-  only to the experiments the Coder links to it (by its text alone only if the Coder linked it
-  nowhere); the text is checked against those links, and a disagreement or a missing run leaves the target undetermined. The links are the model's
-  proposals. An ordering test compares exactly two experiments, so when the Coder links more than
-  two, as for "Adam as fast as AdaGrad, both better than SGD Nesterov", the claim is not reduced
-  to a pair: its verdict stays undetermined, and a Study with only such claims is INCONCLUSIVE.
+- **Claims in free language are often undetermined.** A target is judged only on the experiments
+  the Coder links to it, and the text is checked against those links. A claim about three or more
+  experiments is read by a small closed grammar: a word or a name it does not know leaves the whole
+  claim undetermined. Final values are compared; "far better" and the speed along the way are not
+  tested.
+- **Our Cora is not the paper's split.** It has the split of tkipf/pygcn, not the Planetoid one, so
+  a GCN result on it is Approximate at most.
 
 **Improvements.** Broaden extraction coverage on real papers (symbol-aware parameter ties, table
 rows); add priors for common ML and physics parameters so inference can start; more datasets in

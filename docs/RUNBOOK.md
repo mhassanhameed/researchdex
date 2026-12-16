@@ -40,8 +40,8 @@ allowed"}`. Pick only regions the Anthropic API supports; the deploy checks this
    Set `RDX_ACME_EMAIL` to your Let's Encrypt e-mail (Caddy receives it as `tls <e-mail>`;
    `RDX_TLS`, if set, overrides it). Hex secrets (`openssl rand -hex 32`) are safe everywhere,
    including inside `DATABASE_URL`.
-5. Nightly backups, in your crontab on the VM (`crontab -e`). **The VM clock is UTC** and the VM
-   auto-shuts down at 03:00 PKT (22:00 UTC), so the backup runs at 02:30 PKT:
+5. Nightly backups, in your crontab on the VM (`crontab -e`). **The VM clock is UTC**, so this runs
+   at 02:30 PKT. The VM has no automatic shutdown:
    ```cron
    30 21 * * * /opt/researchdex/backup.sh >> /var/backups/researchdex/backup.log 2>&1
    ```

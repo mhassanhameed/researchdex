@@ -52,6 +52,14 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/*.tsbuildinfo
 
+# local developer tooling: personal, never part of the repository
+/.claude/
+/CLAUDE.md
+/AGENTS.md
+/.mcp.json
+/.cursor/
+/*-setup.zip
+
 # arXiv PDFs fetched to create recordings; not ours to redistribute
 library/cache/
 .dod-logs/
