@@ -798,3 +798,13 @@ Optuna TPE with the same simulation budget; ABC rejection.
   database with and without the change: no class differs (none of them was STRONG). That Study is
   to be judged again from its stored runs (`scripts/rejudge_study.py`: no new run); its report will
   name the earlier class, and the audit log keeps the replaced judgement whole.
+- **Quote and value verifier (2026-12-16): notation, decided after seeing results.** Values that the
+  papers print were labelled ASSUMED because of how they are written: "5·10−4" against 5e-4,
+  "0.5 (dropout rate)", "β = 0.25", a word split over two lines, a value one sentence after its
+  name. The verifier now reads these forms. A value still needs a quote on the cited page that
+  holds the number, and the number must stand beside the setting's name; a number that another
+  name owns ("learning rate of 0.1 and dropout") stays refused. Checked offline on the stored
+  extractions, STATED before and after: GCN 4 and 9 (of 10), NBSVM 4 and 5 (of 8), ResNet 3 and 7
+  (of 10), LeNet 0 and 1 (of 11), Attention 4 and 7 (of 11), Adam 1 and 2 (of 11). The committed
+  SynthPaper results are identical; on the real gold papers no label changed and one wrongly
+  dropped target came back. Stored Studies keep the labels they were made with.

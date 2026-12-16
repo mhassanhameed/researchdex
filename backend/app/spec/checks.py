@@ -42,8 +42,11 @@ from app.ingest.verify import (
     normalise,
     number_is_about,
     numbers_in,
+    phrase_binds,
     printed_half_unit,
     printed_uncertainty,
+    read_fraction,
+    sentence_around,
     symbol_binds,
     symbol_terms,
     value_in_quote,
@@ -56,7 +59,7 @@ PUBLIC_DATASETS: Final = ("digits", "mnist", "cifar-10", "cifar10", "cifar-100",
 _DOWNGRADED: Final = "Downgraded from STATED by code:"
 # Wording that offers a value as advice, a range or a search, not as the value a run used.
 _ADVISORY: Final = re.compile(
-    r"\b(good defaults?|default settings?|recommend\w*|we suggest|grid|search\w*|tried|"
+    r"\b(good defaults?|default settings?|recommend\w*|we suggest|grid|(?<!beam )search\w*|tried|"
     r"explored|range|ranging|e\.g\.|typical\w*|common\w*|works? well|in practice|"
     r"values? of|chosen from|tuned)\b|\{"
     # v1.14 F2: "between" only as "between <number> and"; "sweep" not as a count ("10000 sweeps").
@@ -85,6 +88,9 @@ def parse_value(text: str) -> ParameterValue:
         return None
     if cleaned.lower() in {"true", "false"}:
         return cleaned.lower() == "true"
+    fraction = read_fraction(cleaned)  # "1/4" is the number 0.25, not a word
+    if fraction is not None:
+        return fraction
     try:
         number = float(cleaned)
     except ValueError:
@@ -117,11 +123,15 @@ def _is_about(value: ParameterValue, quote: str, path: str) -> bool:
         not isinstance(value, float)
         or number_is_about(value, quote, name_terms(path))
         or symbol_binds(value, quote, symbol_terms(path))
+        or phrase_binds(value, quote, name_terms(path))
     )
 
 
 def _parse_number(text: str) -> float | None:
+    """A target's number in the paper's own unit: "0.95%" is 0.95 (percent)."""
     value = parse_value(text)
+    if isinstance(value, str) and value.endswith("%"):
+        value = parse_value(value[:-1])
     return value if isinstance(value, float) else None
 
 
@@ -174,6 +184,22 @@ class _Checker:
             )
         return extended
 
+    def in_sentence(
+        self, quotes: list[VerifiedQuote], value: float, path: str
+    ) -> list[VerifiedQuote]:
+        """The quotes widened, from the page only, to the sentence they stand in, kept when that
+        sentence ties the value to the parameter."""
+        found = []
+        for quote in quotes:
+            sentence = sentence_around(quote.quote, self.pages[quote.page])
+            if sentence is None or not _is_about(value, sentence, path):
+                continue
+            widened = self.verify(ProposedEvidence(quote=sentence, page=quote.page), path)
+            if widened is not None and _is_about(value, widened.quote, path):
+                self.warnings.append(f"{path}: the quote was widened to its sentence by code")
+                found.append(widened)
+        return found
+
     def spec_item(self, item: ProposedSpecItem, used_by: str) -> SpecItem:
         quotes = self.verify_all(item.evidence, used_by)
         return SpecItem(
@@ -215,6 +241,11 @@ class _Checker:
                     q for q in completed if q is not None and value_in_quote(value, q.quote)
                 ]
             supporting = [q for q in containing if _is_about(value, q.quote, item.path)]
+            if containing and not supporting and isinstance(value, float):
+                # The quote holds the value but not the name. The name may stand earlier in the
+                # same sentence ("early stopping with a window size of 10, i.e. we stop ... 10"):
+                # the page's whole sentence is checked by the same rule, and becomes the evidence.
+                supporting = self.in_sentence(containing, value, item.path)
             firm = [q for q in supporting if not _ADVISORY.search(normalise(q.quote))]
             mismatch = (
                 next(

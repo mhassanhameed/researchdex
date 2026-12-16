@@ -123,3 +123,69 @@ def test_the_question_cannot_close_its_own_block() -> None:
     )
     assert request.instructions.count("</question>") == 1
     assert request.purpose == "ask"
+
+
+# ---------------------------------------------------------------- answers on real layouts
+
+LONG = (
+    "Earlier work stops at 20 layers. We also train a 56-layer network on CIFAR-10. "
+    "Its rate starts at 0.01 until the error is below 80%. "
+    "Then it goes back to 0.1 and training continues. The rest follows the usual schedule. "
+    "A batch holds 32 images in every run."
+)
+TABLE = "\n".join(
+    [
+        "The next table gives the test error of every network that we trained in this section.",
+        "depth", "error (%)", "20", "8.91", "56", "6.72", "1202", "7.35",
+        "Table 4. Test error on the small images.",
+        "References",
+        "[1] A. Author. Going deeper with many layers. In CVPR, 2015.",
+    ]
+)  # fmt: skip
+NETS = ParsedPaper(parse_version="t", page_count=2, pages=[_page(1, LONG), _page(2, TABLE)])
+NET_PAGES = {p.number: build_page_index(p) for p in NETS.pages}
+
+
+def _kept(text: str, quote: str, page: int = 1) -> list[str | None]:
+    proposal = AnswerProposal(found=True, sentences=[_claim(text, quote, page)])
+    kept, _ = check_answer(proposal, NET_PAGES, paper_id=PAPER_ID)
+    return [c.quote for c in kept]
+
+
+def test_a_number_next_to_the_quote_widens_the_quote_from_the_page() -> None:
+    [quote] = _kept(
+        "The 56-layer network starts at a rate of 0.01.",
+        "Its rate starts at 0.01 until the error is below 80%.",
+    )
+    assert quote is not None
+    assert "56-layer" in quote and "0.01" in quote
+    assert quote in NET_PAGES[1].text
+
+
+def test_an_unrelated_number_next_to_the_quote_supports_nothing() -> None:
+    quote = "The rest follows the usual schedule."
+    assert _kept("The schedule uses 32 stages.", quote) == []  # 32 counts images there
+    assert _kept("The 110-layer network follows the usual schedule.", quote) == []
+
+
+def test_a_dataset_name_is_not_a_figure_but_other_names_are() -> None:
+    quote = "The rest follows the usual schedule."
+    assert _kept("On CIFAR-10 the rest follows the usual schedule.", quote) != []
+    assert _kept("On CIFAR-100 the rest follows the usual schedule.", quote) == []
+    assert _kept("The 1202-layer network follows the usual schedule.", quote) == []
+
+
+def test_tables_with_captions_are_retrieved_and_references_are_not() -> None:
+    pool = chunks(NETS)
+    found = retrieve("Did going to 1202 layers help?", pool)
+    assert any("1202 7.35" in c.text and "Table 4" in c.text for c in found)
+    assert not any("Author" in c.text for c in pool)
+    assert _kept("With 1202 layers the error was 7.35%.", "1202 7.35", page=2) == []  # too short
+    assert _kept("The 1202-layer network has 7.35% error.", "56 6.72 1202 7.35", page=2) != []
+
+
+def test_retrieval_reads_greek_letters_and_plurals() -> None:
+    page = _page(1, "We set β = 0.25 here. Nothing else matters. Each layer is dense. It ends.")
+    pool = chunks(ParsedPaper(parse_version="t", page_count=1, pages=[page]))
+    assert retrieve("What is beta?", pool)
+    assert retrieve("How are layers connected?", pool)
