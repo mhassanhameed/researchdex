@@ -77,6 +77,7 @@ def normalise(text: str) -> str:
     return " ".join(_clean(text).split())
 
 
+_NO_SPACE_BEFORE_BRACKET: Final = re.compile(r"(?<=\w)\((?=\w)")
 _SPLIT_WORD: Final = re.compile(r"(?<=[a-z])-\s+(?=[a-z])")
 
 
@@ -282,10 +283,14 @@ def verify_quote(quote: str, page: PageIndex) -> QuoteMatch:
     if len(wanted) < MIN_QUOTE_CHARS:
         return QuoteMatch(False, 0.0, reason="quote too short to verify")
     match = _verify(wanted, page)
-    if not match.verified and (whole := rejoined(wanted)) != wanted:
-        # The model copied the line break ("train- ing"); the page index has the whole word.
-        second = _verify(whole, page)
-        return second if second.verified else match
+    if match.verified:
+        return match
+    whole = rejoined(wanted)  # the model copied the line break ("train- ing")
+    # A space before a bracket is typography: "1e-4(L2 regularization)" for "1e-4 (L2 ...)".
+    spaced = _NO_SPACE_BEFORE_BRACKET.sub(" (", whole)
+    for other in dict.fromkeys((whole, spaced)):
+        if other != wanted and (second := _verify(other, page)).verified:
+            return second
     return match
 
 
@@ -492,7 +497,9 @@ def _word_positions(text: str) -> list[tuple[int, str]]:
 
 # "0.5 (dropout rate), 5 x 10^-4 (l2 regularization)": a name in brackets right after a number
 # belongs to that number and to no other, as long as the brackets hold no number themselves.
-_VALUE_THEN_NAME: Final = re.compile(r"(?P<gap>\s*%?\s*)\((?P<name>[^()\d]{2,60})\)?")
+_VALUE_THEN_NAME: Final = re.compile(
+    r"(?P<gap>\s*%?\s*)\((?P<name>(?:[^()\d]|(?<=[a-z])\d){2,60})\)?"
+)
 # "the minibatch size is also set to 128": the verb and the number directly after it.
 _SET_TO: Final = re.compile(
     r"\s+(?:is|are|was|were)\s+(?:(?:also|then|always|both|all)\s+)?"

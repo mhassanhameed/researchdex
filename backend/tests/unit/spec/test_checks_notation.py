@@ -255,3 +255,23 @@ def test_a_changed_number_never_verifies(value: int, other: int) -> None:
     )  # fmt: skip
     quote = f"we train with a batch size of {other} on one device"
     assert verify_quote(quote, build_page_index(page)).verified == (value == other)
+
+
+def test_a_missing_space_before_a_bracket_is_typography_and_a_wrong_number_is_not() -> None:
+    page = PAGES[1]
+    kept = verify_quote("5 · 10−4(L2 regularization) and 16(number of hidden units)", page)
+    assert kept.verified
+    assert not verify_quote(
+        "5 · 10−5(L2 regularization) and 16(number of hidden units)", page
+    ).verified
+    assert not verify_quote(
+        "5 · 10−4(L2 regularization) and 32(number of hidden units)", page
+    ).verified
+
+
+def test_a_bracketed_name_may_hold_a_digit_that_belongs_to_a_word() -> None:
+    text = "0.5 (dropout rate), 5 · 10^-4 (l2 regularization) and 16 (number of hidden units)"
+    terms = name_terms("optimization.l2_regularization")
+    assert number_is_about(5e-4, text, terms)
+    assert not number_is_about(16, text, terms) and not number_is_about(0.5, text, terms)
+    assert not number_is_about(0.1, "0.1 (2 layers, l2 regularization)", terms)
