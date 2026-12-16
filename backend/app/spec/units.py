@@ -101,6 +101,12 @@ _EXPECTED: Final[tuple[tuple[frozenset[str], frozenset[str]], ...]] = (
 
 _NUMBER: Final = re.compile(r"[-+]?\d[\d,]*\.?\d*(?:[eE][-+]?\d+)?")
 _AFTER: Final = re.compile(r"\s*(%|[A-Za-z]+)")
+# "20 iterations through the entire training data": passes over the data, so epochs, not steps.
+DATA_PASSES: Final = re.compile(
+    r"\s+(?:complete |full )?(?:passes|iterations|sweeps)\s+(?:through|over)\s+the\s+"
+    r"(?:(?:entire|whole|full|complete)\s+)?training\s+(?:data|set)\b",
+    re.IGNORECASE,
+)
 _HIDDEN_UNITS: Final = re.compile(r"\s*hidden\s+(units|neurons)", re.IGNORECASE)
 
 
@@ -137,6 +143,8 @@ def unit_after(value: float, quote: str) -> tuple[str, str] | None:
         rest = quote[match.end() :]
         if _HIDDEN_UNITS.match(rest):
             return _LEXICON["units"]
+        if DATA_PASSES.match(rest):
+            return _LEXICON["epochs"]
         after = _AFTER.match(rest)
         if after is None:
             return None
