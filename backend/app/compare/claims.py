@@ -9,7 +9,7 @@ claim does not mention means the whole claim is not read: a part is never droppe
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Final, Literal
 
@@ -153,6 +153,12 @@ def _read_items(
         if raises or word in _LOWER:
             if higher is None:
                 return f"the metric does not say whether '{word}' is better"
+            # "higher performance" is not a higher loss: the word must be about the metric.
+            end = i + 1
+            while end < len(words) and words[end] in metric:
+                end += 1
+            if end == i + 1 or words[end : end + 1] in (["performance"], ["convergence"]):
+                return f"'{word}' is not about the metric"
             items.append(_Item("better" if raises == higher else "worse"))
         elif word in _BETTER | _ACTIVE:
             if word == "outperformed" and after == ["by"]:
@@ -183,24 +189,61 @@ def _clauses(items: list[_Item]) -> list[list[_Item]]:
     return [c for c in out if any(i.sort != "and" for i in c)]
 
 
+# Words that deny a setting or limit the claim to a part of the runs.
+_LIMITS: Final = frozenset({
+    "no", "zero", "instead", "rather", "versus", "vs", "unlike", "not", "non",
+    "never", "without", "w", "wo", "off", "disabled", "removed", "free", "except",
+    "excluding", "unless", "first", "last", "early", "late", "final", "initial", "epoch",
+    "epochs", "step", "steps", "iteration", "iterations", "before", "after", "during", "until",
+    "only", "partial", "subset",
+})  # fmt: skip
+
+
+def _is_setting(text: str, runs: tuple[tuple[str, str], ...]) -> bool:
+    """ "MNIST logistic regression: ..." names a setting only if every run, given as its dataset
+    and the Coder's description, was recorded on that dataset and is described by the rest as one
+    whole phrase ("MNIST L2-regularized logistic regression, Adam"). Anything else ("with dropout",
+    "in the first epoch", "it is not the case that") is not checked here, so it is refused."""
+    said = re.findall(r"[a-z0-9]+", text.lower())
+    said = said[1:] if said[:1] == ["on"] else said
+    if not said or not runs or _LIMITS & set(said):
+        return False
+    phrase = r"[\s-]+".join(said[1:])
+    return all(
+        said[0] == dataset.lower()
+        and not _LIMITS & set(re.findall(r"[a-z0-9]+", described.lower()))
+        and (
+            not phrase
+            or re.match(
+                rf"{re.escape(said[0])}\s+(?:(?!with)[\w-]+\s+)*{phrase}\s*(?:,|\.|$)",
+                described.lower(),
+            )
+        )
+        for dataset, described in runs
+    )
+
+
 def read_claim(
-    text: str, names: Mapping[str, str], metric: frozenset[str], higher_is_better: bool | None
+    text: str,
+    names: Mapping[str, str],
+    metric: frozenset[str],
+    higher_is_better: bool | None,
+    runs: Iterable[tuple[str, str]] = (),
 ) -> Reading:
     """The relations `text` states between the experiments in `names` ({key: spoken name}), or
     none with the reason. Every experiment must be part of at least one relation."""
     if len(set(names.values())) != len(names):
         return Reading((), "two experiments go by the same name")
-    # "MNIST logistic regression: Adam ...": what stands before the colon is the setting. It must
-    # not name an experiment, or a part of the claim would be skipped.
     setting, colon, body = text.partition(":")
-    before = _tokens(setting)
-    if colon and any(_name_at(before, i, names) for i in range(len(before))):
+    if colon and any(_name_at(_tokens(setting), i, names) for i in range(len(_tokens(setting)))):
         return Reading((), "an experiment is named before the colon")
+    if colon and not _is_setting(setting, tuple(runs)):
+        return Reading((), "the words before the colon are not a recorded setting of every run")
     items = _read_items(_tokens(body if colon else text), names, metric, higher_is_better)
     if isinstance(items, str):
         return Reading((), items)
     relations: list[Relation] = []
-    subject: list[str] = []  # the names of the clause before, which "both" refers to
+    subject: list[str] = []  # every name so far, which "both" and "all" refer to
     for clause in _clauses(items):
         verbs = [i for i, item in enumerate(clause) if item.sort not in {"name", "and", "both"}]
         if len(verbs) != 1:
@@ -227,7 +270,7 @@ def read_claim(
                         relations.append(Relation(a, b, "similar"))
                     case _:
                         relations.append(Relation(a, b, "at_least"))
-        subject = list(dict.fromkeys([*left, *right]))
+        subject = list(dict.fromkeys([*subject, *left, *right]))
     silent = sorted(set(names) - {k for r in relations for k in (r.first, r.second)})
     if silent:
         return Reading((), f"the claim does not mention {', '.join(silent)}")

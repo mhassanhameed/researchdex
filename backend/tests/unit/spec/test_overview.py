@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import pytest
+
 from app.contracts.overview import AnswerProposal, OverviewProposal, ProposedClaim, ProposedTerm
 from app.contracts.parsed import ParsedPage, ParsedPaper, ParsedSpan
 from app.ingest.verify import build_page_index
@@ -152,14 +154,10 @@ def _kept(text: str, quote: str, page: int = 1) -> list[str | None]:
     return [c.quote for c in kept]
 
 
-def test_a_number_next_to_the_quote_widens_the_quote_from_the_page() -> None:
-    [quote] = _kept(
-        "The 56-layer network starts at a rate of 0.01.",
-        "Its rate starts at 0.01 until the error is below 80%.",
-    )
-    assert quote is not None
-    assert "56-layer" in quote and "0.01" in quote
-    assert quote in NET_PAGES[1].text
+def test_a_number_must_stand_in_the_quote_itself() -> None:
+    """Audit of 16 Dec: reading the sentences around the quote gave numbers to other subjects."""
+    said = "The 56-layer network starts at a rate of 0.01."
+    assert _kept(said, "Its rate starts at 0.01 until the error is below 80%.") == []
 
 
 def test_an_unrelated_number_next_to_the_quote_supports_nothing() -> None:
@@ -168,11 +166,12 @@ def test_an_unrelated_number_next_to_the_quote_supports_nothing() -> None:
     assert _kept("The 110-layer network follows the usual schedule.", quote) == []
 
 
-def test_a_dataset_name_is_not_a_figure_but_other_names_are() -> None:
-    quote = "The rest follows the usual schedule."
-    assert _kept("On CIFAR-10 the rest follows the usual schedule.", quote) != []
-    assert _kept("On CIFAR-100 the rest follows the usual schedule.", quote) == []
-    assert _kept("The 1202-layer network follows the usual schedule.", quote) == []
+def test_a_dataset_name_must_stand_in_the_quote_too() -> None:
+    page = _page(1, "We train on the ImageNet images. Section 4 reports results on CIFAR-10.")
+    pages = {1: build_page_index(page)}
+    item = _claim("The networks are trained on CIFAR-10.", "We train on the ImageNet images.", 1)
+    proposal = AnswerProposal(found=True, sentences=[item])
+    assert check_answer(proposal, pages, paper_id=PAPER_ID)[0] == []
 
 
 def test_tables_with_captions_are_retrieved_and_references_are_not() -> None:
@@ -189,3 +188,50 @@ def test_retrieval_reads_greek_letters_and_plurals() -> None:
     pool = chunks(ParsedPaper(parse_version="t", page_count=1, pages=[page]))
     assert retrieve("What is beta?", pool)
     assert retrieve("How are layers connected?", pool)
+
+
+@pytest.mark.parametrize(
+    ("text", "quote"),
+    [
+        (f"The residual network was trained on the same images. {opener} has an error of 8.75%.",
+         "The residual network was trained on the same images.")
+        for opener in ("This plain network", "Here the plain network", "Then the plain network",
+                       "Their plain network", "Its plain variant")
+    ]
+    + [
+        (f"The plain network has an error of 8.75%. {opener} the residual network on it.",
+         f"{opener} the residual network on it.")
+        for opener in ("So we train", "Then we train", "Its authors train")
+    ],
+)  # fmt: skip
+def test_another_subject_is_never_read_into_the_claim(text: str, quote: str) -> None:
+    pages = {1: build_page_index(_page(1, text))}
+    item = _claim("The residual network has an error of 8.75%.", quote, 1)
+    proposal = AnswerProposal(found=True, sentences=[item])
+    assert check_answer(proposal, pages, paper_id=PAPER_ID)[0] == []
+
+
+def test_a_number_of_the_neighbour_sentence_is_not_given_to_another_subject() -> None:
+    """Audit of 16 Dec: the plain network's error was verified for the residual network."""
+    text = (
+        "The residual network was trained on the same images. "
+        "The plain network has a test error of 8.75%. We use CIFAR-100 for it."
+    )
+    pages = {1: build_page_index(_page(1, text))}
+    for claim in ("The residual network has a test error of 8.75%.", "It is trained on CIFAR-10."):
+        item = _claim(claim, "The residual network was trained on the same images.", 1)
+        proposal = AnswerProposal(found=True, sentences=[item])
+        assert check_answer(proposal, pages, paper_id=PAPER_ID)[0] == []
+
+
+def test_it_is_not_resolved_to_a_subject() -> None:
+    text = (
+        "The residual network wins. The plain network is the baseline. "
+        "It has a test error of 8.75%."
+    )
+    pages = {1: build_page_index(_page(1, text))}
+    item = _claim(
+        "The residual network has a test error of 8.75%.", "The plain network is the baseline.", 1
+    )
+    proposal = AnswerProposal(found=True, sentences=[item])
+    assert check_answer(proposal, pages, paper_id=PAPER_ID)[0] == []

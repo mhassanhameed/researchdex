@@ -17,12 +17,17 @@ seen, which `docs/EVALUATION_PLAN.md` discloses.
 1. Code reads the claim with a small, closed grammar (`app/compare/claims.py`) as relations between
    pairs: better, similar, or "as fast as". A word it does not know, a name that is no experiment,
    an experiment the claim does not mention, a negation or a passive leaves the whole claim
-   undetermined. Nothing is dropped in silence.
+   undetermined. Nothing is dropped in silence. Words before a colon are accepted only
+   as the dataset recorded for every linked experiment, then at most one whole phrase of its
+   description ("MNIST logistic regression: ..."). "With dropout: ..." is refused: a free-text
+   description cannot show that a setting was on. "Higher" and
+   "lower" must stand directly before the metric's name.
 2. The experiments are all those the Coder linked to the claim. They must differ in exactly one
    setting, and every one needs at least two seeds.
 3. "Better" uses the one-sided Welch t test of any ordering. "Similar" uses the Welch t interval of
    the difference against the metric family's approximate margin. "As fast as" is the same test,
-   but being clearly better does not contradict it, and does not confirm it.
+   but being clearly better does not contradict it, and does not confirm it. When the runs' unit is
+   not clear (0.8 as 0.8% or as a fraction), no margin is applied and the claim is undetermined.
 4. The claim is confirmed only if every part is, each at the usual 0.95. One contradicted part
    contradicts it. Any other mix is undetermined. With k parts there are k chances of a false
    contradiction, so contradicting one needs 0.05 / k.

@@ -102,9 +102,9 @@ TRIPLE = "0.5 (dropout rate), 5 · 10−4 (L2 regularization) and 16 (number of 
         ("model.hidden_units_small", "16", TRIPLE),
         # The name is earlier in the same sentence than the model's quote.
         ("optimization.early_stopping_window", "7", "does not decrease for 7 consecutive"),
-        ("optimization.iterations.large", "600000", "trained for up to 60 × 104 iterations."),
-        ("optimization.batch_size.large", "128", "batch size of 128 on two devices"),
-        ("optimization.batch_size.second", "64", "The minibatch size is also set"),
+        ("optimization.iterations", "600000", "trained for up to 60 × 104 iterations."),
+        ("optimization.batch_size", "128", "batch size of 128 on two devices"),
+        ("optimization.batch_size", "64", "The minibatch size is also set"),
         ("evaluation.cv_folds", "10", "and 10-fold cross-validation"),
         ("model.alpha", "2", "The results use α = 2, β = 0.25"),
         ("model.beta", "1/4", "The results use α = 2, β = 0.25"),
@@ -214,7 +214,8 @@ def test_a_fraction_value_is_read_as_its_number(text: str, value: object) -> Non
 
 
 def test_a_qualifier_at_the_end_of_a_path_is_not_the_name() -> None:
-    assert name_terms("optimization.batch_size.cifar") == ["batch", "size"]
+    # A case ("cifar") is a claim of its own: the number next to "batch size" does not show it.
+    assert name_terms("optimization.batch_size.cifar") == ["cifar"]
     assert name_terms("model.small.hidden_units") == ["hidden", "units"]
     assert name_terms("model.layers") == ["layers"]
     assert symbol_terms("optimization.beta_1") == ["β1"]
@@ -275,3 +276,128 @@ def test_a_bracketed_name_may_hold_a_digit_that_belongs_to_a_word() -> None:
     assert number_is_about(5e-4, text, terms)
     assert not number_is_about(16, text, terms) and not number_is_about(0.5, text, terms)
     assert not number_is_about(0.1, "0.1 (2 layers, l2 regularization)", terms)
+
+
+@pytest.mark.parametrize(
+    ("text", "path", "wrong"),
+    [
+        (
+            "The learning rate and momentum are set to 0.1 and 0.9.",
+            "optimization.momentum",
+            0.1,
+        ),
+        (
+            "The number of layers and the batch size were set to 2 and 128 respectively",
+            "optimization.batch_size",
+            2.0,
+        ),
+    ],
+)
+def test_a_list_of_values_is_not_given_to_the_nearest_name(
+    text: str, path: str, wrong: float
+) -> None:
+    assert not number_is_about(wrong, text, name_terms(path))
+
+
+@pytest.mark.parametrize(
+    "values",
+    ["0.1 & 0.9", "0.1 respectively 0.9", "0.1; 0.9", "0.1, then 0.9", "0.1 (SGD) and 0.9"],
+)
+def test_one_of_two_names_never_gets_a_value_of_the_list(values: str) -> None:
+    text = f"The learning rate and momentum are set to {values}."
+    assert not number_is_about(0.1, text, name_terms("optimization.momentum"))
+
+
+@pytest.mark.parametrize(
+    "name", ["(without weight decay)", "(no weight decay)", "and no weight decay"]
+)
+def test_a_name_that_is_denied_has_no_value(name: str) -> None:
+    text = f"We use a learning rate of 0.1 {name}"
+    assert not number_is_about(0.1, text, name_terms("optimization.weight_decay"))
+    assert number_is_about(0.1, text, name_terms("optimization.learning_rate"))
+
+
+def test_a_qualified_path_needs_its_qualifier_in_the_quote() -> None:
+    """Audit of 16 Dec: a CIFAR-10 batch size became a stated ImageNet batch size."""
+    from app.spec.checks import _is_about
+
+    cifar = "On CIFAR-10 we train with a batch size of 128"
+    assert not _is_about(128.0, cifar, "training.batch_size.imagenet")
+    two = "We use a batch size of 256 for ImageNet and a batch size of 128 for CIFAR-10"
+    assert not _is_about(128.0, two, "training.batch_size.imagenet")
+    stage = "In the first stage the learning rate is 0.1"
+    assert not _is_about(0.1, stage, "optimization.learning_rate.final_stage")
+    assert _is_about(128.0, cifar, "training.batch_size")
+    start = "The learning rate starts from 0.1 and is divided by 10"
+    assert _is_about(0.1, start, "optimization.learning_rate.initial")
+    assert not _is_about(0.1, start, "optimization.learning_rate.final")
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "path"),
+    [
+        (128.0, "a batch size of 128 (the data is shuffled before all epochs)", "o.epochs"),
+        (0.1, "a learning rate of 0.1 (decayed together with the momentum)", "o.momentum"),
+        (0.1, "The learning rate as well as momentum are set to 0.1 & 0.9", "o.momentum"),
+        (0.1, "The learning rate and momentum are 0.1 and 0.9", "o.momentum"),
+        (0.9, "a learning rate of 0.1 and weight decay with momentum 0.9", "o.weight_decay"),
+        (0.001, "We initialize the weights as before and use a final learning rate of 0.001",
+         "o.learning_rate.initial"),
+        (224.0, "The crop size is set to 224", "o.batch_size"),
+        (10.0, "The initial learning rate is 10 times larger than in prior work",
+         "o.learning_rate.initial"),
+        (10.0, "The initial learning rate is 10% of the final one", "o.learning_rate.initial"),
+        (2.0, "The initial learning rate was 2 orders of magnitude too high",
+         "o.learning_rate.initial"),
+        (0.1, "The initial learning rate is 1/10 of the value in prior work",
+         "o.learning_rate.initial"),
+        (0.1, "We reduce the learning rate by 1/10 at each plateau", "o.learning_rate"),
+        (32.0, "The batch size is set to 32 times the number of devices", "o.batch_size"),
+        (0.00001, "The minimum learning rate is set to 0.00001", "o.learning_rate"),
+        (5.0, "The learning rate is halved after 5 passes over the training data", "o.epochs"),
+        (5.0, "We use a 5-epoch warmup before the main schedule", "o.epochs"),
+        (10.0, "a 10-fold increase over the baseline", "e.cv_folds"),
+        (0.001, "The learning rate starts from 0.1 and ends with a learning rate of 0.001",
+         "o.learning_rate.initial"),
+    ],
+)  # fmt: skip
+def test_a_number_near_a_name_is_not_its_value(value: float, text: str, path: str) -> None:
+    from app.spec.checks import _is_about
+
+    assert not _is_about(value, text, path)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The learning rate starts from 0.1 and is divided by 10",
+        "We start with a learning rate of 0.1, divide it by 10 at 32k iterations",
+        "an initial learning rate of 0.1",
+        "The initial learning rate is set to 0.1",
+    ],
+)
+def test_an_initial_value_is_stated_by_a_phrase_that_says_so(text: str) -> None:
+    from app.spec.checks import _is_about
+
+    assert _is_about(0.1, text, "o.learning_rate.initial")
+
+
+def test_a_cut_prefix_that_changes_the_meaning_is_not_quoted_around() -> None:
+    def page(cut: str, rest: str) -> Any:
+        spans = [_span(cut, 72, 100), _span(rest, 72, 114)]
+        return build_page_index(
+            ParsedPage(
+                number=1, width=612, height=792, rotation=0, text="", spans=spans,
+                tables=[], images=[], drawings=[],
+            )
+        )  # fmt: skip
+
+    sub = page("We use a sub-", "optimal learning rate of 0.5 here.")
+    mini = page("We use a mini-", "batch size of 128 here.")
+    assert not verify_quote("optimal learning rate of 0.5", sub).verified
+    assert verify_quote("batch size of 128", mini).verified
+
+
+def test_a_value_set_like_an_earlier_one_is_stated() -> None:
+    text = "The minibatch size is also set to 128 similar to previous experiments."
+    assert number_is_about(128.0, text, name_terms("optimization.batch_size"))

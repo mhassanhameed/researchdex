@@ -642,6 +642,7 @@ def _written_experiments(planning: Mapping[str, Any]) -> tuple[ExperimentData, .
             e.get("params") or {},
             frozenset(str(ids[ref]) for ref in e.get("targets") or [] if ref in ids),
             (),
+            str(e.get("description") or ""),
         )
         for e in (planning.get("experiments") or {}).get("experiments") or []
     )

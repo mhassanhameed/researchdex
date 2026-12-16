@@ -804,10 +804,14 @@ Optuna TPE with the same simulation budget; ABC rejection.
   name. The verifier now reads these forms. A value still needs a quote on the cited page that
   holds the number, and the number must stand beside the setting's name; a number that another
   name owns ("learning rate of 0.1 and dropout") stays refused. Checked offline on the stored
-  extractions, STATED before and after: GCN 4 and 9 (of 10), NBSVM 4 and 5 (of 8), ResNet 3 and 7
+  extractions, STATED before and after: GCN 4 and 9 (of 10), NBSVM 4 and 5 (of 8), ResNet 3 and 4
   (of 10), LeNet 0 and 1 (of 11), Attention 4 and 7 (of 11), Adam 1 and 2 (of 11). The committed
   SynthPaper results are identical; on the real gold papers no label changed and one wrongly
-  dropped target came back. Stored Studies keep the labels they were made with.
+  dropped target came back. Stored Studies keep the labels they were made with. A science audit on
+  the same day found false positives in the first versions, before any deployment: values of a list
+  given to the wrong name, a remark in brackets read as a name, and a CIFAR-10 value counted as
+  stated for ImageNet. They are refused now, with tests. A path like `batch_size.imagenet` is not
+  stated by a number next to "batch size" (ResNet had 7 STATED before that rule).
 - **Prepared datasets (2026-12-16): one registry, and an honest split.** A GCN Study had no
   experiment because the Coder was told that only digits, MNIST and IMDB were prepared. Every
   prepared dataset, now with Cora under its own name, is described to the Coder from the registry
@@ -821,9 +825,10 @@ Optuna TPE with the same simulation budget; ABC rejection.
   contradicted part contradicts it, at a level divided by the number of parts. One quantity logged
   under two names with equal values in every run counts as one metric. Judging the 58 stored
   revisions of the development database again, in memory: of the Studies made under policy 1.3 or
-  later only the local Adam Study (`824099b6`) differs. Both of its selected claims go from undetermined to contradicted
-  and its class from INCONCLUSIVE to FAILED. On MNIST Adam ends far below SGD Nesterov (0.407
-  against 1.025), not level with it; on IMDB Adagrad ends above SGD Nesterov. The paper searched a
-  learning rate for each optimiser and our runs used an ASSUMED 0.001 for all three, so this says
-  that our configuration does not show the claims, not that the paper is wrong. The stored result
+  later only the local Adam Study (`824099b6`) differs. Its MNIST claim goes from undetermined to
+  contradicted and its class from INCONCLUSIVE to FAILED: Adam ends far below SGD Nesterov (0.407
+  against 1.025), not level with it. Its IMDB claim stays undetermined, because the recorded
+  parameters do not show the dropout it names. The paper searched a learning rate for each
+  optimiser and our runs used an ASSUMED 0.001 for all three, so this says that our configuration
+  does not show the claim, not that the paper is wrong. The stored result
   is unchanged: its report was shared and a shared report is frozen.

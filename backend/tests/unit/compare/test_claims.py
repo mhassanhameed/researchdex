@@ -14,6 +14,7 @@ from app.compare.policy import load_policy
 from app.compare.verdicts import Context, Outcome, Verdict, judge
 
 NAMES = {"a": "adam", "g": "adagrad", "n": "sgd_nesterov"}
+RUNS = (("mnist", "MNIST L2-regularized logistic regression, Adam"),) * 3
 COST = frozenset({"training", "cost", "loss"})
 ADAM_MNIST = (
     "MNIST logistic regression: Adam converges similarly to SGD with Nesterov momentum, both "
@@ -23,17 +24,19 @@ ADAM_IMDB = (
     "IMDB BoW logistic regression with dropout: Adam converges as fast as Adagrad, both far "
     "better than SGD Nesterov."
 )
+IMDB_BODY = ADAM_IMDB.partition(": ")[2]
 
 
 def _read(text: str, names: dict[str, str] = NAMES) -> set[tuple[str, str, str]]:
-    return {(r.first, r.kind, r.second) for r in read_claim(text, names, COST, False).relations}
+    reading = read_claim(text, names, COST, False, RUNS)
+    return {(r.first, r.kind, r.second) for r in reading.relations}
 
 
 @pytest.mark.parametrize(
     ("text", "relations"),
     [
         (ADAM_MNIST, {("a", "similar", "n"), ("a", "better", "g"), ("n", "better", "g")}),
-        (ADAM_IMDB, {("a", "at_least", "g"), ("a", "better", "n"), ("g", "better", "n")}),
+        (IMDB_BODY, {("a", "at_least", "g"), ("a", "better", "n"), ("g", "better", "n")}),
         ("Adam outperforms Adagrad and SGD Nesterov", {("a", "better", "g"), ("a", "better", "n")}),
         (
             "Adam and SGD Nesterov converge considerably faster than Adagrad",
@@ -72,10 +75,19 @@ def test_a_claim_is_read_as_every_relation_it_states(
         "Adam beats Adagrad and SGD Nesterov, Adagrad beats Adam",
         "Adam, Adagrad and SGD Nesterov",
         "",
+        # A setting the runs do not have, or no setting at all (audit of 16 Dec).
+        "It is not the case that: Adam is better than Adagrad and SGD Nesterov",
+        "In the first epoch only: Adam is better than Adagrad and SGD Nesterov",
+        "Fashion: Adam is better than Adagrad and SGD Nesterov",
+        # "higher" about something else than the metric
+        "Adam achieves higher performance than Adagrad and SGD Nesterov",
+        "Adam shows higher convergence than Adagrad and SGD Nesterov",
+        "Adam is higher than Adagrad and SGD Nesterov",
+        "Adam gives lower training performance than Adagrad and SGD Nesterov",
     ],
 )
 def test_a_claim_that_cannot_be_read_whole_is_not_read_at_all(text: str) -> None:
-    reading = read_claim(text, NAMES, COST, False)
+    reading = read_claim(text, NAMES, COST, False, RUNS)
     assert reading.relations == () and reading.reason
 
 
@@ -88,7 +100,7 @@ def test_higher_needs_a_metric_with_a_direction() -> None:
 @given(st.lists(st.sampled_from([";", ",", ".", ":", *ADAM_MNIST.split(), "not", "RMSProp"])))
 def test_whatever_is_read_covers_every_experiment_and_no_unknown_name(words: list[str]) -> None:
     text = " ".join(words)
-    reading = read_claim(text, NAMES, COST, False)
+    reading = read_claim(text, NAMES, COST, False, RUNS)
     if reading.relations:
         assert {k for r in reading.relations for k in (r.first, r.second)} == set(NAMES)
         assert "RMSProp" not in text.rpartition(":")[2] and "not" not in words
@@ -115,6 +127,7 @@ def _judge(
                 RunData(f"{name}{s}", s, {("training_cost", "train"): Series((1.0,), (v,))})
                 for s, v in enumerate(values)
             ),
+            f"MNIST L2-regularized logistic regression, {name}",
         )
         for i, (name, values) in enumerate(data.items())
     ]  # fmt: skip
@@ -149,9 +162,9 @@ def test_similar_is_contradicted_by_a_clear_difference_in_either_direction() -> 
 
 
 def test_as_fast_as_is_not_contradicted_by_being_faster_and_not_confirmed_either() -> None:
-    better = _judge([0.20, 0.2001, 0.1999, 0.2], CLOSE, HIGH, ADAM_IMDB.replace("IMDB", "MNIST"))
+    better = _judge([0.20, 0.2001, 0.1999, 0.2], CLOSE, HIGH, IMDB_BODY)
     assert better.outcome is Outcome.UNDETERMINED
-    worse = _judge([0.28, 0.2801, 0.2799, 0.28], CLOSE, HIGH, ADAM_IMDB.replace("IMDB", "MNIST"))
+    worse = _judge([0.28, 0.2801, 0.2799, 0.28], CLOSE, HIGH, IMDB_BODY)
     assert worse.outcome is Outcome.CONTRADICTED
 
 
@@ -159,7 +172,7 @@ def test_one_quantity_under_two_names_is_one_metric_and_two_quantities_are_not()
     def judged(other: float) -> Verdict:
         experiments = [
             ExperimentData(
-                name, {"optimizer": name}, frozenset({"T"}),
+                name, {"dataset": "mnist", "optimizer": name}, frozenset({"T"}),
                 tuple(
                     RunData(f"{name}{s}", s, {
                         ("training_cost", "train"): Series((1.0,), (v,)),
@@ -167,6 +180,7 @@ def test_one_quantity_under_two_names_is_one_metric_and_two_quantities_are_not()
                     })
                     for s, v in enumerate(values)
                 ),
+                "MNIST logistic regression",
             )
             for name, values in (("adam", CLOSE), ("adagrad", HIGH), ("sgd_nesterov", CLOSE2))
         ]  # fmt: skip
@@ -203,3 +217,75 @@ def test_contradicting_is_stricter_with_more_parts() -> None:
     three, _ = _relation(Relation("a", "b", "better"), values, family, False, policy, 3)
     assert 0.05 / 3 < found["p_claimed"] <= 0.05
     assert one is Outcome.CONTRADICTED and three is Outcome.UNDETERMINED
+
+
+def test_all_refers_to_every_name_so_far() -> None:
+    names = NAMES | {"r": "rmsprop"}
+    text = "Adam is worse than Adagrad; Adagrad is similar to SGD Nesterov; all better than RMSProp"
+    assert ("a", "better", "r") in _read(text, names) and len(_read(text, names)) == 5
+
+
+def _errors(adagrad: float, metric: str, text: str = "", described: str = "") -> Verdict:
+    finals = {"adam": 0.8, "sgd_nesterov": 1.0, "adagrad": adagrad}
+    experiments = [
+        ExperimentData(
+            name, {"dataset": "mnist", "optimizer": name}, frozenset({"T"}),
+            tuple(
+                RunData(f"{name}{s}", s, {("error", "test"): Series((1.0,), (v + s / 1000,))})
+                for s in range(4)
+            ),
+            described,
+        )
+        for name, v in finals.items()
+    ]  # fmt: skip
+    text = text or "Adam is similar to SGD Nesterov, both better than Adagrad"
+    target = TargetData("T", "ordering", text, metric, "test", True, True)
+    return judge(target, Context(load_policy(), experiments, [target], None))
+
+
+def test_a_margin_is_never_applied_in_an_unclear_unit() -> None:
+    """0.8 may be 0.8% or 80%: the margins differ a hundredfold."""
+    unclear = _errors(1.4, "test error (%)")
+    assert unclear.outcome is Outcome.UNDETERMINED and "unit is not clear" in unclear.reason
+    assert _errors(1.4, "test error").outcome is Outcome.UNDETERMINED
+    assert _errors(0.95, "test error").outcome is Outcome.UNDETERMINED
+    assert _errors(1.6, "test error (%)").outcome is Outcome.CONFIRMED
+
+
+@pytest.mark.parametrize(
+    ("prefix", "described", "read"),
+    [
+        ("MNIST", "MNIST logistic regression, Adam", True),
+        ("On MNIST", "anything else", True),
+        ("MNIST logistic regression", "MNIST L2-regularized logistic regression, Adam", True),
+        ("IMDB", "MNIST logistic regression, Adam", False),  # not the recorded dataset
+        ("MNIST dropout", "MNIST dropout disabled", False),
+        ("MNIST dropout", "MNIST w/o dropout", False),
+        ("MNIST dropout", "MNIST dropout turned off", False),
+        ("MNIST dropout", "MNIST dropout-free", False),
+        ("MNIST dropout", "MNIST MLP with zero dropout", False),
+        ("MNIST dropout", "MNIST MLP with dropout", False),
+        ("MNIST convolutional network", "MNIST MLP instead of the convolutional network", False),
+        ("With dropout", "MNIST with dropout", False),  # no recorded value shows it
+        ("MNIST with dropout", "MNIST with 50% input dropout, Adam", False),
+        ("On the first epoch", "MNIST on the first epoch", False),
+        ("MNIST first epoch", "MNIST first epoch", False),
+        ("It is not the case that", "MNIST logistic regression", False),
+    ],
+)
+def test_only_a_recorded_setting_may_stand_before_the_colon(
+    prefix: str, described: str, read: bool
+) -> None:
+    text = f"{prefix}: Adam is better than SGD Nesterov and Adagrad"
+    expected = Outcome.CONFIRMED if read else Outcome.UNDETERMINED
+    assert _errors(1.6, "test error", text, described).outcome is expected
+
+
+def test_the_imdb_claim_of_the_adam_paper_is_not_read_past_its_setting() -> None:
+    reading = read_claim(ADAM_IMDB, NAMES, COST, False, (("imdb", "IMDB BoW with dropout"),))
+    assert reading.relations == () and "before the colon" in reading.reason
+
+
+def test_lost_seeds_are_said() -> None:
+    v = _judge([*CLOSE[:3], float("nan")], HIGH, CLOSE2)
+    assert any("1 run(s) without a finite final value" in note for note in v.notes)

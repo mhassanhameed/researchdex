@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
 
-from app.contracts.extraction import ProposedEvidence, VerifiedQuote
+from app.contracts.extraction import ProposedEvidence
 from app.contracts.overview import (
     AnswerProposal,
     CheckedClaim,
@@ -29,15 +29,7 @@ from app.contracts.overview import (
 )
 from app.contracts.parsed import ParsedPaper
 from app.core.llm.gateway import LlmRequest
-from app.ingest.verify import (
-    GREEK_NAMES,
-    PageIndex,
-    normalise,
-    numbers_in,
-    rejoined,
-    sentence_around,
-    value_in_quote,
-)
+from app.ingest.verify import GREEK_NAMES, PageIndex, normalise, rejoined
 from app.spec.checks import numbers_supported, verify_evidence
 
 OVERVIEW_MAX_TOKENS: Final = 2500
@@ -279,68 +271,17 @@ def excerpts_text(selected: list[Chunk]) -> str:
 # ---------------------------------------------------------------- checks
 
 
-MAX_PASSAGE_CHARS: Final = 700
-_NUMBERED_DATASETS: Final = ("cifar-10", "cifar10", "cifar-100", "cifar100", "20 newsgroups")
-_NEAR: Final = 2  # words
-
-
-def _words_near(value: float, text: str) -> set[str]:
-    """Content words within two words of any print of `value`."""
-    words = re.findall(r"[a-z]+|[\d.,^]*\d%?", text)
-    near: set[str] = set()
-    for index, word in enumerate(words):
-        if word[0].isalpha() or not value_in_quote(value, word):
-            continue
-        around = words[max(0, index - _NEAR) : index] + words[index + 1 : index + 1 + _NEAR]
-        near |= {_stem(w) for w in around if len(w) > 2 and w.isalpha() and w not in _STOP}
-    return near
-
-
-def _numbers_carried(text: str, quote: str, passage: str) -> bool:
-    """Every number of the sentence is in the passage, and one the quote itself lacks stands next
-    to the same word in both ("110-layer"), so a neighbour's unrelated number supports nothing."""
-    for number in numbers_in(normalise(text)):
-        if value_in_quote(number.value, quote):
-            continue
-        if not value_in_quote(number.value, passage):
-            return False
-        if not _words_near(number.value, normalise(text)) & _words_near(number.value, passage):
-            return False
-    return True
-
-
 @dataclass
 class ClaimChecker:
     pages: dict[int, PageIndex]
     paper_id: UUID
     verified_quotes: list[object]
 
-    def _verified(self, quote: str, page: int) -> VerifiedQuote | None:
-        item = ProposedEvidence(quote=quote, page=page)
-        return verify_evidence(item, self.pages, paper_id=self.paper_id)
-
-    def _without_dataset_names(self, item: ProposedClaim) -> str:
-        """The 10 of "CIFAR-10" is part of a name, not a figure the sentence states. Only known
-        dataset names that the cited page prints are read this way."""
-        text, page = normalise(item.text), self.pages.get(item.page)
-        for name in _NUMBERED_DATASETS:
-            if page is not None and name in page.text:
-                text = re.sub(rf"(?<![\w-]){re.escape(name)}(?![\w-])", " ", text)
-        return text
-
     def claim(self, item: ProposedClaim) -> CheckedClaim:
-        quote = self._verified(item.quote, item.page)
-        text = self._without_dataset_names(item)
-        ok = quote is not None and numbers_supported(text, quote.quote)
-        if quote is not None and not ok:
-            # The number may stand in the sentence next to the quote ("the 110-layer network").
-            # The page's own passage then becomes the quote, and the same rule is applied to it.
-            passage = sentence_around(
-                quote.quote, self.pages[item.page], before=2, after=1, limit=MAX_PASSAGE_CHARS
-            )
-            wider = self._verified(passage, item.page) if passage else None
-            if wider is not None and _numbers_carried(text, quote.quote, wider.quote):
-                quote, ok = wider, True
+        quote = verify_evidence(
+            ProposedEvidence(quote=item.quote, page=item.page), self.pages, paper_id=self.paper_id
+        )
+        ok = quote is not None and numbers_supported(item.text, quote.quote)
         if quote is not None and ok:
             self.verified_quotes.append(quote)
         return CheckedClaim(

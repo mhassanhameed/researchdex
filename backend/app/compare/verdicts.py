@@ -434,7 +434,12 @@ def _several(target: TargetData, ctx: Context, base: Verdict) -> Verdict:
     family, matched = ctx.policy.family(target.metric)
     core, _, percent = describe(target.metric, target.split)
     words = frozenset(re.findall(r"[a-z0-9]+", (target.metric or "").lower())) | core
-    reading = read_claim(target.description, names, words, family.higher_is_better)
+    runs_of = tuple(
+        (str(e.params.get("dataset") or ""), e.description)
+        for e in target.written or tuple(ctx.experiments)
+        if e.key in names
+    )
+    reading = read_claim(target.description, names, words, family.higher_is_better, runs_of)
     keys = tuple(names)
     if not reading.relations or family.higher_is_better is None:
         why = reading.reason if not reading.relations else "the metric has no better direction"
@@ -446,14 +451,22 @@ def _several(target: TargetData, ctx: Context, base: Verdict) -> Verdict:
         )
     values: dict[str, list[float]] = {}
     runs: list[str] = []
+    lost = 0
     for key in keys:
         finals, used, problem = _final_values(target, ctx.experiment(key))
+        lost += len(ctx.experiment(key).runs) - len(used)
         if len(finals) < 2:
             problem = problem or f"fewer than two seeds of {key}"
             return replace(base, reason=problem, experiments=keys, notes=(how,))
         values[key] = finals
         runs += used
     largest = max(abs(v) for vs in values.values() for v in vs)
+    similar = any(r.kind != "better" for r in reading.relations)
+    # An accuracy of at most 1 is a fraction; an error of 0.8 may be 0.8% or 80%.
+    fraction = family.higher_is_better and largest <= 1 and not percent
+    if family.proportion and similar and largest <= 1.5 and not fraction:
+        why = "the runs' unit is not clear (a small percentage or a fraction), so no margin applies"
+        return replace(base, reason=why, experiments=keys, notes=(how,))
     percent_scale = largest > 1.5 if family.proportion else percent
     judged = [
         _relation(r, values, family, percent_scale, ctx.policy, len(reading.relations))
@@ -495,6 +508,7 @@ def _several(target: TargetData, ctx: Context, base: Verdict) -> Verdict:
             reading.reason,
             "only the direction and the similarity are tested, at the runs' final values; words "
             "of degree (far, marginally) and the speed along the way are not",
+            *((f"{lost} run(s) without a finite final value were left out",) if lost else ()),
             *(() if matched else ("no metric family matched: default relative margins",)),
         ),
     )

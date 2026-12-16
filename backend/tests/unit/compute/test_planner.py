@@ -462,15 +462,18 @@ def test_gpu_full_runs_get_room_over_their_projection() -> None:
     assert GPU_MEMORY_MB == 24576 and gpu_hardware("L4").memory_mb == 24576
 
 
-def test_a_dataset_prepared_with_another_split_is_said_on_the_plan_and_on_every_run() -> None:
+@pytest.mark.parametrize("dataset", ["cora", "pygcn"])  # the repository holds the same Cora
+def test_a_dataset_prepared_with_another_split_is_said_on_the_plan_and_on_every_run(
+    dataset: str,
+) -> None:
     """Dec 2026 (GCN): the prepared Cora has no Planetoid split."""
-    item = {"key": "gcn", "params": {}, "datasets": ["cora"]}
+    item = {"key": "gcn", "params": {}, "datasets": [dataset]}
     plan = _plan(_experiments(item), [EPOCHS], compute_class=ComputeClass.C1)
     notes = [r for r in plan.approval_reasons if "not split as in the paper" in r]
     assert len(notes) == 1 and "Planetoid" in notes[0] and "Approximate at most" in notes[0]
     assert plan.entries.entries
     for entry in plan.entries.entries:
-        [diff] = [d for d in entry.config_diff if d.path == "data.cora.split"]
+        [diff] = [d for d in entry.config_diff if d.path == f"data.{dataset}.split"]
         assert diff.setup_difference and diff.run_label == "ASSUMED"
     for name in ("digits", "mnist", "cifar-10", "imdb"):
         other = _plan(_experiments({"key": "e", "params": {}, "datasets": [name]}), [EPOCHS])

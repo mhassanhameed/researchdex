@@ -59,6 +59,7 @@ class ExperimentData:
     params: Mapping[str, Any]
     linked: frozenset[str]  # target ids the Coder linked to this experiment
     runs: tuple[RunData, ...]
+    description: str = ""  # the Coder's words for it
 
 
 @dataclass(frozen=True)
