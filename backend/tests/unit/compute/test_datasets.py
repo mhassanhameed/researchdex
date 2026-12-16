@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import tarfile
 
 import httpx
@@ -90,6 +91,69 @@ def test_large_datasets_are_offered_only_when_the_paper_or_scope_names_them() ->
     scoped = dataset_choices({"datasets": ["CIFAR-10"]}, "Figure 1 only: MNIST and IMDB")
     assert "cifar10" not in scoped and "mnist" in scoped
     assert REGISTRY["cifar10"].files[0].checksum.startswith("6d958be0")
+
+
+def test_cora_is_offered_by_name_and_never_twice_beside_its_repository() -> None:
+    """Dec 2026: a GCN Study had no experiment, because Cora was prepared only as the `pygcn`
+    repository and the Coder was told that digits, MNIST and IMDB were all there was."""
+    from app.codegen.service import dataset_choices
+
+    paper = {"datasets": ["Citeseer, Cora, Pubmed citation networks"]}
+    assert "cora" in dataset_choices(paper) and "pygcn" not in dataset_choices(paper)
+    assert "cora" not in dataset_choices({"datasets": ["we decorate a large corpora"]})
+    scope = "the GCN result on Cora, run through tkipf/pygcn"
+    assert "cora" not in dataset_choices(paper, scope, repository="pygcn")
+    assert "pygcn" in dataset_choices(paper, scope, repository="pygcn")
+
+
+def test_a_dataset_is_named_by_whole_words_only() -> None:
+    from app.compute.datasets import prepared_in
+
+    assert prepared_in("Citeseer, Cora and Pubmed") == ("cora",)
+    assert prepared_in("CIFAR-100 images") == ()
+    assert prepared_in("CIFAR-10 and the MNIST digits") == ("cifar10", "mnist")
+    assert prepared_in("WMT 2014 English-German") == ()
+
+
+def test_the_cora_volume_holds_only_its_two_files_and_has_its_own_name() -> None:
+    from app.compute.data_service import volume_name
+    from app.compute.datasets import _subfolder
+
+    cora, repository = REGISTRY["cora"], REGISTRY["pygcn"]
+    files = {"data/cora/cora.content": b"a", "data/cora/cora.cites": b"b", "pygcn/train.py": b"c"}
+    assert _subfolder(cora, files) == {"cora.content": b"a", "cora.cites": b"b"}
+    assert _subfolder(repository, files) == files
+    with pytest.raises(DatasetError, match="no 'data/cora' folder"):
+        _subfolder(cora, {"pygcn/train.py": b"c"})
+    assert volume_name(cora) != volume_name(repository)
+    # Volumes made before subfolders existed keep their names, so nothing is uploaded again.
+    assert volume_name(repository) == "rdx-data-pygcn-" + _pins(repository)
+    assert "Planetoid" in cora.split and "Planetoid" in cora.split_difference
+
+
+def _pins(spec: DatasetSpec) -> str:
+    pins = json.dumps([(f.url, f.checksum) for f in spec.files])
+    return hashlib.sha256(pins.encode()).hexdigest()[:12]
+
+
+async def test_cora_unpacks_from_the_verified_cache_as_described() -> None:
+    from app.compute.datasets import LOCAL_CACHE
+
+    spec = REGISTRY["cora"]
+    if not (LOCAL_CACHE / "pygcn" / spec.files[0].name).is_file():
+        pytest.skip("the verified pygcn tarball is not in library/cache (a network fetch)")
+    body = (LOCAL_CACHE / "pygcn" / spec.files[0].name).read_bytes()
+    async with _client(body=body) as http:
+        prepared = await fetch(spec, http, cache=None)
+    assert set(prepared.files) == {"README", "cora.cites", "cora.content"}
+    with tarfile.open(fileobj=io.BytesIO(prepared.payload)) as archive:
+        content = archive.extractfile("cora.content")
+        cites = archive.extractfile("cora.cites")
+        assert content is not None and cites is not None
+        rows = content.read().decode().splitlines()
+        links = cites.read().decode().splitlines()
+    assert len(rows) == 2708 and len(links) == 5429
+    assert {len(row.split("\t")) for row in rows} == {1 + 1433 + 1}
 
 
 def _tar(entries: list[tuple[str, bytes | None, str]]) -> bytes:

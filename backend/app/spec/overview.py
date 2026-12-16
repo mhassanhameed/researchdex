@@ -38,7 +38,7 @@ from app.ingest.verify import (
     sentence_around,
     value_in_quote,
 )
-from app.spec.checks import PUBLIC_DATASETS, numbers_supported, verify_evidence
+from app.spec.checks import numbers_supported, verify_evidence
 
 OVERVIEW_MAX_TOKENS: Final = 2500
 ANSWER_MAX_TOKENS: Final = 900
@@ -280,7 +280,7 @@ def excerpts_text(selected: list[Chunk]) -> str:
 
 
 MAX_PASSAGE_CHARS: Final = 700
-_NUMBERED_DATASETS: Final = tuple(n for n in PUBLIC_DATASETS if any(c.isdigit() for c in n))
+_NUMBERED_DATASETS: Final = ("cifar-10", "cifar10", "cifar-100", "cifar100", "20 newsgroups")
 _NEAR: Final = 2  # words
 
 

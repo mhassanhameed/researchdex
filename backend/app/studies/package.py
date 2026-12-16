@@ -182,7 +182,8 @@ for name, spec in json.loads((root / "datasets.json").read_text()).items():
             target.unlink()
             sys.exit(f"{name}/{item['name']}: checksum mismatch ({digest}); refused")
         print(f"{name}/{item['name']}: {item['algorithm']} verified")
-        if spec.get("unpack"):  # a repository: its regular files, as the sandbox mounted them
+        if spec.get("unpack"):  # an archive: its regular files, as the sandbox mounted them
+            inside = [part for part in spec.get("subfolder", "").split("/") if part]
             with tarfile.open(target, "r:gz") as archive:
                 for member in archive.getmembers():
                     if member.isdir():
@@ -190,7 +191,9 @@ for name, spec in json.loads((root / "datasets.json").read_text()).items():
                     parts = member.name.split("/")[1:]
                     if not member.isfile() or not parts or ".." in parts or "" in parts:
                         sys.exit(f"{name}: unsafe member {member.name!r}; refused")
-                    out = folder.joinpath(*parts)
+                    if parts[: len(inside)] != inside:
+                        continue
+                    out = folder.joinpath(*parts[len(inside) :])
                     out.parent.mkdir(parents=True, exist_ok=True)
                     out.write_bytes(archive.extractfile(member).read())
             target.unlink()
@@ -371,6 +374,7 @@ async def build_package(
                     "source": spec.source,
                     "bundled": spec.bundled,
                     "unpack": spec.unpack,
+                    "subfolder": spec.subfolder,
                     "files": [
                         {
                             "name": f.name,

@@ -11,19 +11,29 @@ import json
 import re
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from app.codegen.bundle import Bundle, ExperimentsFile, unread_parameters
 from app.codegen.params import ResolvedParameter, resolve_parameters
-from app.codegen.prompts import CPU_COMPUTE, GPU_COMPUTE, CoderInput, CoderTarget
+from app.codegen.prompts import (
+    CPU_COMPUTE,
+    GPU_COMPUTE,
+    SYSTEM,
+    TOOLS,
+    CoderInput,
+    CoderTarget,
+    opening,
+)
 from app.codegen.scopes import excluded_by_scope, scoped_compute
 from app.compute.backend import ComputeBackend, DatasetMount, RunSpec
-from app.compute.datasets import ALIASES, REGISTRY
+from app.compute.datasets import ALIASES, REGISTRY, DatasetSpec
 from app.compute.environments import allowlisted, check_requirements
 from app.compute.smoke import RunOutcome, judge_l0, run_to_end
 from app.contracts.execution import Fidelity, Hardware
 from app.contracts.extraction import CheckedExtraction, ExtractedTarget
+from app.core.llm.conversation import TranscriptStore, conversation_hash
+from app.core.llm.pricing import EXTRACTION_MODEL
 
 L0_TIMEOUT_S: Final = 300
 L0_HARDWARE: Final = Hardware(cpu=2, memory_mb=4096)
@@ -38,31 +48,50 @@ def target_refs(targets: list[ExtractedTarget]) -> dict[str, ExtractedTarget]:
     return {f"T{i}": target for i, target in enumerate(ordered_targets(targets), start=1)}
 
 
-def dataset_choices(spec: object | None = None, scope: str | None = None) -> dict[str, str]:
+def dataset_choices(
+    spec: object | None = None, scope: str | None = None, *, repository: str | None = None
+) -> dict[str, str]:
     """Datasets offered to the Coder: every small one, and a large one only when the paper's
     method spec names it (or, when the user approved a run scope, the scope names it). Without
-    a spec: every dataset (what a run may be allowed to mount)."""
+    a spec: every dataset (what a run may be allowed to mount). In repository mode, data that is
+    inside the mounted repository is not offered a second time."""
     source = scope if scope else spec
     text = json.dumps(source, default=str).lower() if source is not None else None
     offered = {}
     for name, canonical in sorted(ALIASES.items()):
         dataset = REGISTRY[canonical]
         named = dataset.offer_when_named
-        if text is None or not named or any(word in text for word in named):
+        if repository and canonical != repository and dataset.files == REGISTRY[repository].files:
+            continue
+        if text is None or not named or dataset.named_in(text, named):
             offered[name] = dataset.source
     return offered
 
 
 def dataset_layouts(names: Iterable[str]) -> dict[str, str]:
-    """What each offered dataset holds; two names of one dataset share one line."""
+    """What each offered dataset holds and its usual split, from the registry; two names of one
+    dataset share one line."""
     by_dataset: dict[str, list[str]] = {}
     for name in sorted(names):
         by_dataset.setdefault(ALIASES[name], []).append(name)
     return {
-        " or ".join(aliases): REGISTRY[dataset].layout
+        " or ".join(aliases): _dataset_notes(REGISTRY[dataset])
         for dataset, aliases in by_dataset.items()
         if REGISTRY[dataset].layout
     }
+
+
+def _dataset_notes(spec: DatasetSpec) -> str:
+    return f"{spec.layout}. Split: {spec.split}" if spec.split else spec.layout
+
+
+def opening_for(item: CoderInput, store: TranscriptStore) -> str:
+    """The conversation's opening. One recorded before openings described the datasets keeps its
+    own opening, so it replays exactly as it was held."""
+    earlier = opening(replace(item, layouts={}))
+    if store.load(conversation_hash(EXTRACTION_MODEL, SYSTEM, earlier, TOOLS)) is not None:
+        return earlier
+    return opening(item)
 
 
 REPO_TEXT_SUFFIXES: Final = (".py", ".md", ".txt", ".cfg", ".toml", ".ini", ".yaml", ".yml")
@@ -104,7 +133,9 @@ def coder_input(
     _, gpu = scoped_compute(scope, checked.profile.compute_class)
     spec = checked.method_spec.model_dump(mode="json", exclude={"__all__": {"evidence_ids"}})
     # A generated scope lists target descriptions, not datasets: the spec decides.
-    datasets = dataset_choices(spec, None if selected_only else scope)
+    datasets = dataset_choices(
+        spec, None if selected_only else scope, repository=repository[0] if repository else None
+    )
     item = CoderInput(
         title=title,
         paper_class=checked.profile.paper_class.value,

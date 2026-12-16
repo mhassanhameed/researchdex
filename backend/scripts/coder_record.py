@@ -15,9 +15,15 @@ from pathlib import Path
 
 from app.codegen.bundle import Bundle
 from app.codegen.coder import Coder
-from app.codegen.prompts import SYSTEM, TOOLS, opening
+from app.codegen.prompts import SYSTEM, TOOLS
 from app.codegen.scopes import SCOPES
-from app.codegen.service import RefusedError, SmokeRunner, coder_input, dataset_choices
+from app.codegen.service import (
+    RefusedError,
+    SmokeRunner,
+    coder_input,
+    dataset_choices,
+    opening_for,
+)
 from app.compute.backend import DatasetMount
 from app.compute.data_service import DockerDatasets
 from app.compute.docker_prepare import DockerPrepare
@@ -79,10 +85,11 @@ async def run(case: str) -> int:
             mounts, _ = await datasets.mounts(names)
             return mounts
 
+        store = TranscriptStore(settings.llm_coder_recordings_dir)
         conversation = Conversation(
             sessions=sessions,
             mode=settings.llm_mode,
-            store=TranscriptStore(settings.llm_coder_recordings_dir),
+            store=store,
             spend_log=spend,
             spend_cap=settings.llm_spend_cap_usd,
             stage_cap=settings.llm_stage_cap_usd,
@@ -90,7 +97,7 @@ async def run(case: str) -> int:
             purpose=f"coder:{case}",
             model=EXTRACTION_MODEL,
             system=SYSTEM,
-            opening=opening(item),
+            opening=opening_for(item, store),
             tools=TOOLS,
             max_tokens=settings.coder_max_tokens,
             max_cost=settings.coder_conversation_stop_usd,

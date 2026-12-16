@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Final
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from app.compute.datasets import prepared_in
 from app.contracts.extraction import (
     CheckedExtraction,
     DataAvailability,
@@ -54,8 +55,6 @@ from app.ingest.verify import (
 )
 from app.spec.units import unit_conflict, unit_mismatch
 
-# Datasets our experiment images can fetch without a human (Stage 3 extends this).
-PUBLIC_DATASETS: Final = ("digits", "mnist", "cifar-10", "cifar10", "cifar-100", "cifar100", "imdb")
 _DOWNGRADED: Final = "Downgraded from STATED by code:"
 # Wording that offers a value as advice, a range or a search, not as the value a run used.
 _ADVISORY: Final = re.compile(
@@ -547,9 +546,14 @@ def _derive_total_steps(entries: list[LedgerEntry], conflicts: list[str]) -> lis
     return [entry for entry in entries if entry.path != derived.path] + [derived]
 
 
+def _dataset_text(spec: MethodSpec) -> str:
+    return " ; ".join(item.text.lower() for item in spec.datasets)
+
+
 def _dataset_is_known(spec: MethodSpec) -> bool:
-    text = " ".join(item.text.lower() for item in spec.datasets)
-    return any(name in text for name in PUBLIC_DATASETS)
+    """The registry of prepared datasets decides, by any name it goes by."""
+    text = _dataset_text(spec)
+    return bool(prepared_in(text)) or "digits" in text
 
 
 def check_proposal(
@@ -596,6 +600,7 @@ def check_proposal(
         code_availability=proposal.profile.code_availability or None,
         framework=proposal.profile.framework,
         evidence_ids=tuple(q.id for q in profile_quotes),
+        prepared_datasets=prepared_in(_dataset_text(spec)),
     )
 
     entries, conflicts = _deduplicated([checker.parameter(p) for p in proposal.parameters])

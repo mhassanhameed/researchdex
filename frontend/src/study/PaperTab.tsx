@@ -497,6 +497,9 @@ function About({ data }: { data: Understanding }) {
             ["Kind of paper", label(paperClass, p.paper_class)],
             ["Compute needed", label(computeClass, p.compute_class)],
             ["Data", label(dataAvailability, p.data_availability)],
+            ...(p.prepared_datasets?.length
+              ? [["Prepared here", p.prepared_datasets.join(", ")] as [string, string]]
+              : []),
             ["Framework", label(framework, p.framework)],
             ["Authors' code", p.code_availability ?? "Not given"],
           ]}

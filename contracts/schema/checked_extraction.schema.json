@@ -392,6 +392,14 @@
         },
         "paper_class": {
           "$ref": "#/$defs/PaperClass"
+        },
+        "prepared_datasets": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Prepared Datasets",
+          "type": "array"
         }
       },
       "required": [
@@ -400,7 +408,8 @@
         "data_availability",
         "code_availability",
         "framework",
-        "evidence_ids"
+        "evidence_ids",
+        "prepared_datasets"
       ],
       "title": "ReproducibilityProfile",
       "type": "object"
@@ -523,7 +532,7 @@
       "type": "object"
     }
   },
-  "$id": "https://researchdex.dev/contracts/0.30.0/checked_extraction.schema.json",
+  "$id": "https://researchdex.dev/contracts/0.31.0/checked_extraction.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Everything that survived code's checks, and an account of what did not.",
@@ -597,5 +606,5 @@
   ],
   "title": "CheckedExtraction",
   "type": "object",
-  "x-schema-version": "0.30.0"
+  "x-schema-version": "0.31.0"
 }

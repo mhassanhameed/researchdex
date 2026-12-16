@@ -223,6 +223,9 @@ class ConfigDiff(Contract):
     # USER_CONFIRMED, or SIMULATE_PROBE (a simulator check's input, never a result).
     run_label: str = "ASSUMED"
     inferable: bool = False
+    # The run is set up differently from the paper in a way that is known and cannot be removed
+    # (a dataset prepared with another split). It limits the class like a high-impact assumption.
+    setup_difference: bool = False
 
 
 class NotRun(Contract):

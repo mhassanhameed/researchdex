@@ -22,6 +22,9 @@ def test_an_inferred_run_value_always_caps_the_class() -> None:
     assert caps_class(_diff("INFERRED"), high=False)
     assert caps_class(_diff("ASSUMED", inferable=True), high=False)
     assert not caps_class(_diff("STATED"), high=True)
+    # A dataset prepared with another split than the paper's limits the class by itself.
+    split = _diff("ASSUMED").model_copy(update={"setup_difference": True})
+    assert caps_class(split, high=False)
     assert not caps_class(_diff("INFERRED_CANDIDATE"), high=False)  # validation runs only
 
 

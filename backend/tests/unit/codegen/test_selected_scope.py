@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,7 @@ import pytest
 
 from app.codegen.bundle import Bundle, check_sources, load_experiments, unread_parameters
 from app.codegen.params import ResolvedParameter
-from app.codegen.prompts import SELECTED_RULES, CoderInput, opening
+from app.codegen.prompts import SELECTED_RULES, SYSTEM, TOOLS, CoderInput, opening
 from app.codegen.scopes import (
     CC4_SCOPE,
     NOT_SELECTED,
@@ -19,13 +20,15 @@ from app.codegen.scopes import (
     scope_rule_name,
     scoped_compute,
 )
-from app.codegen.service import SmokeRunner, dataset_layouts, run_config
+from app.codegen.service import SmokeRunner, dataset_layouts, opening_for, run_config
 from app.compute.backend import SandboxState
 from app.compute.datasets import REGISTRY
 from app.compute.fake import FakeBackend
 from app.compute.smoke import RunOutcome
 from app.contracts.execution import Fidelity
 from app.contracts.extraction import ComputeClass, ProvenanceLabel
+from app.core.llm.conversation import Transcript, TranscriptStore, conversation_hash
+from app.core.llm.pricing import EXTRACTION_MODEL
 
 CODE = (
     "from pydantic import BaseModel\n\n\nclass Experiment:\n"
@@ -69,18 +72,36 @@ def test_the_coder_is_told_what_each_offered_dataset_holds() -> None:
     layouts = {"cifar10": REGISTRY["cifar10"].layout}
     item = CoderInput(**base, datasets={"cifar10": "s"}, selected_only=True, layouts=layouts)  # type: ignore[arg-type]
     assert "- cifar10: one file, cifar-10-python.tar.gz, NOT unpacked" in opening(item)
-    plain = CoderInput(**base, datasets={"cifar10": "s"}, layouts=layouts)  # type: ignore[arg-type]
-    assert "NOT unpacked" not in opening(plain)  # recorded whole-paper openings replay unchanged
+    # Dec 2026 (GCN): a whole-paper Study needs the same description, not only a selected one.
+    whole = CoderInput(**base, datasets={"cifar10": "s"}, layouts=layouts)  # type: ignore[arg-type]
+    assert "NOT unpacked" in opening(whole)
     for name, spec in REGISTRY.items():
         if not spec.unpack:  # a repository's files are listed in the opening already
-            assert spec.layout, name
+            assert spec.layout and spec.split and spec.names, name
             assert all(remote.name in spec.layout for remote in spec.files), name
 
 
 def test_two_names_of_one_dataset_share_one_layout_line() -> None:
     layouts = dataset_layouts(["cifar10", "cifar-10", "mnist", "pygcn"])
     assert set(layouts) == {"cifar-10 or cifar10", "mnist"}
-    assert layouts["cifar-10 or cifar10"] == REGISTRY["cifar10"].layout
+    assert layouts["cifar-10 or cifar10"].startswith(REGISTRY["cifar10"].layout)
+    assert REGISTRY["cifar10"].split in layouts["cifar-10 or cifar10"]
+
+
+def test_a_conversation_recorded_before_the_dataset_notes_keeps_its_opening(
+    tmp_path: Path,
+) -> None:
+    item = CoderInput(
+        title="t", paper_class="ml", spec={}, parameters=[], targets=[],
+        datasets={"mnist": "s"}, layouts=dataset_layouts(["mnist"]),
+    )  # fmt: skip
+    store = TranscriptStore(tmp_path)
+    assert opening_for(item, store) == opening(item)
+    earlier = opening(replace(item, layouts={}))
+    key = conversation_hash(EXTRACTION_MODEL, SYSTEM, earlier, TOOLS)
+    store.save(Transcript(key, "coder", EXTRACTION_MODEL))
+    assert opening_for(item, store) == earlier
+    assert "t10k-images" in opening(item) and "t10k-images" not in earlier
 
 
 @pytest.mark.parametrize("strict", [True, False])

@@ -57,6 +57,7 @@ from app.compute.backend import (
     checkpoint_file,
 )
 from app.compute.data_service import DatasetRecord, canonical
+from app.compute.data_service import volume_name as dataset_volume_name
 from app.compute.datasets import fetch, fingerprint
 from app.compute.environments import BASE_LOCK, lock_hash
 from app.compute.factory import ComputeSpendCapError, ComputeUnavailableError
@@ -892,12 +893,7 @@ class ModalRuntime:
             if spec.bundled:
                 records.append(DatasetRecord(spec.name, spec.source, None))
                 continue
-            volume_name = (
-                f"rdx-data-{spec.name}-"
-                + hashlib.sha256(
-                    json.dumps([(f.url, f.checksum) for f in spec.files]).encode()
-                ).hexdigest()[:12]
-            )
+            volume_name = dataset_volume_name(spec)
             fp = self._verified.get(volume_name) or await self._stable(volume_name)
             if fp is None:
                 async with httpx.AsyncClient(timeout=300) as http:

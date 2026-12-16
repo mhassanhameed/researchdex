@@ -17,9 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.codegen.bundle import Bundle, check_sources
 from app.codegen.coder import Coder
-from app.codegen.prompts import SYSTEM, TOOLS, opening
+from app.codegen.prompts import SYSTEM, TOOLS
 from app.codegen.scopes import SCOPES
-from app.codegen.service import SmokeRunner, coder_input, dataset_choices
+from app.codegen.service import SmokeRunner, coder_input, dataset_choices, opening_for
 from app.compute.backend import DatasetMount
 from app.compute.fake import FakeBackend
 from app.core.config import LlmModeName
@@ -47,10 +47,11 @@ async def _replay(
         pytest.skip(f"{pdf.name} is not committed (arXiv PDFs are cached locally only)")
     checked = await _extract(pdf, db_engine, tmp_path)
     item, parameters, refs = coder_input(checked, title=case, scope=SCOPES[case])
+    store = TranscriptStore(CODER)
     conversation = Conversation(
         sessions=None,
         mode=LlmModeName.REPLAY,
-        store=TranscriptStore(CODER),
+        store=store,
         spend_log=SpendLog(tmp_path / "unused.jsonl"),
         spend_cap=Decimal(0),
         stage_cap=Decimal(0),
@@ -58,7 +59,7 @@ async def _replay(
         purpose=f"coder:{case}",
         model="claude-sonnet-5-5",
         system=SYSTEM,
-        opening=opening(item),
+        opening=opening_for(item, store),
         tools=TOOLS,
         max_tokens=16_000,
         max_cost=Decimal(0),

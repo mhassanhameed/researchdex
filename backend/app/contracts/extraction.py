@@ -173,6 +173,9 @@ class ReproducibilityProfile(Contract):
     code_availability: str | None
     framework: Framework
     evidence_ids: tuple[UUID, ...]
+    # Datasets of this paper that are prepared here (registry names), decided by code. They are
+    # available to a run whatever `data_availability` says about the paper's data as a whole.
+    prepared_datasets: tuple[str, ...] = ()
 
 
 class LedgerEntry(Contract):
