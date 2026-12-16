@@ -152,6 +152,58 @@ export function orderingStats(stats: Record<string, unknown>): OrderingStats | n
   };
 }
 
+export interface ClaimPart {
+  first: string;
+  second: string;
+  relation: string;
+  outcome: string;
+  meanFirst: number | null;
+  meanSecond: number | null;
+}
+
+/** The parts of a claim about three or more experiments (verdict policy 1.6). */
+export function claimParts(stats: Record<string, unknown>): ClaimPart[] {
+  if (!Array.isArray(stats.parts)) return [];
+  return stats.parts.flatMap((part: unknown) => {
+    if (typeof part !== "object" || part === null) return [];
+    const p = part as Record<string, unknown>;
+    if (typeof p.first !== "string" || typeof p.second !== "string") return [];
+    return [
+      {
+        first: p.first,
+        second: p.second,
+        relation: String(p.relation),
+        outcome: String(p.outcome ?? "undetermined"),
+        meanFirst: num(p.mean_first),
+        meanSecond: num(p.mean_second),
+      },
+    ];
+  });
+}
+
+const RELATION_WORDS: Record<string, string> = {
+  better: "better than",
+  similar: "similar to",
+  at_least: "as good as",
+};
+
+const PART_WORDS: Record<string, string> = {
+  confirmed: "our runs agree",
+  contradicted: "our runs disagree",
+  undetermined: "our runs can't tell",
+};
+
+export function claimPartsSentence(parts: ClaimPart[], name: NameOf = asIs): string {
+  const said = parts.map((p) => {
+    const ours =
+      p.meanFirst !== null && p.meanSecond !== null
+        ? ` (${fmtNumber(p.meanFirst, 4)} and ${fmtNumber(p.meanSecond, 4)})`
+        : "";
+    return `${name(p.first)} ${RELATION_WORDS[p.relation] ?? "compared with"} ${name(p.second)}: ${PART_WORDS[p.outcome] ?? PART_WORDS.undetermined}${ours}.`;
+  });
+  return `The claim has ${parts.length} parts. ${said.join(" ")}`;
+}
+
 /** The paper's own values per arm, from the verdict's note ("(mlp_h32: 66.94, mlp_h64: 84.91)"). */
 export function paperArms(notes: string[]): Record<string, number> {
   const arms: Record<string, number> = {};
@@ -248,6 +300,8 @@ export function verdictSentence(v: VerdictView, name: NameOf = asIs): string {
   if (v.kind === "ordering" || v.kind === "trend") {
     const s = orderingStats(v.stats);
     if (s) return orderingSentence(v.outcome, s, name);
+    const parts = claimParts(v.stats);
+    if (parts.length) return claimPartsSentence(parts, name);
   }
   if (v.kind === "curve") return curveSentence(v.stats, name);
   return "";

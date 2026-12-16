@@ -87,6 +87,14 @@ class DatasetSpec:
 
 
 _MNIST = "https://ossci-datasets.s3.amazonaws.com/mnist/"
+# Both ways to Cora (the files alone, or the repository that holds them) use this split.
+_CORA_SPLIT: Final = (
+    "the prepared Cora has no Planetoid split, the one most papers report "
+    "on. Runs use the split of tkipf/pygcn (train: the first 140 papers, not 20 per class; "
+    "300 validation; 1,000 other test papers) or a random one, so the accuracy is measured "
+    "on different papers than a Planetoid result"
+)
+
 REGISTRY: Final[dict[str, DatasetSpec]] = {
     "sklearn_digits": DatasetSpec(
         "sklearn_digits",
@@ -171,6 +179,7 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
             ),
         ),
         offer_when_named=("pygcn",),
+        split_difference=_CORA_SPLIT,
         unpack=True,
     ),
     "cora": DatasetSpec(
@@ -198,10 +207,7 @@ REGISTRY: Final[dict[str, DatasetSpec]] = {
         "train 0-139, validation 200-499, test 500-1499. The Planetoid split (20 labels per "
         "class, 500 validation and 1,000 test nodes) is not in these files: never invent its "
         "indices. A target on random splits draws its split from ctx.seed",
-        split_difference="the prepared Cora has no Planetoid split, the one most papers report "
-        "on. Runs use the split of tkipf/pygcn (train: the first 140 papers, not 20 per class; "
-        "300 validation; 1,000 other test papers) or a random one, so the accuracy is measured "
-        "on different papers than a Planetoid result",
+        split_difference=_CORA_SPLIT,
     ),
     "imdb": DatasetSpec(
         "imdb",

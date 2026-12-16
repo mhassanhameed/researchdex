@@ -77,6 +77,7 @@ def normalise(text: str) -> str:
     return " ".join(_clean(text).split())
 
 
+_NO_SPACE_BEFORE_BRACKET: Final = re.compile(r"(?<=\w)\((?=\w)")
 _SPLIT_WORD: Final = re.compile(r"(?<=[a-z])-\s+(?=[a-z])")
 
 
@@ -282,24 +283,30 @@ def verify_quote(quote: str, page: PageIndex) -> QuoteMatch:
     if len(wanted) < MIN_QUOTE_CHARS:
         return QuoteMatch(False, 0.0, reason="quote too short to verify")
     match = _verify(wanted, page)
-    if not match.verified and (whole := rejoined(wanted)) != wanted:
-        # The model copied the line break ("train- ing"); the page index has the whole word.
-        second = _verify(whole, page)
-        return second if second.verified else match
+    if match.verified:
+        return match
+    whole = rejoined(wanted)  # the model copied the line break ("train- ing")
+    # A space before a bracket is typography: "1e-4(L2 regularization)" for "1e-4 (L2 ...)".
+    spaced = _NO_SPACE_BEFORE_BRACKET.sub(" (", whole)
+    for other in dict.fromkeys((whole, spaced)):
+        if other != wanted and (second := _verify(other, page)).verified:
+            return second
     return match
+
+
+_HARMLESS_PREFIXES: Final = frozenset({"mini"})
 
 
 def _whole_first_word(wanted: str, text: str, start: int, page: PageIndex) -> str:
     """A quote that starts after a line-break hyphen ("batch size of 128" for "mini-batch size of
-    128") starts mid-word on the page. It is compared as the page's whole word, unless the cut
-    part turns the word into its opposite ("un-" + "stable")."""
+    128") starts mid-word on the page. It is compared as the page's whole word, only when the cut
+    part is known to leave the meaning alone: "sub-" or "un-" would not."""
     if start not in page.breaks:
         return wanted
     word_start = text.rfind(" ", 0, start) + 1
     first = wanted.split(" ", 1)[0]
-    if text[word_start:start].strip(_PUNCTUATION) in _NEGATING_PREFIXES or not text.startswith(
-        first, start
-    ):
+    cut = text[word_start:start].strip(_PUNCTUATION)
+    if cut not in _HARMLESS_PREFIXES or not text.startswith(first, start):
         return wanted
     return text[word_start:start] + wanted
 
@@ -351,29 +358,25 @@ _FOOTNOTE: Final = re.compile(r"(?:(?<=[a-z]{3})|(?<=[a-z][.,;:)]))\^\d{1,2}(?=[
 MAX_SENTENCE_CHARS: Final = 400
 
 
-def sentence_around(
-    quote: str, page: PageIndex, *, before: int = 0, after: int = 0, limit: int = MAX_SENTENCE_CHARS
-) -> str | None:
-    """The one sentence of the page that holds a verified quote, from the page only, with up to
-    `before` and `after` whole sentences next to it. None when the quote is not found verbatim
-    exactly once, or the passage is longer than `limit` (a table or a formula read as one)."""
+def sentence_around(quote: str, page: PageIndex) -> str | None:
+    """The one sentence of the page that holds a verified quote, from the page only. None when the
+    quote is not found verbatim exactly once, or the sentence is too long to be one (a table or a
+    formula)."""
     wanted = normalise(quote)
     start = page.text.find(wanted)
     if start < 0 or page.text.find(wanted, start + 1) >= 0:
         return None
-    if not (before or after) and _ends_sentence(wanted[:-1]):
+    if _ends_sentence(wanted[:-1]):
         return None  # the quote itself crosses a sentence end
     stops = [
         found.end()
         for found in _SENTENCE_END.finditer(page.text)
         if not _abbreviated(page.text, found.start())
     ]
-    earlier = [0, *(stop for stop in stops if stop <= start)]
-    later = [*(stop for stop in stops if stop >= start + len(wanted)), len(page.text)]
-    begin = earlier[-1 - min(before, len(earlier) - 1)]
-    end = later[min(after, len(later) - 1)]
+    begin = max((stop for stop in stops if stop <= start), default=0)
+    end = min((stop for stop in stops if stop >= start + len(wanted)), default=len(page.text))
     sentence = page.text[begin:end].strip()
-    return sentence if len(wanted) < len(sentence) <= limit else None
+    return sentence if len(wanted) < len(sentence) <= MAX_SENTENCE_CHARS else None
 
 
 _ABBREVIATION: Final = re.compile(r"(?:\b(?:i\.e|e\.g|al|eq|fig|sec|cf|vs|resp|etc|no)|\b[a-z])$")
@@ -482,8 +485,8 @@ def value_in_quote(value: str | float | bool | None, quote: str) -> bool:
     return find_number(value, quote) is not None
 
 
-# "10-fold", "2-layer": a number joined to the word it counts. Two words for the tie.
-_NUMBER_WORD: Final = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)-(?=[a-z]{3})")
+# "10-fold cross-validation" counts folds; "a 5-epoch warmup" does not count the epochs.
+_FOLDS: Final = re.compile(r"(?<![\w.])(\d+)-(?=fold cross)")
 
 
 def _word_positions(text: str) -> list[tuple[int, str]]:
@@ -492,12 +495,35 @@ def _word_positions(text: str) -> list[tuple[int, str]]:
 
 # "0.5 (dropout rate), 5 x 10^-4 (l2 regularization)": a name in brackets right after a number
 # belongs to that number and to no other, as long as the brackets hold no number themselves.
-_VALUE_THEN_NAME: Final = re.compile(r"(?P<gap>\s*%?\s*)\((?P<name>[^()\d]{2,60})\)?")
+_VALUE_THEN_NAME: Final = re.compile(
+    r"(?P<gap>\s*%?\s*)\((?P<name>(?:[^()\d]|(?<=[a-z])\d){2,60})\)?"
+)
 # "the minibatch size is also set to 128": the verb and the number directly after it.
 _SET_TO: Final = re.compile(
     r"\s+(?:is|are|was|were)\s+(?:(?:also|then|always|both|all)\s+)?"
     r"(?:set|fixed|kept|held|equal|chosen)\s+(?:to\s+be|to|at|as)\s+(?=[-.\d])"
 )
+# Two names before one verb, in the same clause: "the learning rate as well as momentum".
+_COORDINATED: Final = re.compile(
+    r"(?:\b(?:and|or|plus|as well as|with|along|together|both)\b|[&/])[^.;:,]*$"
+)
+# A value stands alone: "10 times larger", "10% of the final one" and "32 times the number of
+# devices" are sizes relative to something else.
+_VALUE_ENDS: Final = re.compile(
+    r"\s*(?:$|[.,;:)](?!\d)|(?:and|for|in|on|with|at|as|when|while|similar to)\b)"
+)
+# "the minimum learning rate", "the test batch size": another setting than the one named.
+_OTHER_CASE: Final = re.compile(
+    r"\b(?:min|max|minimum|maximum|minimal|maximal|final|test|testing|evaluation|validation|"
+    r"inference|warmup|warm-up)\s+(?:[a-z-]+\s+){0,2}$"
+)
+_PLURAL_VERB: Final = re.compile(r"\s+(?:are|were)\b")
+# "0.1 (without weight decay)", "no momentum": the name is said to have no value.
+_NEGATED_NAME: Final = re.compile(
+    r"\b(?:without|no|not|non|excluding|except)[\s-]+(?:[a-z-]+\s+){0,2}$"
+)
+_NAME_FILLER: Final = frozenset({"the", "number", "of", "rate", "size", "for"})
+_LIST_GOES_ON: Final = re.compile(r"\s*%?\s*(?:,|and\b|or\b|/)\s*(?:and\s+|or\s+)?[-.\d]")
 _CLAUSE_BREAK: Final = frozenset({"and", "or", "with", "while", "whereas", "but"})
 
 
@@ -514,7 +540,7 @@ def number_is_about(
     value: float, text: str, terms: Iterable[str], *, window: int = _NAME_WINDOW
 ) -> bool:
     """The value is the number nearest a word from `terms`, within `window` words of it."""
-    cleaned = _NUMBER_WORD.sub(r"\1 ", normalise(text))
+    cleaned = _FOLDS.sub(r"\1 ", normalise(text))
     wanted = {term.lower().rstrip("s") for term in terms if len(term) > 1}
     words = _word_positions(cleaned)
     starts = [start for start, _ in words]
@@ -536,11 +562,14 @@ def number_is_about(
     bracketed: dict[int, tuple[int, Number]] = {}
     for index, number in numbers:
         named = _VALUE_THEN_NAME.match(cleaned, number.end)
-        if named is not None:
+        # Only a bracket that is a name and nothing else: "0.1 (decayed with the momentum)" is not.
+        if named is not None and all(
+            is_term(w) or w in _NAME_FILLER for w in re.findall(r"[^\s-]+", named.group("name"))
+        ):
             first, last = word_index(named.start("name")), word_index(named.end("name") - 1)
             bracketed.update(dict.fromkeys(range(first, last + 1), (index, number)))
     for term_index, (start, word) in enumerate(words):
-        if not is_term(word):
+        if not is_term(word) or _NEGATED_NAME.search(cleaned[:start]):
             continue
         if term_index + 1 < len(words) and is_term(words[term_index + 1][1]):
             continue  # a name like "batch size" binds at its last word
@@ -548,21 +577,32 @@ def number_is_about(
             if bracketed[term_index][1].start in matched:
                 return True
             continue
+        if not word.endswith("s") and _PLURAL_VERB.match(cleaned, start + len(word)):
+            continue  # "the learning rate and momentum are ...": one name cannot have this verb
         given = _SET_TO.match(cleaned, start + len(word))
         if given is not None:
-            if given.end() in matched:
+            # "The learning rate and momentum are set to 0.1 & 0.9": which value belongs to which
+            # name is not decided here, whatever form the list of values has.
+            if _COORDINATED.search(cleaned[:start]):
+                continue
+            # The whole name must stand before the verb: a "crop size" is no batch size.
+            name = [w for _, w in words[max(0, term_index + 1 - len(wanted)) : term_index + 1]]
+            if not all(any(term in w for w in name) for term in wanted):
+                continue
+            stops = [n.end for _, n in numbers if n.start == given.end()]
+            if (
+                given.end() in matched
+                and not _LIST_GOES_ON.match(cleaned, stops[0])
+                and _VALUE_ENDS.match(cleaned, stops[0])
+                and not _OTHER_CASE.search(cleaned[:start])
+            ):
                 return True
             continue
         # "size: 64", "size of 64", "rate = 0.1": the number comes after the name.
         after_only = raw[term_index].endswith(":") or (
             term_index + 1 < len(raw) and raw[term_index + 1] in _BINDERS
         )
-        candidates = [
-            pair
-            for pair in numbers
-            if (not after_only or pair[0] > term_index)
-            and not _owned_by_another(raw, pair[0], term_index)
-        ]
+        candidates = [pair for pair in numbers if not after_only or pair[0] > term_index]
         if after_only and not any(pair[0] - term_index <= window for pair in candidates):
             # v1.14 A': "10 different realizations of the networks": nothing follows the binder
             # within the window, so the number just before the name may be its value: at most
@@ -576,39 +616,40 @@ def number_is_about(
         nearest = min(candidates, key=lambda pair: abs(pair[0] - term_index), default=None)
         if nearest is None or nearest[0] not in hits:
             continue
+        if _owned_by_another(raw, nearest[0], term_index):
+            continue  # refused, and no farther number takes its place
+        here = next(n for i, n in numbers if i == nearest[0])
+        if "/" in cleaned[here.start : here.end] and cleaned[: here.start].endswith(" by "):
+            continue  # "reduce the learning rate by 1/10" is a change, not a value
         if abs(nearest[0] - term_index) <= window:
             return True
     return False
 
 
-# Words that name a setting. A path may end in a qualifier instead ("batch_size.imagenet",
-# "learning_rate.initial"): then the part before it holds the setting's name.
-_SETTING_WORDS: Final = frozenset(
-    {
-        "rate", "size", "epoch", "iteration", "step", "dropout", "momentum", "decay", "unit",
-        "layer", "head", "dim", "dimension", "width", "depth", "filter", "channel", "kernel",
-        "stride", "window", "fold", "seed", "run", "weight", "regularization", "temperature",
-        "warmup", "length", "count", "number", "patience", "ratio", "fraction", "threshold",
-        "schedule", "optimizer", "noise", "scale", "degree", "node", "neuron", "sample",
-    }
-)  # fmt: skip
-
-
-def _setting_part(path: str) -> str:
-    """The part of a ledger path that names the setting: the last one, or the one before it when
-    only that one holds a setting word."""
+def initial_binds(value: float, text: str, path: str) -> bool:
+    """A path like "learning_rate.initial" is stated only by a phrase that says so of this setting
+    ("initial learning rate of 0.1", "the learning rate starts from 0.1", "start with a learning
+    rate of 0.1"), with the value directly after it."""
     parts = path.lower().split(".")
-    if len(parts) < 3:
-        return parts[-1]
-    last, before = (
-        any(word.rstrip("s") in _SETTING_WORDS for word in part.split("_"))
-        for part in parts[-2:][::-1]
+    if len(parts) < 3 or parts[-1] != "initial":
+        return False
+    name = r"[\s-]+".join(re.escape(word) for word in parts[-2].split("_"))
+    says = re.compile(
+        rf"(?<![a-z])(?:(?:initial|starting)\s+{name}"
+        rf"|(?:start|begin)(?:s|ing)?\s+(?:with|from|at)\s+(?:a|an|the)\s+{name}"
+        rf"|{name}\s+(?:(?:is|was)\s+initially|(?:starts|started|begins)\s+(?:with|from|at)))"
+        rf"\s+(?:(?:is|was|of|to|set\s+to|=)\s+){{0,2}}(?=[-.\d])"
     )
-    return parts[-2] if before and not last else parts[-1]
+    cleaned = normalise(text)
+    ends = {m.number.start: m.number.end for m in _matches(value, cleaned)}
+    return any(
+        m.end() in ends and _VALUE_ENDS.match(cleaned, ends[m.end()]) is not None
+        for m in says.finditer(cleaned)
+    )
 
 
 def name_terms(path: str) -> list[str]:
-    return [part for part in _setting_part(path).split("_") if len(part) > 1]
+    return [part for part in path.rsplit(".", 1)[-1].lower().split("_") if len(part) > 1]
 
 
 # EVALUATION_PLAN v1.14 F1: physics and statistics papers name parameters by symbol ("m0 = m = 5",
@@ -631,7 +672,7 @@ def symbol_terms(path: str) -> list[str]:
     """The symbols a parameter's path names: short parts (v, r, m0), Greek letter names, with
     their index if any (beta1, beta_1), and the usual symbol of a setting (P_drop)."""
     found: list[str] = []
-    parts = _setting_part(path).split("_")
+    parts = path.rsplit(".", 1)[-1].lower().split("_")
     for position, part in enumerate(parts):
         following = parts[position + 1] if position + 1 < len(parts) else ""
         indexed = _GREEK_INDEXED.fullmatch(part)
@@ -667,6 +708,8 @@ def symbol_binds(value: float, text: str, symbols: Iterable[str]) -> bool:
 
 # A setting described by what it does. Each phrase is the setting's definition, so the number
 # directly before it is its value: "20 iterations through the entire training data" is 20 epochs.
+# "halved after 5 passes over the data" says when, not how long training is.
+_PART_OF_TRAINING: Final = re.compile(r"\b(?:after|every|each|first|last|at|until|within)\s+$")
 _DEFINING_PHRASES: Final = {"epoch": DATA_PASSES}
 
 
@@ -675,7 +718,11 @@ def phrase_binds(value: float, text: str, terms: Iterable[str]) -> bool:
     cleaned = normalise(text)
     for term in terms:
         phrase = _DEFINING_PHRASES.get(term.rstrip("s"))
-        if phrase and any(phrase.match(cleaned, m.number.end) for m in _matches(value, cleaned)):
+        if phrase and any(
+            phrase.match(cleaned, m.number.end)
+            and not _PART_OF_TRAINING.search(cleaned[: m.number.start])
+            for m in _matches(value, cleaned)
+        ):
             return True
     return False
 

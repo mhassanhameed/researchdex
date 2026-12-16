@@ -39,6 +39,7 @@ from app.ingest.verify import (
     PageIndex,
     complete_sentence,
     find_number,
+    initial_binds,
     name_terms,
     normalise,
     number_is_about,
@@ -120,8 +121,9 @@ def _is_about(value: ParameterValue, quote: str, path: str) -> bool:
     the symbol its path names (v1.14 F1)."""
     return (
         not isinstance(value, float)
-        or number_is_about(value, quote, name_terms(path))
         or symbol_binds(value, quote, symbol_terms(path))
+        or initial_binds(value, quote, path)
+        or number_is_about(value, quote, name_terms(path))
         or phrase_binds(value, quote, name_terms(path))
     )
 

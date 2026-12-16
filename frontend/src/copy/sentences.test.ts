@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  claimParts,
+  claimPartsSentence,
   downgradeReason,
   ledgerSentence,
   orderingSentence,
@@ -99,6 +101,23 @@ describe("ordering sentences", () => {
       mlp_h32: 66.94,
       mlp_h64: 84.91,
     });
+  });
+});
+
+describe("claims about several experiments", () => {
+  it("says the outcome of every part", () => {
+    const part = { first: "adam", second: "adagrad", mean_first: 0.41, mean_second: 1.92, n: 3 };
+    const parts = claimParts({
+      parts: [
+        { ...part, relation: "better", outcome: "confirmed" },
+        { ...part, second: "sgd", relation: "similar", outcome: "contradicted" },
+        { ...part, relation: "at_least", outcome: "undetermined" },
+      ],
+    });
+    expect(claimPartsSentence(parts)).toBe(
+      "The claim has 3 parts. adam better than adagrad: our runs agree (0.41 and 1.92). adam similar to sgd: our runs disagree (0.41 and 1.92). adam as good as adagrad: our runs can't tell (0.41 and 1.92).",
+    );
+    expect(claimParts({})).toEqual([]);
   });
 });
 

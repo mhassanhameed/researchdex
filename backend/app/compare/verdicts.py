@@ -12,11 +12,12 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 
 import numpy as np
 from scipy import stats
 
+from app.compare.claims import Relation, read_claim
 from app.compare.mapping import (
     ExperimentData,
     FigureLine,
@@ -29,6 +30,7 @@ from app.compare.mapping import (
     distinguishing,
     experiment_for_label,
     mentions,
+    several_experiments,
     to_paper_scale,
 )
 from app.compare.policy import Family, Policy
@@ -190,6 +192,8 @@ def judge(target: TargetData, ctx: Context) -> Verdict:
         case "curve":
             return _curve(target, ctx, base)
         case _:
+            if several_experiments(target, ctx.experiments)[0]:
+                return _several(target, ctx, base)
             return replace(
                 base,
                 outcome=Outcome.UNDETERMINED,
@@ -199,7 +203,7 @@ def judge(target: TargetData, ctx: Context) -> Verdict:
 
 def _metric_for(target: TargetData, experiment: ExperimentData) -> tuple[Any, list[str]]:
     available = sorted({k for run in experiment.runs for k in run.series})
-    choice = choose_metric(target, available)
+    choice = choose_metric(target, available, experiment)
     return choice, [choice.reason]
 
 
@@ -346,7 +350,174 @@ def _text_direction(
     )
 
 
+def _final_values(
+    target: TargetData, experiment: ExperimentData
+) -> tuple[list[float], list[str], str]:
+    """(final values, their runs, the problem) of the metric a comparison is about."""
+    view = replace(target, kind="scalar")
+    choice = choose_metric(view, sorted({k for r in experiment.runs for k in r.series}), experiment)
+    if choice.name is None:
+        return [], [], choice.reason
+    finals = [(r.run_id, _final(r, (choice.name, choice.split or ""))) for r in experiment.runs]
+    return [v for _, v in finals if v is not None], [i for i, v in finals if v is not None], ""
+
+
+def _similar(
+    ours: Sequence[float], other: Sequence[float], family: Family, percent: bool, level: float
+) -> tuple[float, float, float, float]:
+    """(low, high, strict, approx): the Welch t interval of mean(ours) - mean(other), with the
+    family's margins. The same interval as a scalar target's, with the other experiment's
+    standard error in the paper's place."""
+    centre, n = float(np.mean(other)), len(other)
+    error = float(np.std(other, ddof=1)) / math.sqrt(n)
+    strict, approx = margins(family, centre, percent, math.nan)
+    ci = welch_t_interval(ours, centre, error, float(n - 1), level=level)
+    return ci.low, ci.high, strict, approx
+
+
+def _relation(
+    relation: Relation,
+    values: dict[str, list[float]],
+    family: Family,
+    percent: bool,
+    policy: Policy,
+    parts: int,
+) -> tuple[Outcome, dict[str, Any]]:
+    """One part of a claim. The claim is confirmed only if every part is, each at the usual
+    level. One failing part contradicts all of it, so contradicting needs more: the error rate is
+    divided by the number of parts."""
+    a, b = values[relation.first], values[relation.second]
+    found: dict[str, Any] = {
+        "first": relation.first,
+        "second": relation.second,
+        "relation": relation.kind,
+        "mean_first": float(np.mean(a)),
+        "mean_second": float(np.mean(b)),
+        "n": min(len(a), len(b)),
+    }
+    sign = 1.0 if family.higher_is_better else -1.0
+    if relation.kind == "better":
+        p = ordering_confidence(sign * np.asarray(a), sign * np.asarray(b))
+        if p is None:
+            return Outcome.UNDETERMINED, found | {"why": "no spread across seeds"}
+        found["p_claimed"] = p
+        if p >= policy.confirm:
+            return Outcome.CONFIRMED, found
+        contradicted = p <= policy.contradict / parts
+        return (Outcome.CONTRADICTED if contradicted else Outcome.UNDETERMINED), found
+    if family.unit == "sigma_paper":
+        return Outcome.UNDETERMINED, found | {"why": "this metric has no margin for 'similar'"}
+    low, high, strict, approx = _similar(a, b, family, percent, policy.level)
+    found |= {"ci": [low, high], "tau_approx": approx}
+    if approx <= 0:
+        return Outcome.UNDETERMINED, found | {"why": "the margin is zero"}
+    if equivalence(low, high, strict, approx) in PASSES:
+        return Outcome.CONFIRMED, found
+    wide = 1 - (1 - policy.level) / parts
+    low, high, _, _ = _similar(a, b, family, percent, wide)
+    apart = equivalence(low, high, strict, approx) is Outcome.NOT_EQUIVALENT
+    # "As fast as" is not contradicted by being faster, and not confirmed by it either.
+    ahead = relation.kind == "at_least" and (low > 0 if sign > 0 else high < 0)
+    return (Outcome.CONTRADICTED if apart and not ahead else Outcome.UNDETERMINED), found
+
+
+_PART: Final = {"better": "better than", "similar": "similar to", "at_least": "as good as"}
+
+
+def _several(target: TargetData, ctx: Context, base: Verdict) -> Verdict:
+    """A claim about three or more experiments (policy 1.6, ADR 0019): every pair it relates is
+    judged. One contradicted part contradicts the claim; otherwise one undecided part leaves it
+    undecided; it is confirmed only when every part is."""
+    names, how = several_experiments(target, ctx.experiments)
+    if not names:
+        return replace(base, reason=f"the claim compares several experiments: {how}")
+    family, matched = ctx.policy.family(target.metric)
+    core, _, percent = describe(target.metric, target.split)
+    words = frozenset(re.findall(r"[a-z0-9]+", (target.metric or "").lower())) | core
+    runs_of = tuple(
+        (str(e.params.get("dataset") or ""), e.description)
+        for e in target.written or tuple(ctx.experiments)
+        if e.key in names
+    )
+    reading = read_claim(target.description, names, words, family.higher_is_better, runs_of)
+    keys = tuple(names)
+    if not reading.relations or family.higher_is_better is None:
+        why = reading.reason if not reading.relations else "the metric has no better direction"
+        return replace(
+            base,
+            reason=f"the claim compares {len(names)} experiments and was not read whole: {why}",
+            experiments=keys,
+            notes=(how,),
+        )
+    values: dict[str, list[float]] = {}
+    runs: list[str] = []
+    lost = 0
+    for key in keys:
+        finals, used, problem = _final_values(target, ctx.experiment(key))
+        lost += len(ctx.experiment(key).runs) - len(used)
+        if len(finals) < 2:
+            problem = problem or f"fewer than two seeds of {key}"
+            return replace(base, reason=problem, experiments=keys, notes=(how,))
+        values[key] = finals
+        runs += used
+    largest = max(abs(v) for vs in values.values() for v in vs)
+    similar = any(r.kind != "better" for r in reading.relations)
+    # An accuracy of at most 1 is a fraction; an error of 0.8 may be 0.8% or 80%.
+    fraction = family.higher_is_better and largest <= 1 and not percent
+    if family.proportion and similar and largest <= 1.5 and not fraction:
+        why = "the runs' unit is not clear (a small percentage or a fraction), so no margin applies"
+        return replace(base, reason=why, experiments=keys, notes=(how,))
+    percent_scale = largest > 1.5 if family.proportion else percent
+    judged = [
+        _relation(r, values, family, percent_scale, ctx.policy, len(reading.relations))
+        for r in reading.relations
+    ]
+    outcomes = {outcome for outcome, _ in judged}
+    if Outcome.CONTRADICTED in outcomes:
+        outcome = Outcome.CONTRADICTED
+    elif outcomes == {Outcome.CONFIRMED}:
+        outcome = Outcome.CONFIRMED
+    else:
+        outcome = Outcome.UNDETERMINED
+    parts = "; ".join(
+        f"{s['first']} {_PART[s['relation']]} {s['second']}: {o.value} "
+        f"({_fmt(s['mean_first'])} and {_fmt(s['mean_second'])}, "
+        + (
+            f"confidence {s['p_claimed']:.3f})"
+            if "p_claimed" in s
+            else f"{s['why']})"
+            if "why" in s
+            else f"difference [{_fmt(s['ci'][0])}, {_fmt(s['ci'][1])}], "
+            f"margin {_fmt(s['tau_approx'])})"
+        )
+        for o, s in judged
+    )
+    return replace(
+        base,
+        outcome=outcome,
+        reason=f"{target.description}: {parts}",
+        stats={
+            "parts": [{**s, "outcome": o.value} for o, s in judged],
+            "method": "welch_t_per_pair",
+            "n": min(s["n"] for _, s in judged),
+        },
+        run_ids=tuple(runs),
+        experiments=keys,
+        notes=(
+            how,
+            reading.reason,
+            "only the direction and the similarity are tested, at the runs' final values; words "
+            "of degree (far, marginally) and the speed along the way are not",
+            *((f"{lost} run(s) without a finite final value were left out",) if lost else ()),
+            *(() if matched else ("no metric family matched: default relative margins",)),
+        ),
+    )
+
+
 def _ordering(target: TargetData, ctx: Context, base: Verdict) -> Verdict:
+    written = target.written or tuple(ctx.experiments)
+    if sum(target.id in e.linked for e in written) > 2:
+        return _several(target, ctx, base)
     picked = choose_experiments(target, ctx.experiments, want=2)
     if len(picked.keys) != 2:
         return replace(base, outcome=Outcome.UNDETERMINED, reason=picked.reason)
@@ -356,21 +527,13 @@ def _ordering(target: TargetData, ctx: Context, base: Verdict) -> Verdict:
     order, how = _claimed_order(target, ctx, pair, family, core)
     if order is None:
         return replace(base, outcome=Outcome.UNDETERMINED, reason=how, experiments=pair)
-    scalar_view = TargetData(
-        target.id, "scalar", target.description, target.metric, target.split, target.primary, True
-    )
     values: dict[str, list[float]] = {}
     runs: list[str] = []
     for key in order:
-        experiment = ctx.experiment(key)
-        choice = choose_metric(scalar_view, sorted({k for r in experiment.runs for k in r.series}))
-        if choice.name is None:
-            return replace(
-                base, outcome=Outcome.UNDETERMINED, reason=choice.reason, experiments=pair
-            )
-        finals = [(r.run_id, _final(r, (choice.name, choice.split or ""))) for r in experiment.runs]
-        values[key] = [v for _, v in finals if v is not None]
-        runs += [rid for rid, v in finals if v is not None]
+        values[key], used, problem = _final_values(target, ctx.experiment(key))
+        if problem:
+            return replace(base, outcome=Outcome.UNDETERMINED, reason=problem, experiments=pair)
+        runs += used
     better, worse = order
     if min(len(values[better]), len(values[worse])) < 2:
         return replace(
@@ -458,7 +621,9 @@ def _curve(target: TargetData, ctx: Context, base: Verdict) -> Verdict:
     run_ids: list[str] = []
     for line, key in pairs:
         experiment = ctx.experiment(key)
-        choice = choose_metric(target, sorted({k for r in experiment.runs for k in r.series}))
+        choice = choose_metric(
+            target, sorted({k for r in experiment.runs for k in r.series}), experiment
+        )
         if choice.name is None:
             results.append((key, Outcome.UNDETERMINED, {"why": choice.reason}))
             continue
