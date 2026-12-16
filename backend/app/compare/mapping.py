@@ -136,8 +136,22 @@ def _name_core(name: str) -> tuple[frozenset[str], str | None, bool]:
     return core, split, words[:1] == ["final"]
 
 
-def choose_metric(target: TargetData, available: Sequence[tuple[str, str]]) -> MetricChoice:
-    """The one logged metric that measures this target, or none with the reason."""
+def same_values(experiment: ExperimentData, names: Sequence[tuple[str, str]]) -> bool:
+    """Whether every run logged exactly the same numbers under all of these names."""
+    return all(
+        run.series.get(names[0]) is not None
+        and all(run.series.get(name) == run.series[names[0]] for name in names[1:])
+        for run in experiment.runs
+    )
+
+
+def choose_metric(
+    target: TargetData,
+    available: Sequence[tuple[str, str]],
+    experiment: ExperimentData | None = None,
+) -> MetricChoice:
+    """The one logged metric that measures this target, or none with the reason. One quantity
+    logged under two names ("loss" and "training_cost", equal in every run) is one metric."""
     core, split, _ = describe(target.metric, target.split)
     if not core:
         return MetricChoice(None, None, "the target names no metric")
@@ -157,6 +171,11 @@ def choose_metric(target: TargetData, available: Sequence[tuple[str, str]]) -> M
         return MetricChoice(None, None, f"no logged metric measures '{target.metric}'", names)
     best = min(r for r, _, _ in ranked)
     top = [(n, s) for r, n, s in ranked if r == best]
+    if len(top) > 1 and experiment is not None and same_values(experiment, top):
+        name, logged_split = top[0]
+        return MetricChoice(
+            name, logged_split, f"'{target.metric}' is logged under several names, all equal", names
+        )
     if len(top) > 1:
         return MetricChoice(
             None, None, f"several logged metrics could measure '{target.metric}'", names
@@ -241,6 +260,38 @@ def _spoken(text: str, values: Mapping[str, Mapping[str, Any]]) -> dict[str, set
 
 def _agrees(params: Mapping[str, Any], spoken: Mapping[str, set[str]]) -> bool:
     return all(repr(params.get(name)) in said for name, said in spoken.items())
+
+
+def several_experiments(
+    target: TargetData, experiments: Sequence[ExperimentData]
+) -> tuple[dict[str, str], str]:
+    """The three or more experiments a claim compares, by the one value that tells them apart
+    ({key: "sgd_nesterov"}), or none with the reason. They are the experiments the Coder listed
+    for the claim, all of them: one that contradicts the text, or that has no usable run, leaves
+    the claim undecided."""
+    written = target.written or tuple(experiments)
+    linked = [e for e in written if target.id in e.linked]
+    if len(linked) < 3:
+        return {}, "the Coder linked fewer than three experiments"
+    missing = sorted({e.key for e in linked} - {e.key for e in experiments})
+    if missing:
+        return {}, f"no comparable run of {', '.join(missing)}, part of the claim"
+    values = distinguishing(linked)
+    differing = sorted({name for params in values.values() for name in params})
+    if len(differing) != 1:
+        return {}, f"the linked experiments differ in more than one way ({', '.join(differing)})"
+    # What all of them share (the dataset) must not contradict the text.
+    everywhere = distinguishing(written)
+    spoken = {
+        name: said
+        for name, said in _spoken(target.description, everywhere).items()
+        if name != differing[0]
+    }
+    if not all(_agrees(everywhere[e.key], spoken) for e in linked):
+        return {}, "the text names another setting than the linked experiments"
+    return {key: str(params[differing[0]]) for key, params in values.items()}, (
+        f"the Coder linked {', '.join(e.key for e in linked)}, which differ only in {differing[0]}"
+    )
 
 
 def _choose(target: TargetData, written: Sequence[ExperimentData], want: int) -> ExperimentChoice:

@@ -815,3 +815,15 @@ Optuna TPE with the same simulation budget; ABC rejection.
   200-499, test 500-1499), not the Planetoid split the GCN paper reports on. Each run on it records
   that as an assumption, so its class is Approximate at most. Coder conversations recorded before
   this keep their own opening and replay unchanged.
+- **Verdict policy 1.6 (2026-12-16): a claim about three or more experiments is judged pair by pair,
+  decided after seeing a result (ADR 0019).** Before, such a claim was always undetermined. The
+  tests and margins are the existing ones. Every part must be confirmed to confirm the claim; one
+  contradicted part contradicts it, at a level divided by the number of parts. One quantity logged
+  under two names with equal values in every run counts as one metric. Judging the 58 stored
+  revisions of the development database again, in memory: of the Studies made under policy 1.3 or
+  later only the local Adam Study (`824099b6`) differs. Both of its selected claims go from undetermined to contradicted
+  and its class from INCONCLUSIVE to FAILED. On MNIST Adam ends far below SGD Nesterov (0.407
+  against 1.025), not level with it; on IMDB Adagrad ends above SGD Nesterov. The paper searched a
+  learning rate for each optimiser and our runs used an ASSUMED 0.001 for all three, so this says
+  that our configuration does not show the claims, not that the paper is wrong. The stored result
+  is unchanged: its report was shared and a shared report is frozen.

@@ -72,4 +72,4 @@ async def test_links_decide_before_text_and_a_three_way_claim_is_not_a_pair(
         verdicts = {str(v.target_id): v for v in (await session.scalars(select(VerdictRow))).all()}
     assert len(verdicts[pair].experiments) == 2
     assert verdicts[three_way].outcome == "undetermined"
-    assert "compares 3 experiments" in verdicts[three_way].reason
+    assert "no comparable run of deep, part of the claim" in verdicts[three_way].reason
