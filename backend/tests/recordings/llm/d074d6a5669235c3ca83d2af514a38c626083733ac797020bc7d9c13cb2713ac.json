@@ -1,0 +1,22 @@
+{
+  "model": "claude-sonnet-5-5",
+  "output": {
+    "found": true,
+    "sentences": [
+      {
+        "page": 2,
+        "quote": "A wider hidden layer gives a small improvement on this dataset.",
+        "text": "The paper concludes that a wider hidden layer gives a small improvement on this dataset."
+      }
+    ]
+  },
+  "purpose": "ask",
+  "recorded_at": "2026-12-16T01:28:18.676376+00:00",
+  "request_hash": "d074d6a5669235c3ca83d2af514a38c626083733ac797020bc7d9c13cb2713ac",
+  "usage": {
+    "cache_creation_input_tokens": 1883,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 273,
+    "output_tokens": 80
+  }
+}
