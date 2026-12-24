@@ -1,15 +1,55 @@
 # Production runbook
 
 How to deploy, roll back, back up, restore and stop spending. Design: `docs/adr/0015`,
-`docs/adr/0016` (region).
+`docs/adr/0016` (region), `docs/adr/0020` (Oracle Cloud).
 
-**Production host:** `researchdex.austriaeast.cloudapp.azure.com` (Azure **Austria East**, VM
-alias `researchdex-eu`). Production moved there on 30 Nov 2026 because Anthropic refuses API
-requests from Azure East Asia (Hong Kong) with `403 {"type":"forbidden","message":"Request not
-allowed"}`. Pick only regions the Anthropic API supports; the deploy checks this (step
-`anthropic-region`).
+**Production host:** `https://92-6-55-62.sslip.io/` on Oracle Cloud **Frankfurt**
+(`eu-frankfurt-1`), SSH alias `researchdex-oci`, user `ubuntu`, since 24 Dec 2026. The VM is a
+`VM.Standard.E5.Flex` (x86, 2 OCPU, 12 GB) on the trial credit: **it stops when the trial ends,
+about 23 Jan 2027** (ADR 0020). Move to an A1 VM before then. Pick only regions the Anthropic API
+supports; the deploy checks this (step `anthropic-region`; ADR 0016 has the Hong Kong incident).
 
-## One-time VM setup (Hassan, ~30 minutes)
+Before that, production ran in Azure Austria East (`researchdex.austriaeast.cloudapp.azure.com`,
+alias `researchdex-eu`, user `azureuser`) until the Azure credit ran out.
+
+## One-time VM setup on Oracle Cloud (ADR 0020)
+
+1. **Network and VM** (OCI CLI, signed in with `oci setup bootstrap`): VCN `researchdex-vcn`
+   (10.0.0.0/16) with an internet gateway and a default route, public subnet
+   `researchdex-subnet` (10.0.0.0/24) with security list `researchdex-sl`, and the instance
+   `researchdex`: Ubuntu 24.04, 50 GB boot volume, public IP, the deploy SSH key. Wanted shape:
+   `VM.Standard.A1.Flex` 2 OCPU / 12 GB (Always Free; never more on A1). When A1 has no capacity
+   in any availability domain: `VM.Standard.E5.Flex` 2 OCPU / 12 GB on the trial credit. Never
+   upgrade the account to Pay As You Go.
+2. **SSH from your current address only:** `infra/oci/ssh_allow_my_ip.sh` (run it again whenever
+   your public IP changes; it rewrites the security list: 80 and 443 open to all, 22 from you).
+   Add the host to your SSH config:
+   ```
+   Host researchdex-oci
+       HostName <public IP>
+       User ubuntu
+       IdentityFile ~/.ssh/<deploy key>
+       IdentitiesOnly yes
+   ```
+3. **Host firewall, Docker, directories, nightly backup cron:**
+   `ssh researchdex-oci 'sudo bash -s' < infra/oci/vm_bootstrap.sh` (idempotent; holds no
+   secret).
+4. **Settings file:** copy `infra/oci/write_env.sh` to `/opt/researchdex/` and run it **on the
+   VM**: `bash /opt/researchdex/write_env.sh <ip-with-dashes>.sslip.io [keys file]`. It generates
+   the database and storage passwords on the VM, takes the provider key, the Modal token ID and
+   secret and a GitHub token limited to `read:packages` (hidden prompts, or a mode-600 keys file
+   with `ANTHROPIC_API_KEY=`, `MODAL_TOKEN_ID=`, `MODAL_TOKEN_SECRET=`, `GHCR_TOKEN=` lines; then
+   `RDX_ACME_EMAIL=<e-mail>` in the environment), logs Docker in to GHCR and writes
+   `/opt/researchdex/.env` (mode 600) without printing anything. It refuses to overwrite an
+   existing `.env`. Delete the keys file afterwards.
+5. **Deploy** (next section) with `DEPLOY_HOST=researchdex-oci DEPLOY_USER=ubuntu`, then follow
+   "After the first deploy" (skip step 3: no offsite copy is configured on Oracle).
+
+Production settings since 24 Dec 2026: `COMPUTE_STUDY_BUDGET_USD=5`, `QUOTA_COMPUTE_USD_PER_DAY=10`,
+`COMPUTE_STAGE_CAP_USD=20`, `LLM_SPEND_CAP_USD=5`, `LLM_STAGE_CAP_USD=5`,
+`LLM_STUDY_TOKEN_BUDGET=2300000`; Google sign-in off.
+
+## One-time VM setup on Azure (until 24 Dec 2026, Hassan, ~30 minutes)
 
 1. Create the VM (stage-7-plan.md, "What you must do yourself"): Ubuntu 24.04, B2as_v2,
    64 GB Standard SSD, static IP, DNS label, NSG 22 (your IP only), 80 and 443. **Region:
@@ -54,7 +94,7 @@ allowed"}`. Pick only regions the Anthropic API supports; the deploy checks this
    `git tag images-<short sha> <sha> && git push origin images-<short sha>`. ("Run workflow" in
    GitHub Actions appears only once `images.yml` is on the default branch.) Wait for "Release
    images" to go green; its summary shows the image tag (the full commit sha).
-2. From your machine: `make deploy tag=<sha> DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser`.
+2. From your machine: `make deploy tag=<sha> DEPLOY_HOST=researchdex-oci DEPLOY_USER=ubuntu`.
    - It first fetches, with `gh`, the image digests that the green "Release images" run recorded
      for that commit (artifact `image-digests`), and the VM refuses any other image
      (`DEPLOY FAILED at: verify`; security audit L5).
@@ -190,7 +230,8 @@ Design: `docs/adr/0017-google-sign-in.md`. Off (and the button hidden) until bot
 
 1. **Where the client lives:** Google Cloud console → APIs & Services → Credentials → the OAuth
    2.0 Client ID "ResearchDex" (type *Web application*). Authorised redirect URIs:
-   - `https://researchdex.austriaeast.cloudapp.azure.com/api/auth/google/callback`
+   - `https://92-6-55-62.sslip.io/api/auth/google/callback` (production since 24 Dec 2026; Google
+     sign-in is off there until both settings below are set)
    - `http://localhost:5173/api/auth/google/callback` (local, through the Vite proxy)
    No JavaScript origins are needed (no Google script runs in the browser).
 2. **Settings** in `/opt/researchdex/.env` (mode 600; you type them, never me):
@@ -233,7 +274,7 @@ repository, so run it from a clone of the archive:
 ```bash
 GIT_LFS_SKIP_SMUDGE=1 git clone --branch main git@github.com:mhassanhameed/researchdex-archive.git ~/researchdex-rollback
 cd ~/researchdex-rollback
-make deploy tag=f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb DEPLOY_HOST=researchdex-eu DEPLOY_USER=azureuser
+make deploy tag=f6b2d143f8a662d89fd1472b03da9ca5bcba0bbb DEPLOY_HOST=researchdex-oci DEPLOY_USER=ubuntu
 ```
 
 The digests are checked as usual (the artifacts of run 48913798756 for `f6b2d14` expire on
@@ -331,6 +372,8 @@ each suggested question as the study's owner. Study ids are in the page address
   - `objects.tsv`;
   - `SHA256SUMS`.
   - `worker-state.tgz` (the spend logs; production only);
+- On Oracle (since 24 Dec 2026) no `backup.env` exists, so backups stay on the VM only: copy one
+  off the VM before any move or before the trial ends.
 - It keeps 7 days, and copies each backup to Azure Blob when `BACKUP_AZURE_SAS_URL` is set in
   `/opt/researchdex/backup.env` (mode 600, read by the host script only; the URL goes to curl on
   stdin, never on a command line).
